@@ -1,0 +1,47 @@
+name: CereaPad
+# Your own signing team and bundle id go in project.local.yml (git-ignored); ./generate.sh creates it from the example.
+include:
+  - path: project.local.yml
+options:
+  bundleIdPrefix: io.github.marcosanti
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  CereaPad:
+    type: application
+    platform: iOS
+    sources: [Sources, Resources]
+    entitlements:
+      path: Resources/CereaPad.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.device.camera: true
+        com.apple.security.device.audio-input: true
+        com.apple.security.files.user-selected.read-write: true
+    info:
+      path: Resources/Info.plist
+      properties:
+        CFBundleDisplayName: Cerea
+        UILaunchScreen: {}
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+    settings:
+      base:
+        SUPPORTS_MACCATALYST: YES
+        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Cerea
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Cerea uses the microphone for voice input."
+        INFOPLIST_KEY_NSCameraUsageDescription: "Cerea uses the camera when you attach a photo."
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Cerea reads the photos you choose to attach."
