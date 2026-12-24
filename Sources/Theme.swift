@@ -4,11 +4,13 @@ import UIKit
 /// Cerea's look, taken from the web app's `tokens.css`: neutral greys, one blue accent, light and dark.
 extension Color {
     init(light: UInt32, dark: UInt32, lightAlpha: Double = 1, darkAlpha: Double = 1) {
+        func rgb(_ h: UInt32) -> (CGFloat, CGFloat, CGFloat) {
+            (CGFloat((h >> 16) & 0xff) / 255, CGFloat((h >> 8) & 0xff) / 255, CGFloat(h & 0xff) / 255)
+        }
         self.init(UIColor { t in
             let isDark = t.userInterfaceStyle == .dark
-            let h = isDark ? dark : light
-            return UIColor(red: CGFloat((h >> 16) & 0xff) / 255, green: CGFloat((h >> 8) & 0xff) / 255,
-                           blue: CGFloat(h & 0xff) / 255, alpha: isDark ? darkAlpha : lightAlpha)
+            let (r, g, b) = rgb(isDark ? dark : light)
+            return UIColor(red: r, green: g, blue: b, alpha: isDark ? darkAlpha : lightAlpha)
         })
     }
 

@@ -1,3 +1,4 @@
+import CereaCore
 import Foundation
 
 enum APIError: LocalizedError {
@@ -36,7 +37,7 @@ final class API: NSObject, URLSessionDelegate, @unchecked Sendable {
 
     // The certificate decision belongs at the session level: iOS delivers server-trust challenges here.
     func urlSession(_ s: URLSession, didReceive ch: URLAuthenticationChallenge,
-                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+                    completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         let ps = ch.protectionSpace
         guard ps.authenticationMethod == NSURLAuthenticationMethodServerTrust, let trust = ps.serverTrust else {
             return completionHandler(.performDefaultHandling, nil)
@@ -102,6 +103,16 @@ final class API: NSObject, URLSessionDelegate, @unchecked Sendable {
         }
     }
 
+    /// `galopin/enroll.json`, read with the session, so a sign-in portal in front lets it through.
+    /// Nil when anything else answered.
+    func signInFacts() async -> [String: Any]? {
+        let r = request("GET", "/galopin/enroll.json")
+        guard let (data, resp) = try? await session.data(for: r), let http = resp as? HTTPURLResponse,
+              http.statusCode == 200, data.count <= 64 * 1024, let from = http.url, let asked = r.url,
+              from.path == asked.path, Server.origin(of: from) == Server.origin(of: asked) else { return nil }
+        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    }
+
     /// The reply with superjson's wrapper taken off. Dates stay as the ISO strings they are on the wire.
     func json(_ r: URLRequest) async throws -> Any {
         let data = try await perform(r)
@@ -143,24 +154,12 @@ final class API: NSObject, URLSessionDelegate, @unchecked Sendable {
 
     func models() async throws -> [ModelInfo] {
         let arr = try await get("/api/v2/models") as? [[String: Any]] ?? []
-        return arr.compactMap { m in
-            guard let id = m["id"] as? String else { return nil }
-            if m["unlisted"] as? Bool == true { return nil }
-            let name = (m["displayName"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? (m["name"] as? String) ?? id
-            let ex = (m["promptExamples"] as? [[String: Any]] ?? []).compactMap { e -> PromptExample? in
-                guard let p = e["prompt"] as? String, !p.isEmpty else { return nil }
-                return PromptExample(title: (e["title"] as? String) ?? p, prompt: p)
-            }
-            return ModelInfo(id: id, name: name, description: m["description"] as? String, examples: ex, multimodal: m["multimodal"] as? Bool ?? false)
-        }
+        return arr.compactMap(ModelInfo.init)
     }
 
     func projects() async -> [ProjectInfo] {
         let o = (try? await get("/api/v2/projects")) as? [String: Any]
-        return (o?["data"] as? [[String: Any]] ?? []).compactMap {
-            guard let id = $0["id"] as? String, let n = $0["name"] as? String else { return nil }
-            return ProjectInfo(id: id, name: n)
-        }
+        return (o?["data"] as? [[String: Any]] ?? []).compactMap(ProjectInfo.init)
     }
 
     /// Whether this deployment offers the Agents panel to the signed-in user.

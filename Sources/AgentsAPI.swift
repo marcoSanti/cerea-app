@@ -1,29 +1,5 @@
+import CereaCore
 import Foundation
-
-struct AgentDevice: Identifiable, Hashable {
-    let id: String
-    let name: String
-    let online: Bool
-    let backends: [String]
-}
-
-struct AgentWorkspace: Identifiable, Hashable {
-    let id: String
-    let name: String
-    let branch: String?
-}
-
-struct AgentSession: Identifiable, Hashable {
-    enum State: String { case idle, running, waitingPermission = "waiting-permission", done, error }
-    let id: String
-    let deviceId: String
-    let workspaceId: String
-    var title: String
-    var state: State
-    var updated: Date?
-    var provider: String
-    var isChild: Bool
-}
 
 /// The Agents panel's calls. Each names its device (`?device=`); the server checks it is the caller's own.
 extension API {
@@ -36,39 +12,23 @@ extension API {
 
     func codeDevices() async throws -> [AgentDevice] {
         let o = try await get("/api/v2/code/devices") as? [String: Any] ?? [:]
-        return (o["devices"] as? [[String: Any]] ?? []).compactMap { d in
-            guard let id = d["id"] as? String, (d["status"] as? String) == "paired" else { return nil }
-            let backends = (d["backends"] as? [[String: Any]] ?? []).compactMap { $0["id"] as? String }
-            return AgentDevice(id: id, name: (d["name"] as? String) ?? "Computer", online: d["online"] as? Bool ?? false, backends: backends)
-        }
+        return (o["devices"] as? [[String: Any]] ?? []).compactMap(AgentDevice.init)
     }
 
     func codeWorkspaces(_ device: String) async throws -> [AgentWorkspace] {
         let o = try await json(code("GET", "v1/workspaces", device: device)) as? [String: Any] ?? [:]
-        return (o["workspaces"] as? [[String: Any]] ?? []).compactMap {
-            guard let id = $0["id"] as? String else { return nil }
-            return AgentWorkspace(id: id, name: ($0["name"] as? String) ?? id, branch: $0["branch"] as? String)
-        }
+        return (o["workspaces"] as? [[String: Any]] ?? []).compactMap(AgentWorkspace.init)
     }
 
     func codeSessions(_ device: String) async throws -> [AgentSession] {
         let o = try await json(code("GET", "v1/agents", device: device)) as? [String: Any] ?? [:]
-        return (o["agents"] as? [[String: Any]] ?? []).compactMap { Self.session($0, device: device) }
-    }
-
-    static func session(_ a: [String: Any], device: String) -> AgentSession? {
-        guard let id = a["id"] as? String, let ws = a["workspaceId"] as? String else { return nil }
-        let title = (a["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "New session"
-        return AgentSession(id: id, deviceId: device, workspaceId: ws, title: title,
-                            state: AgentSession.State(rawValue: a["state"] as? String ?? "idle") ?? .idle,
-                            updated: parseDate(a["updatedAt"]), provider: (a["provider"] as? String) ?? "",
-                            isChild: (a["parentId"] as? String) != nil)
+        return (o["agents"] as? [[String: Any]] ?? []).compactMap { AgentSession($0, device: device) }
     }
 
     func codeCreate(device: String, workspace: String, provider: String, posture: String) async throws -> AgentSession {
         let o = try await json(code("POST", "v1/agents", device: device,
                                     body: ["workspaceId": workspace, "provider": provider, "posture": posture])) as? [String: Any]
-        guard let a = o?["agent"] as? [String: Any], let s = Self.session(a, device: device) else { throw APIError.badReply }
+        guard let a = o?["agent"] as? [String: Any], let s = AgentSession(a, device: device) else { throw APIError.badReply }
         return s
     }
 

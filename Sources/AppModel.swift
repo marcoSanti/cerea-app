@@ -1,8 +1,13 @@
+import CereaCore
 import Foundation
 import SwiftUI
 import WebKit
 
 enum AuthState: Equatable { case checking, signedOut, signedIn(name: String), failed(String) }
+
+enum AppCommand: Equatable { case newChat, searchChats, refresh }
+
+struct WebTarget: Identifiable { let path: String; var id: String { path } }
 
 @MainActor
 final class AppModel: ObservableObject {
@@ -19,6 +24,10 @@ final class AppModel: ObservableObject {
     @Published var search = ""
     @Published var listError: String?
     @Published var certificateToTrust: UntrustedCertificate?
+    /// A page of the web app shown in a sheet over the main window.
+    @Published var webPage: WebTarget?
+    /// What a menu command asked the main window to do.
+    @Published var command: AppCommand?
     private var page = 0
     private var servers_cancel: Any?
 
@@ -33,26 +42,28 @@ final class AppModel: ObservableObject {
 
     private func serverChanged() {
         objectWillChange.send()
-        guard let s = servers.server else { api = nil; auth = .checking; conversations = []; models = []; return }
+        guard let s = servers.server else { webPage = nil; api = nil; auth = .checking; conversations = []; models = []; return }
         if api?.server == s { return }
         api = API(server: s); dropSessions()
         Task { await checkSession() }
     }
 
-    func checkSession() async {
+    /// `quiet` leaves the screen as it is unless the user turns out to be signed in: the sign-in page
+    /// asks after every page load, and must not be torn down by the question.
+    func checkSession(quiet: Bool = false) async {
         guard let api else { return }
-        auth = .checking
+        if !quiet { auth = .checking }
         do {
             if let u = try await api.user() {
                 let name = (u["name"] as? String) ?? (u["username"] as? String) ?? ""
                 userName = name
                 auth = .signedIn(name: name)
                 await refreshAll()
-            } else { auth = .signedOut }
+            } else if !quiet { auth = .signedOut }
         } catch let e as APIError {
             if case .certificate(let u) = e { certificateToTrust = u; auth = .failed(e.localizedDescription) }
-            else { auth = .signedOut }
-        } catch { auth = .failed(error.localizedDescription) }
+            else if !quiet { auth = .signedOut }
+        } catch { if !quiet { auth = .failed(error.localizedDescription) } }
     }
 
     func trust(_ u: UntrustedCertificate) {
@@ -143,17 +154,42 @@ final class AppModel: ObservableObject {
 
     func dropSessions() { sessions = [:] }
 
-    /// The web view signed in: take its cookies for the native calls, then ask who we are.
+    /// Copies the web view's cookies that are the server's own for the native calls. The identity
+    /// provider's stay in the web view; signing out clears both stores.
+    func adoptCookies() async {
+        guard let server = api?.server else { return }
+        for c in await WKWebsiteDataStore.default().httpCookieStore.allCookies()
+        where server.takesCookie(domain: c.domain, path: c.path, secure: c.isSecure) {
+            HTTPCookieStorage.shared.setCookie(c)
+        }
+    }
+
+    /// A portal in front answers discovery before Cerea can, so only the portal's host is stored.
+    /// Once past it, Cerea's sign-in settings are readable: keep the provider's host too. Returns
+    /// the server as it now is.
+    func learnSignInHost() async -> Server? {
+        await adoptCookies()
+        guard let api, let facts = await api.signInFacts(),
+              let origin = try? Discovery.signInOrigin(facts, host: api.server.name),
+              let updated = api.server.learning(issuer: origin), self.api === api,
+              // Forgotten while asking: `api` follows only later, so saving would bring the server back.
+              servers.server == api.server else { return servers.server }
+        // The API first: then saving the server is not a change of server, and the sign-in page stays.
+        self.api = API(server: updated)
+        servers.save(updated)
+        return updated
+    }
+
+    /// The web view signed in: take its cookies, then ask who we are.
     func adoptWebSession() async {
-        let store = WKWebsiteDataStore.default().httpCookieStore
-        for c in await store.allCookies() { HTTPCookieStorage.shared.setCookie(c) }
-        await checkSession()
+        _ = await learnSignInHost()     // takes the cookies too
+        await checkSession(quiet: true)
     }
 
     func signOut() async {
         for c in HTTPCookieStorage.shared.cookies ?? [] { HTTPCookieStorage.shared.deleteCookie(c) }
         await CereaWebView.clearData(keepingPins: true)
-        conversations = []; dropSessions(); auth = .signedOut
+        webPage = nil; conversations = []; dropSessions(); auth = .signedOut
     }
 
     func changeServer() async {

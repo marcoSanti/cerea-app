@@ -1,5 +1,5 @@
+import CereaCore
 import SwiftUI
-import WebKit
 
 enum SidebarMode: String, CaseIterable { case chats = "Chats", recent = "Recent", agents = "Agents" }
 
@@ -8,14 +8,13 @@ struct MainView: View {
     @State private var selection: String?          // a conversation id, or "new"
     @State private var mode: SidebarMode = .chats
     @State private var showSettings = false
-    @State private var webPath: WebTarget?
+    @State private var columns: NavigationSplitViewVisibility = .automatic
+    @State private var searchRequests = 0
     @StateObject private var agents = AgentsModel()
     @State private var reauth: WebTarget?
     @State private var renaming: ConvSummary?
     @State private var renameText = ""
     @State private var deleting: ConvSummary?
-
-    struct WebTarget: Identifiable { let path: String; var id: String { path } }
 
     private func enterAgents() {
         agents.api = app.api
@@ -24,22 +23,36 @@ struct MainView: View {
         Task { await agents.load() }
     }
 
+    private func run(_ command: AppCommand?) {
+        guard let command else { return }
+        app.command = nil
+        switch command {
+        case .newChat:
+            selection = "new"; if mode == .agents { mode = .chats }
+        case .searchChats:
+            columns = .all; mode = .chats; searchRequests += 1
+        case .refresh:
+            Task { if mode == .agents { await agents.load() } else { await app.refreshAll() } }
+        }
+    }
+
     private func startReauth() {
         Task { reauth = WebTarget(path: await app.api?.codeReauthPath() ?? "/login?reauth=1&next=/code") }
     }
 
     var body: some View {
-        NavigationSplitView {
-            Sidebar(app: app, agents: agents, signInAgain: startReauth, selection: $selection, mode: $mode, showSettings: $showSettings,
+        NavigationSplitView(columnVisibility: $columns) {
+            Sidebar(app: app, agents: agents, signInAgain: startReauth, searchRequests: searchRequests,
+                    selection: $selection, mode: $mode, showSettings: $showSettings,
                     rename: { renaming = $0; renameText = $0.title }, delete: { deleting = $0 },
-                    openWeb: { webPath = WebTarget(path: "/conversation/\($0.id)") })
+                    openWeb: { app.webPage = WebTarget(path: "/conversation/\($0.id)") })
                 .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 380)
         } detail: {
             if mode == .agents {
-                AgentDetailView(agents: agents, openWeb: { webPath = WebTarget(path: $0) })
+                AgentDetailView(agents: agents, openWeb: { app.webPage = WebTarget(path: $0) })
             } else if let sel = selection, let s = app.session(for: sel) {
                 ChatDetailView(app: app, session: s,
-                               openWeb: { if let id = s.conversationId { webPath = WebTarget(path: "/conversation/\(id)") } })
+                               openWeb: { if let id = s.conversationId { app.webPage = WebTarget(path: "/conversation/\(id)") } })
                     .id(sel)
             } else {
                 Color.pageBg.ignoresSafeArea()
@@ -52,14 +65,14 @@ struct MainView: View {
         .sheet(item: $reauth) { t in
             if let server = app.server {
                 NavigationStack {
-                    CereaWebView(server: server, path: t.path, onFinish: {
+                    SignInWebView(server: server, path: t.path, learnServer: { await app.learnSignInHost() }, onFinish: {
                         Task {
-                            for c in await WKWebsiteDataStore.default().httpCookieStore.allCookies() { HTTPCookieStorage.shared.setCookie(c) }
+                            _ = await app.learnSignInHost()     // takes the cookies too
                             if await app.api?.codeFresh() == true { reauth = nil; await agents.load() }
                         }
                     })
-                    .navigationTitle("Sign in").navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Cancel") { reauth = nil } } }
+                    .navigationTitle("Sign in").inlineTitle()
+                    .toolbar { ToolbarItem(placement: .sheetCancel) { Button("Cancel") { reauth = nil } } }
                 }
             }
         }
@@ -81,13 +94,14 @@ struct MainView: View {
             if selection == "new", let id = app.pendingNewId, list.contains(where: { $0.id == id }),
                let moved = app.adoptNewSession() { selection = moved }
         }
-        .sheet(isPresented: $showSettings) { SettingsView(app: app, openWeb: { webPath = WebTarget(path: $0) }) }
-        .sheet(item: $webPath) { t in
+        .onChange(of: app.command, initial: true) { _, c in run(c) }
+        .sheet(isPresented: $showSettings) { SettingsView(app: app, openWeb: { app.webPage = WebTarget(path: $0) }) }
+        .sheet(item: $app.webPage) { t in
             if let server = app.server {
                 NavigationStack {
                     CereaWebView(server: server, path: t.path)
-                        .navigationTitle("Cerea").navigationBarTitleDisplayMode(.inline)
-                        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { webPath = nil } } }
+                        .navigationTitle("Cerea").inlineTitle()
+                        .toolbar { ToolbarItem(placement: .sheetDone) { Button("Done") { app.webPage = nil } } }
                 }
             }
         }
@@ -112,6 +126,7 @@ struct Sidebar: View {
     @ObservedObject var app: AppModel
     @ObservedObject var agents: AgentsModel
     let signInAgain: () -> Void
+    let searchRequests: Int            // goes up each time Search Chats is asked for
     @Binding var selection: String?
     @Binding var mode: SidebarMode
     @Binding var showSettings: Bool
@@ -120,6 +135,7 @@ struct Sidebar: View {
     let openWeb: (ConvSummary) -> Void
     @State private var projectsOpen = true
     @State private var openProjects: Set<String> = []
+    @FocusState private var searchFocused: Bool
 
     private var modes: [SidebarMode] { app.agentsEnabled ? SidebarMode.allCases : [.chats, .recent] }
 
@@ -132,7 +148,9 @@ struct Sidebar: View {
             footer
         }
         .background(Color.pageBg)
-        .toolbar(.hidden, for: .navigationBar)
+        .hiddenNavigationBar()
+        // The field may only now be coming on screen, so focus it on the next turn of the run loop.
+        .onChange(of: searchRequests, initial: true) { _, n in if n > 0 { DispatchQueue.main.async { searchFocused = true } } }
     }
 
     // Header: the mark, the name, and New chat.
@@ -162,7 +180,7 @@ struct Sidebar: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").font(.system(size: 14)).foregroundStyle(Color.inkFaint)
             TextField("Search chats", text: $app.search)
-                .font(.system(size: 15)).submitLabel(.search)
+                .font(.system(size: 15)).submitLabel(.search).textFieldStyle(.plain).focused($searchFocused)
                 .onSubmit { Task { await app.reloadList() } }
                 .onChange(of: app.search) { _, v in if v.isEmpty { Task { await app.reloadList() } } }
             if !app.search.isEmpty {
@@ -281,7 +299,7 @@ struct Sidebar: View {
     private var footer: some View {
         VStack(spacing: 0) {
             Divider().overlay(Color.line)
-            Button { showSettings = true } label: {
+            settingsButton {
                 HStack(spacing: 10) {
                     Text(String(app.userName.prefix(1)).uppercased())
                         .font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.brand)
@@ -297,13 +315,18 @@ struct Sidebar: View {
             }.buttonStyle(.plain)
         }
     }
+
+    @ViewBuilder private func settingsButton<Content: View>(@ViewBuilder label: () -> Content) -> some View {
+        let content = label()
+        Button { showSettings = true } label: { content }
+    }
 }
 
 // MARK: - Pieces
 
 extension View {
     func tightRows() -> some View {
-        self.environment(\.defaultMinListRowHeight, 30).listSectionSpacing(.compact)
+        self.environment(\.defaultMinListRowHeight, 30).compactSections()
     }
     func rowStyle(selected: Bool) -> some View {
         self.listRowBackground(RoundedRectangle(cornerRadius: Radius.lg).fill(selected ? Color.selectedFill : Color.clear).padding(.horizontal, 8))
@@ -335,34 +358,6 @@ struct SegmentedSwitch: View {
     }
 }
 
-struct DayGroup: Identifiable {
-    let title: String
-    let items: [ConvSummary]
-    var id: String { title }
-
-    static func groups(_ list: [ConvSummary]) -> [DayGroup] {
-        let cal = Calendar.current, now = Date()
-        func title(_ d: Date?) -> String {
-            guard let d else { return "Earlier" }
-            if cal.isDateInToday(d) { return "Today" }
-            if cal.isDateInYesterday(d) { return "Yesterday" }
-            let days = cal.dateComponents([.day], from: cal.startOfDay(for: d), to: cal.startOfDay(for: now)).day ?? 99
-            if days < 7 { return "Previous 7 days" }
-            if days < 30 { return "Previous 30 days" }
-            return d.formatted(.dateTime.month(.wide).year())
-        }
-        // One group per title, in order of first appearance: a title is the group's identity.
-        var order: [String] = [], byTitle: [String: [ConvSummary]] = [:]
-        for c in list {
-            let t = title(c.updated)
-            if byTitle[t] == nil { order.append(t) }
-            byTitle[t, default: []].append(c)
-        }
-        let out = order.map { DayGroup(title: $0, items: byTitle[$0] ?? []) }
-        return out
-    }
-}
-
 struct SettingsView: View {
     @ObservedObject var app: AppModel
     let openWeb: (String) -> Void
@@ -390,8 +385,9 @@ struct SettingsView: View {
                     Button("Change server", role: .destructive) { Task { await app.changeServer(); dismiss() } }
                 }
             }
-            .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
+            .formStyle(.grouped)
+            .navigationTitle("Settings").inlineTitle()
+            .toolbar { ToolbarItem(placement: .sheetDone) { Button("Done") { dismiss() } } }
         }
     }
 }

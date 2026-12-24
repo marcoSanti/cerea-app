@@ -1,32 +1,5 @@
+import CereaCore
 import SwiftUI
-
-/// A reply is text with `<think>…</think>` blocks inside it (the last may still be open while it streams).
-struct ReplyPart: Identifiable {
-    enum Kind { case think(open: Bool), answer }
-    let id: Int
-    let kind: Kind
-    let text: String
-}
-
-enum ReplyParts {
-    static func split(_ s: String) -> [ReplyPart] {
-        var parts: [ReplyPart] = []
-        var rest = Substring(s)
-        func add(_ k: ReplyPart.Kind, _ t: Substring) {
-            let text = t.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !text.isEmpty || { if case .think = k { return true } else { return false } }() { parts.append(ReplyPart(id: parts.count, kind: k, text: text)) }
-        }
-        while let o = rest.range(of: "<think>") {
-            add(.answer, rest[..<o.lowerBound])
-            let after = rest[o.upperBound...]
-            if let c = after.range(of: "</think>") {
-                add(.think(open: false), after[..<c.lowerBound]); rest = after[c.upperBound...]
-            } else { add(.think(open: true), after); rest = ""; break }
-        }
-        add(.answer, rest)
-        return parts
-    }
-}
 
 struct ThinkBubble: View {
     let text: String
