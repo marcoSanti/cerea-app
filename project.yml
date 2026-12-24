@@ -62,13 +62,6 @@ targets:
     dependencies:
       - package: CereaCore
     scheme: {}
-    entitlements:
-      path: Generated/Mac/CereaMac.entitlements
-      properties:
-        com.apple.security.app-sandbox: true
-        com.apple.security.network.client: true
-        com.apple.security.network.server: true
-        com.apple.security.files.user-selected.read-write: true
     info:
       path: Generated/Mac/Info.plist
       properties:
@@ -85,7 +78,7 @@ targets:
         # Differs from Cerea's desktop app, org.cerea.desktop.
         PRODUCT_BUNDLE_IDENTIFIER: $(CEREA_BUNDLE_PREFIX).native
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        ENABLE_APP_SANDBOX: YES
+        ENABLE_APP_SANDBOX: NO
         ENABLE_HARDENED_RUNTIME: YES
         CODE_SIGN_IDENTITY: "-"
         LOCALIZATION_PREFERS_STRING_CATALOGS: YES

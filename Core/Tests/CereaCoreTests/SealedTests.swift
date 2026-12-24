@@ -86,12 +86,17 @@ final class SealedPolicyTests: XCTestCase {
         XCTAssertEqual(h["X-Content-Type-Options"], "nosniff")
     }
 
-    func testStripPreconnectLinks() {
-        let html = #"<head><link rel="preconnect" href="http://127.0.0.1:99"><link rel='dns-prefetch' href="http://x"><link rel="stylesheet" href="a.css"></head>"#
-        let clean = SealedPolicy.stripPreconnectLinks(html)
-        XCTAssertFalse(clean.contains("preconnect"))
-        XCTAssertFalse(clean.contains("dns-prefetch"))
-        XCTAssertTrue(clean.contains("stylesheet"))
+    /// A page's own `function open()` would not run after a property that cannot be redefined.
+    func testTheGuardLeavesThePagesOwnOpenAlone() {
+        XCTAssertTrue(SealedPolicy.guardScript.contains("w.open=function(){return null;}"))
+        XCTAssertFalse(SealedPolicy.guardScript.contains("define(w,'open'"))
+    }
+
+    func testHostAllowList() {
+        XCTAssertEqual(SealedPolicy(kind: .artifact).networkHostAllowList, [])
+        XCTAssertEqual(SealedPolicy(kind: .mcpApp, connect: ["wss://live.example.org:8443"]).networkHostAllowList, ["live.example.org"])
+        // The list is of exact hosts, so a wildcard cannot be on it.
+        XCTAssertNil(SealedPolicy(kind: .mcpApp, resources: ["https://*.cdn.example.net"]).networkHostAllowList)
     }
 
     func testOnlyAFramesOwnDocumentMayLoadBesidesThePage() {

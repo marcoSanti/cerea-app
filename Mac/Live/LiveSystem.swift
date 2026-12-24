@@ -19,7 +19,6 @@ final class DefaultsPreferences: LivePreferences {
 final class LiveSystem: NSObject, UNUserNotificationCenterDelegate {
     let preferences: any LivePreferences
     let directory: String
-    let keychainService: String?
     let downloads: String
     /// Pasted pictures, until they are sent.
     let pasted: String
@@ -38,8 +37,6 @@ final class LiveSystem: NSObject, UNUserNotificationCenterDelegate {
         let support = files.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(id)
         let caches = files.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent(id)
         directory = dataDirectory ?? support.path
-        // Real app runs keep OAuth tokens in the macOS Keychain; isolated `--data` test runs use their temp folder.
-        keychainService = dataDirectory == nil ? id : nil
         downloads = dataDirectory.map { $0 + "/downloads" } ?? caches.appendingPathComponent("downloads").path
         pasted = dataDirectory.map { $0 + "/pasted" } ?? caches.appendingPathComponent("pasted").path
         self.browser = browser

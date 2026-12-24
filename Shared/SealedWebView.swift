@@ -30,6 +30,16 @@ final class SealedWebView: NSObject, WKURLSchemeHandler, WKNavigationDelegate, W
         #endif
     }
 
+    /// Whether this macOS has the (private) switch that turns peer connections off.
+    static var hasWebRTCSwitch: Bool {
+        WKPreferences().responds(to: NSSelectorFromString("_setPeerConnectionEnabled:"))
+    }
+
+    /// Whether this macOS has the (private) list of hosts a web view may contact.
+    static var hasHostList: Bool {
+        WKWebViewConfiguration().responds(to: NSSelectorFromString("_setAllowedNetworkHosts:"))
+    }
+
     private(set) var webView: WKWebView!
     private var allowedFirstLoad = false
     private let policy: SealedPolicy
@@ -46,8 +56,7 @@ final class SealedWebView: NSObject, WKURLSchemeHandler, WKNavigationDelegate, W
 
     static func make(html: String, policy: SealedPolicy, bridge: MCPAppBridge? = nil,
                      frame: NSRect = NSRect(x: 0, y: 0, width: 420, height: 320)) async throws -> SealedWebView {
-        let sanitized = policy.declaredHosts.isEmpty ? SealedPolicy.stripPreconnectLinks(html) : html
-        let view = SealedWebView(policy: policy, page: Data(sanitized.utf8), bridge: bridge)
+        let view = SealedWebView(policy: policy, page: Data(html.utf8), bridge: bridge)
 
         let configuration = WKWebViewConfiguration()
         // Never set a proxy on the default store: it would stay there for the whole app.
@@ -58,15 +67,25 @@ final class SealedWebView: NSObject, WKURLSchemeHandler, WKNavigationDelegate, W
         configuration.allowsAirPlayForMediaPlayback = false
         configuration.userContentController.add(try await ruleList(policy))
         // A proxy nothing can connect to (a multicast address refuses TCP), with no way round it.
+        // Connections to this computer's own addresses do not go through it. Declared hosts would
+        // need `excludedDomains`; none are declared so far.
         var proxy = ProxyConfiguration(httpCONNECTProxy: NWEndpoint.hostPort(host: "224.0.0.1", port: 9))
         proxy.allowFailover = false
-        if !policy.declaredHosts.isEmpty {
-            proxy.excludedDomains = policy.declaredHosts
-        }
         configuration.websiteDataStore.proxyConfigurations = [proxy]
         for script in [SealedPolicy.linkGuardScript, SealedPolicy.guardScript] {
             configuration.userContentController.addUserScript(
                 WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        }
+        guard let hosts = policy.networkHostAllowList else {
+            throw SetupFailure(description: "the policy's hosts cannot be listed")
+        }
+        if hasHostList {
+            // Private API, reached by key-value coding (which finds `_setAllowedNetworkHosts:`).
+            configuration.setValue(NSSet(array: hosts), forKey: "allowedNetworkHosts")
+        }
+        if hasWebRTCSwitch {
+            // Private API, reached by key-value coding: WebKit has no public switch.
+            configuration.preferences.setValue(false, forKey: "peerConnectionEnabled")
         }
         if bridge != nil {
             // The page talks to "its parent", which is itself. Only a script in a separate content

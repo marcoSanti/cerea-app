@@ -119,8 +119,8 @@ open CereaPad.xcodeproj
 ```
 
 Then pick a scheme and destination in Xcode: **CereaMac** on My Mac, or **CereaPad** on an iPhone or
-iPad (real or simulator). The Mac app runs with App Sandbox and Hardened Runtime enabled, stores
-sign-in tokens in the macOS Keychain, and is signed to run locally.
+iPad (real or simulator). The Mac app has the Hardened Runtime but no App Sandbox, and is
+signed to run locally.
 
 To run on a real iPhone or iPad, copy `project.local.yml.example` to `project.local.yml`, put your
 Apple team id (and a bundle id prefix of your own) in it, and run `./generate.sh` again. A free Apple

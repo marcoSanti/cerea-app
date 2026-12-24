@@ -24,7 +24,6 @@ final class LiveDriver {
         var environment = LiveEnvironment(directory: system.directory, downloads: system.downloads,
                                           deviceName: Host.current().localizedName ?? "Mac",
                                           preferences: system.preferences) { system.openBrowser($0) }
-        environment.keychainService = system.keychainService
         environment.notify = { system.post($0) }
         environment.diagnose = { await LiveSystem.diagnose($0) }
         environment.pasted = system.pasted

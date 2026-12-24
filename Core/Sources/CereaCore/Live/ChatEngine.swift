@@ -12,10 +12,8 @@ public protocol LivePreferences: AnyObject {
 
 /// The system, as far as the engine needs it.
 public struct LiveEnvironment {
-    /// Where the tokens (and certificate pins) are kept (a directory of its own under it).
+    /// Where the tokens are kept (a directory of its own under it).
     public var directory: String
-    /// When set on Apple platforms, OAuth tokens are stored in the system Keychain under this service name.
-    public var keychainService: String? = nil
     /// Downloads made to open a file.
     public var downloads: String
     /// Pasted pictures, kept until they are sent.
@@ -102,13 +100,7 @@ public final class ChatEngine {
         return text
     }
 
-    var tokens: TokenStore {
-        let dir = env.directory + "/sign-in"
-        if let service = env.keychainService {
-            return TokenStore(directory: dir, keychainService: service)
-        }
-        return TokenStore(directory: dir)
-    }
+    var tokens: TokenStore { TokenStore(directory: env.directory + "/sign-in") }
 
     func changed() {
         guard !changeScheduled else { return }

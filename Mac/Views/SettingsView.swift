@@ -21,7 +21,8 @@ struct MacSettingsView: View {
 
     private var general: some View {
         Form {
-            if store.phase == .signedIn {
+            // Also while a changed certificate is asked about: the account is still held.
+            if store.phase == .signedIn || !store.account.name.isEmpty {
                 Section(L("Account")) {
                     LabeledContent(L("Name"), value: store.account.name)
                     if !store.account.email.isEmpty { LabeledContent(L("Email"), value: store.account.email) }

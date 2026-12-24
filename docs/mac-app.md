@@ -20,9 +20,10 @@ separate target.
   the old server is signed out of
   (`SignIn/ServerTrust.swift`, used by every `URLSession` that talks to the server).
 - Sign-out and another account remove downloaded files, pasted pictures and delivered notifications.
-- A page from the assistant is rendered in `SealedWebView` using only public WebKit APIs (CSP header
-  with `sandbox allow-scripts`, `WKContentRuleList`, dead `ProxyConfiguration`, navigation/UI refusals,
-  and document-start guard scripts). It shows progress until it has loaded, and says so if it can't.
+- A page from the assistant is not opened when this macOS lacks a layer of the sealed view. It shows
+  progress until it has loaded, and says so if it can't.
+- No App Sandbox: a later version starts galopin, whose agents and connectors work on the user's files,
+  and a program started from a sandboxed app is sandboxed too. The Hardened Runtime is on.
 - Not done: dictation, schedules, agent sessions, terminals, maths.
 
 ## End to end

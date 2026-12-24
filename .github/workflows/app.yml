@@ -247,12 +247,21 @@ jobs:
               exit 1
             fi
             app="build/$arch/Build/Products/Release/Cerea.app"
-            codesign --force --sign - --options runtime --entitlements Generated/Mac/CereaMac.entitlements "$app"
+            codesign --force --sign - --options runtime "$app"
             codesign --verify --deep --strict "$app"
             lipo -archs "$app/Contents/MacOS/Cerea"
             ditto -c -k --sequesterRsrc --keepParent "$app" "out/Cerea-$arch.zip"
           done
           ls -l out
+      # The tests run a debug build without the hardened runtime: check that the shipped one starts.
+      - name: The packaged app starts
+        run: |
+          app="build/$(uname -m)/Build/Products/Release/Cerea.app/Contents/MacOS/Cerea"
+          "$app" > start.log 2>&1 &
+          pid=$!
+          sleep 10
+          if ! kill -0 $pid; then cat start.log; exit 1; fi
+          kill $pid
       - uses: actions/upload-artifact@v4
         with:
           name: Cerea-mac

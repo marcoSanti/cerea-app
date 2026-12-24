@@ -33,7 +33,7 @@ public struct MCPAppBridge: Sendable {
               object["jsonrpc"] as? String == "2.0", let method = object["method"] as? String else { return .ignore }
         let id: RequestID?
         if let s = object["id"] as? String, s.utf8.count <= 128 { id = .string(s) }
-        else if let n = object["id"] as? NSNumber, !Self.isBoolean(n, raw: object["id"]), n.doubleValue == Double(n.intValue) {
+        else if let n = object["id"] as? NSNumber, !Self.isBoolean(n), n.doubleValue == Double(n.intValue) {
             id = .number(n.intValue)
         }
         else { id = nil }
@@ -74,11 +74,12 @@ public struct MCPAppBridge: Sendable {
         encode(["jsonrpc": "2.0", "id": id.json, "result": value])
     }
 
-    private static func isBoolean(_ number: NSNumber, raw: Any?) -> Bool {
-        #if canImport(CoreFoundation)
+    /// JSON's true and false come as numbers too, stored as a C char or bool.
+    private static func isBoolean(_ number: NSNumber) -> Bool {
+        #if canImport(Darwin)
         return CFGetTypeID(number) == CFBooleanGetTypeID()
         #else
-        return raw is Bool
+        return String(cString: number.objCType) == "c"
         #endif
     }
 
