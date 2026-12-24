@@ -131,16 +131,20 @@ public struct SealedPolicy: Equatable, Sendable {
         ]
     }
 
-    /// Removes static `<link>` tags that ask WebKit's HTML preload scanner to open connections
-    /// (`preconnect`, `dns-prefetch`, `prefetch`, `preload`, `modulepreload`) before scripts run.
-    public static func stripPreconnectLinks(_ html: String) -> String {
-        guard let regex = try? NSRegularExpression(
-            pattern: #"<link\b[^>]*\brel\s*=\s*(?:"[^"]*(?:preconnect|dns-prefetch|prefetch|preload|modulepreload)[^"]*"|'[^']*(?:preconnect|dns-prefetch|prefetch|preload|modulepreload)[^']*'|[^\s>]*?(?:preconnect|dns-prefetch|prefetch|preload|modulepreload)[^\s>]*)[^>]*>"#,
-            options: [.caseInsensitive]
-        ) else { return html }
-        let range = NSRange(html.startIndex..., in: html)
-        return regex.stringByReplacingMatches(in: html, range: range, withTemplate: "")
+    /// The hosts the web view may contact at all, for WebKit's private
+    /// `WKWebViewConfiguration._allowedNetworkHosts`: nil when a wildcard is declared, which that
+    /// list cannot express. It is compared with a URL's host, exactly, and it is the one check that
+    /// a preconnect also goes through:
+    /// https://github.com/WebKit/WebKit/blob/main/Source/WebKit/WebProcess/Network/WebLoaderStrategy.cpp
+    /// https://github.com/WebKit/WebKit/blob/main/Source/WebCore/page/NetworkLoadPolicy.cpp
+    public var networkHostAllowList: [String]? {
+        let wildcard = (connectDomains + resourceDomains + frameDomains).contains { Self.parse($0)?.wildcard == true }
+        return wildcard ? nil : declaredHosts
     }
+
+    /// A page of the assistant's is opened only where every layer can be put on it. Two of them are
+    /// WebKit's private switches, which a later macOS could drop.
+    public static func canSeal(webRTCSwitch: Bool, hostList: Bool) -> Bool { webRTCSwitch && hostList }
 
     /// A frame's document written in the page (`<iframe srcdoc>`): the one load besides the page's own.
     /// It loads nothing, and the frame inherits the page's policy and sandbox and gets the same user
@@ -170,10 +174,9 @@ public struct SealedPolicy: Equatable, Sendable {
         return String(decoding: data, as: UTF8.self)
     }
 
-    /// Run at document start in every frame using only public WebKit user-script injection:
-    /// removes WebRTC / WebTransport constructors in this window and any dynamically created
-    /// same-origin child frames (`about:blank`), blocks `window.open`, and neutralizes dynamic
-    /// `<link rel="preconnect|dns-prefetch|prefetch|preload|modulepreload">` elements.
+    /// Run at document start in every frame: takes away the WebRTC and WebTransport constructors, in
+    /// frames made by script too, blocks `window.open`, and refuses `<link>` relations that connect.
+    /// A second line of defence only: a page has other ways to make such a link.
     public static let guardScript = """
     (function(){
       var define=Object.defineProperty, descriptor=Object.getOwnPropertyDescriptor, apply=Reflect.apply;
@@ -186,7 +189,8 @@ public struct SealedPolicy: Equatable, Sendable {
         for(var i=0;i<names.length;i++){
           try{define(w,names[i],{value:undefined,configurable:false,writable:false});}catch(e){}
         }
-        try{define(w,'open',{value:function(){return null;},configurable:false,writable:false});}catch(e){}
+        // Assigned, not fixed: a page may have a function of its own called `open`.
+        try{w.open=function(){return null;};}catch(e){}
         try{
           var linkProto=w.HTMLLinkElement&&w.HTMLLinkElement.prototype;
           if(linkProto){

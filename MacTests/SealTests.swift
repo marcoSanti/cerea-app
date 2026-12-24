@@ -39,6 +39,16 @@ final class SealTests: XCTestCase {
         try await check("loopback", host: "127.0.0.1", essential: ["fetch", "image", "websocket"])
     }
 
+    /// A wildcard cannot be put in WebKit's host list: no view rather than one without the list.
+    func testAPolicyWithNoHostListIsRefused() async throws {
+        let policy = SealedPolicy(kind: .mcpApp, resources: ["https://*.cdn.example.net"])
+        XCTAssertNil(policy.networkHostAllowList)
+        do {
+            _ = try await SealedWebView.make(html: "", policy: policy)
+            XCTFail("a view was made")
+        } catch is SealedWebView.SetupFailure {}
+    }
+
     private func check(_ name: String, host: String, essential: [String]) async throws {
         let cases = HostileCase.all
         let control = try await run(cases, host: host, sealed: false)

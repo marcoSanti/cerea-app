@@ -634,6 +634,12 @@ final class FixRuleTests: XCTestCase {
         XCTAssertTrue(name.hasSuffix("è.pdf"))
     }
 
+    func testAPageNeedsEveryLayer() {
+        XCTAssertTrue(SealedPolicy.canSeal(webRTCSwitch: true, hostList: true))
+        XCTAssertFalse(SealedPolicy.canSeal(webRTCSwitch: false, hostList: true))
+        XCTAssertFalse(SealedPolicy.canSeal(webRTCSwitch: true, hostList: false))
+    }
+
     func testTheSystemsCheckComesFirstAndOnlyThePinnedCertificatePasses() throws {
         XCTAssertEqual(ServerTrust.decide(systemAccepts: true, shown: "b", pinned: "a"), .system)
         XCTAssertEqual(ServerTrust.decide(systemAccepts: false, shown: "a", pinned: nil), .unknown)
