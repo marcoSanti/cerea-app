@@ -193,7 +193,7 @@ jobs:
           # off for the rest. A launch argument does nothing.
           defaults write -g AppleKeyboardUIMode -int 3
           export CHROMIUM=
-          # The app is run twice: the second time it starts signed in, as it was left. Then once more
+          # The app is run several times: first signed out, then signed in, as it was left. Then once more
           # against the HTTPS way in, with its self-signed certificate.
           # A flag with no value goes last: before another, AppKit takes the other's value for a file
           # to open, and then shows no window.

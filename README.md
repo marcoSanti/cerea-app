@@ -34,8 +34,9 @@ beyond building for it.
 
 ### Getting it
 
-Download the `Cerea-mac` artifact of a run of the [app workflow](../../actions/workflows/app.yml)
-(you need to be signed in to GitHub). In it, `Cerea-arm64.zip` is for Apple silicon and
+Open the latest run with a green tick in the [app workflow](../../actions/workflows/app.yml) and
+download `Cerea-mac` at the bottom of its page. You need to be signed in to GitHub, and builds are kept
+for 90 days. In it, `Cerea-arm64.zip` is for Apple silicon and
 `Cerea-x86_64.zip` for Intel.
 
 ### Opening it
