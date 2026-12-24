@@ -1,13 +1,55 @@
 # Cerea app
 
-A native SwiftUI client for [Cerea](https://github.com/paoloviviani/cerea), the self-hosted chat
-front end, for **iPhone, iPad and Mac** from one codebase. It is not a web view wrapped in an app:
-the chat list, conversations, Markdown rendering, composer and the Agents tab are all SwiftUI.
+Native SwiftUI apps for [Cerea](https://github.com/paoloviviani/cerea), the self-hosted chat front
+end: one for the **Mac**, one for **iPhone and iPad**. Neither is a web view wrapped in an app.
 
-> **Unofficial and early.** This is an independent project, not part of Cerea and not endorsed by
-> its maintainers. See [Status](#status) for what has and has not been tested.
+> **Unofficial and early.** These apps are not an official part of Cerea.
 
-## What it does
+## The Mac app
+
+It is for chat.
+
+- Chats, projects and search.
+- Streamed replies, branches, "Try Again", editing a sent message, attachments.
+- Approvals and questions from the assistant, answered in the chat.
+- A choice of model, and connectors turned on or off.
+- HTML artifacts, shown in a sealed view with no network.
+- Notifications.
+- Self-signed certificates, trusted by their fingerprint.
+
+It needs **Cerea 0.97.0 or newer** (it uses the public API v3) and **macOS 14 or newer**. You sign in
+in your browser.
+
+What it lacks:
+
+- No agents page, and no connectors or agents run on this Mac.
+- No editing of documents.
+- Maths is shown as its source.
+- English only.
+- Servers behind a sign-in portal in front of Cerea (such as Authelia) don't work.
+
+What has been tested: end to end on a GitHub Intel Mac, against a real Cerea with a mock model and a
+mock sign-in provider, and the logic on Linux. What has not: many real servers, and Apple silicon
+beyond building for it.
+
+### Getting it
+
+Download the `Cerea-mac` artifact of a run of the [app workflow](../../actions/workflows/app.yml)
+(you need to be signed in to GitHub). In it, `Cerea-arm64.zip` is for Apple silicon and
+`Cerea-x86_64.zip` for Intel.
+
+### Opening it
+
+The app is not notarized, so macOS stops it the first time. Open it once, then go to **System
+Settings, Privacy & Security** and press **Open Anyway**.
+
+Closing the window leaves Cerea in the menu bar. Cmd-N starts a chat, Cmd-F searches chats, Cmd-R
+reloads and Cmd-, opens Settings.
+
+## The iPhone and iPad app
+
+It still uses Cerea's own `/api/v2` with the signed-in session cookie, not the public API the Mac
+app uses, and its sign-in page is stricter than it was.
 
 - **Chats, Recent, Agents** in a themed sidebar, with Projects, search, rename and delete.
   Light and dark follow the system, or are set in Settings. Colors come from Cerea's own design tokens.
@@ -24,30 +66,7 @@ the chat list, conversations, Markdown rendering, composer and the Agents tab ar
 - **Self-signed certificates**: the app shows the certificate fingerprint and pins it per host,
   and asks again if it changes.
 
-## Requirements
-
-- Xcode 16 or newer, macOS with [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
-- iOS / iPadOS 17 or newer; macOS 14 or newer (the Mac build uses Mac Catalyst).
-- A free Apple ID is enough to run it on your own devices (the app then expires after 7 days and
-  needs reinstalling). No paid developer account is needed.
-
-## Build
-
-```sh
-./generate.sh          # first run creates project.local.yml and stops
-# edit project.local.yml: your Apple team id, and a bundle id of your own
-./generate.sh          # generates CereaPad.xcodeproj
-open CereaPad.xcodeproj
-```
-
-Then pick a destination in Xcode: an iPhone or iPad (real or simulator), or **My Mac (Mac Catalyst)**.
-On a real iPhone or iPad, enable Developer Mode, and trust your developer profile in
-Settings → General → VPN & Device Management the first time.
-
-`project.local.yml`, the generated `.xcodeproj` and build folders are git-ignored, so your team id
-never lands in the repository.
-
-## First run
+### First run
 
 Enter the address of your Cerea site (for example `chat.example.org`). If the server uses a
 self-signed certificate you are asked to trust it by fingerprint. If a sign-in portal is in front,
@@ -57,37 +76,82 @@ A short-lived certificate (such as Caddy's local CA, which rotates leaf certific
 the trust prompt comes back each time it changes. Installing the CA certificate on the device
 avoids that.
 
-## How it talks to Cerea
+### How it talks to Cerea
 
-The app uses Cerea's own `/api/v2` REST API with the signed-in session cookie, and the agent event
-stream. **That API is internal to Cerea: it is not versioned or documented for third parties and can
-change in any Cerea release**, which may break this app until it is updated. It does not use
-Cerea's OpenAI-compatible `/v1` gateway or API keys.
+The iPhone and iPad app uses Cerea's own `/api/v2` REST API with the signed-in session cookie, and
+the agent event stream. **That API is internal to Cerea: it is not versioned or documented for third
+parties and can change in any Cerea release**, which may break this app until it is updated. It does
+not use Cerea's OpenAI-compatible `/v1` gateway or API keys.
 
 App Transport Security is set to allow arbitrary loads, because self-hosted servers are often on a
 private address or use a self-signed certificate; the certificate pinning above is what protects
-those connections.
+those connections. Certificate exceptions are offered for the server's host and the sign-in host
+only. Behind a sign-in portal, the provider's host is read from Cerea once the portal lets the app
+through, and added to these. While signing in, redirects and form posts may pass through other https
+sites (a provider that delegates to another), and a bar above the page always shows which host it is
+on. Links and new windows that lead anywhere other than the server, the sign-in host or the host on
+screen open in the browser. Outside sign-in, links to other sites open in the browser.
 
-## Status
+### Status
 
 Tested so far: the UI and flows against a mock server written from Cerea's source (light and dark,
-iPad, iPhone and Mac window), and the server discovery, certificate and sign-in page against a real
-Cerea behind Authelia.
+iPad and iPhone), and the server discovery, certificate and sign-in page against a real Cerea behind
+Authelia.
 
 **Not yet verified against a real server:** the hand-off from the sign-in page to the native
 session, real reply and event shapes, sending (and attaching files), stopping, renaming and deleting
-chats, and the whole Agents tab including approvals. Treat it as a preview and expect rough edges. Issues are welcome.
+chats, and the whole Agents tab including approvals. Treat it as a preview and expect rough edges.
+Issues are welcome.
 
-Not implemented: taking a photo with the camera, audio files and voice input, attachments in agent sessions, retry/edit/branches, artifacts and document editing,
-older agent history, diffs, file browsing and terminals, subagent views, push notifications,
-several server profiles, Mac-specific layout and keyboard shortcuts.
+Not implemented: taking a photo with the camera, audio files and voice input, attachments in agent
+sessions, retry/edit/branches, artifacts and document editing, older agent history, diffs, file
+browsing and terminals, subagent views, push notifications, several server profiles.
+
+## Build
+
+Xcode 16 or newer and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
+The iPhone and iPad app needs iOS or iPadOS 17 or newer.
+
+```sh
+./generate.sh          # generates CereaPad.xcodeproj
+open CereaPad.xcodeproj
+```
+
+Then pick a scheme and destination in Xcode: **CereaMac** on My Mac, or **CereaPad** on an iPhone or
+iPad (real or simulator). The Mac app is not sandboxed and is signed to run locally.
+
+To run on a real iPhone or iPad, copy `project.local.yml.example` to `project.local.yml`, put your
+Apple team id (and a bundle id prefix of your own) in it, and run `./generate.sh` again. A free Apple
+ID is enough (the app then expires after 7 days and needs reinstalling). Enable Developer Mode on the
+device, and trust your developer profile in Settings → General → VPN & Device Management the first
+time.
+
+`project.local.yml`, the generated `.xcodeproj` and build folders are git-ignored, so your team id
+never lands in the repository. If you run `xcodegen generate` yourself, set `CEREA_LOCAL=YES` to have
+the local file read. The bundle id prefix is at the top of `project.yml`.
+
+## Test
+
+```sh
+swift test --package-path Core      # macOS or Linux
+```
+
+GitHub Actions (`.github/workflows/app.yml`) runs these tests, builds both apps, loads hostile pages in
+the sealed view, pictures the Mac app's screens, walks through it against a real Cerea, and zips it for Apple silicon and Intel
+(artifact `Cerea-mac`). See [docs/mac-app.md](docs/mac-app.md).
 
 ## Layout
 
 ```
-Sources/   SwiftUI app: AppModel, API, AgentsAPI, ChatSession, AgentTranscript, views, theme
-Resources/ asset catalog (generated Info.plist and entitlements are git-ignored)
-project.yml  XcodeGen spec (project.local.yml holds your signing settings)
+Core/       CereaCore package: API client, sign-in, the Mac app's state and logic, and their tests
+Mac/        the Mac app's screens
+Shared/     the sealed web view
+MacTests/   the sealed web view against hostile pages (macOS)
+Sources/    the iPhone and iPad app
+Resources/  asset catalog
+docs/       how the Mac app, the API client and the sign-in work
+scripts/    CI helpers
+project.yml XcodeGen spec (project.local.yml holds your signing settings)
 ```
 
 ## License

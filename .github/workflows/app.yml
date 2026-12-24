@@ -1,0 +1,259 @@
+name: app
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Mac runner label
+        default: macos-26-intel
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: swift test --package-path Core
+
+  mac:
+    # GitHub often has no Apple silicon runner to give; the Intel ones build the same code.
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+          which xcodegen || brew install xcodegen
+      - name: Generate the project
+        run: xcodegen generate
+      - name: String catalog
+        run: python3 scripts/strings.py --check
+      # Each build writes its whole log to a file (uploaded below) and prints only the errors.
+      - name: Build for macOS
+        run: |
+          mkdir -p logs
+          if ! xcodebuild -project CereaPad.xcodeproj -scheme CereaMac -destination 'generic/platform=macOS' \
+              -derivedDataPath build/mac CODE_SIGNING_ALLOWED=NO build > logs/macos.log 2>&1; then
+            grep -E 'error:|BUILD FAILED' logs/macos.log | sed "s|$PWD/||" | awk '!seen[$0]++' | head -80
+            exit 1
+          fi
+      # Hostile pages in the sealed web view, and in an ordinary one as the control.
+      - name: Seal
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: |
+          mkdir -p logs
+          status=0
+          xcodebuild -project CereaPad.xcodeproj -scheme CereaMacTests -destination 'platform=macOS' \
+              -derivedDataPath build/seal test > logs/seal.log 2>&1 || status=$?
+          grep -E '^seal:|: error: |^Test Case|Executed|TEST FAILED|TEST SUCCEEDED' logs/seal.log | sed "s|$PWD/||" | head -100
+          exit $status
+      # Every screen and state of the Mac app, drawn by the app itself with sample data.
+      - name: Pictures
+        timeout-minutes: 18
+        run: |
+          mkdir -p pictures logs
+          app="$PWD/build/mac/Build/Products/Debug/Cerea.app"
+          # Unsigned builds don't start on Apple silicon: sign to run locally.
+          codesign --force --deep --sign - "$app"
+          # The runner's screen is 1x: add a 2x one. Without it the pictures come out at 1x.
+          clang -fobjc-arc -framework Foundation -framework CoreGraphics scripts/retina-display.m -o "$RUNNER_TEMP/retina" \
+            && { "$RUNNER_TEMP/retina" > logs/display.log 2>&1 & display=$!; sleep 6; }
+          cat logs/display.log || true
+          # The runner's icon service can stop answering, which hangs any alert: start it afresh.
+          sudo killall -9 iconservicesd iconservicesagent 2>/dev/null || true
+          # Opened as a user would, so that the window is the active one. Scrollbars as with a trackpad.
+          : > logs/pictures.log
+          open -n -W --stdout "$PWD/logs/pictures.log" --stderr "$PWD/logs/pictures.log" "$app" --args \
+            --pictures "$PWD/pictures" -AppleShowScrollBars WhenScrolling -ApplePersistenceIgnoreState YES
+          kill "${display:-}" 2>/dev/null || true
+          tail -220 logs/pictures.log
+          grep -q '^pictures: done' logs/pictures.log
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: mac-pictures
+          path: pictures/
+      - name: Build for the iOS Simulator
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p logs
+          if ! xcodebuild -project CereaPad.xcodeproj -scheme CereaPad -destination 'generic/platform=iOS Simulator' \
+              CODE_SIGNING_ALLOWED=NO build > logs/ios.log 2>&1; then
+            grep -E 'error:|BUILD FAILED' logs/ios.log | sed "s|$PWD/||" | awk '!seen[$0]++' | head -80
+            exit 1
+          fi
+      - name: Core tests
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p logs
+          if ! swift test --package-path Core > logs/core-tests.log 2>&1; then
+            grep -E 'error:|failed' logs/core-tests.log | sed "s|$PWD/||" | awk '!seen[$0]++' | head -80
+            exit 1
+          fi
+      # A delegate method whose signature only "nearly matches" the protocol is never called, so the
+      # web view would allow every navigation: that warning fails the build.
+      - name: Warnings
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p logs
+          cat logs/*.log 2>/dev/null | grep 'warning:' | sed "s|$PWD/||" | sort -u > warnings.txt || true
+          echo "Other warnings: $(grep -vc 'nearly matches' warnings.txt || true)"
+          if grep 'nearly matches' warnings.txt; then
+            echo "A delegate method does not match its protocol and would never be called."
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: logs
+          path: logs/
+
+  # The built app against a real Cerea with its stand-ins (database in memory, mock model and
+  # sign-in provider), on the same Mac. It walks through the app and pictures its own window.
+  e2e:
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    timeout-minutes: 45
+    env:
+      SERVER_REF: v0.97.0
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          path: app
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          repository: paoloviviani/Cerea
+          ref: ${{ env.SERVER_REF }}
+          path: server
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the app
+        working-directory: app
+        run: |
+          which xcodegen || brew install xcodegen
+          xcodegen generate
+          if ! xcodebuild -project CereaPad.xcodeproj -scheme CereaMac -destination 'platform=macOS' \
+              -derivedDataPath build/mac CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/build.log" 2>&1; then
+            grep -E 'error:|BUILD FAILED' "$RUNNER_TEMP/build.log" | sed "s|$PWD/||" | awk '!seen[$0]++' | head -80
+            exit 1
+          fi
+          codesign --force --deep --sign - build/mac/Build/Products/Debug/Cerea.app
+      - name: Build the server
+        working-directory: server
+        run: |
+          git rev-parse HEAD
+          npm ci > "$RUNNER_TEMP/npm.log" 2>&1 || { tail -40 "$RUNNER_TEMP/npm.log"; exit 1; }
+          npm run build > "$RUNNER_TEMP/web.log" 2>&1 || { tail -40 "$RUNNER_TEMP/web.log"; exit 1; }
+          npx playwright install chromium
+          cp ../app/scripts/real-server/*.mjs .
+      - name: Walk through the app
+        timeout-minutes: 20
+        working-directory: server
+        run: |
+          out="$GITHUB_WORKSPACE/e2e"
+          mkdir -p "$out/pictures" "$out/logs"
+          clang -fobjc-arc -framework Foundation -framework CoreGraphics ../app/scripts/retina-display.m -o "$RUNNER_TEMP/retina" \
+            && { "$RUNNER_TEMP/retina" > "$out/logs/display.log" 2>&1 & display=$!; sleep 6; }
+          sudo killall -9 iconservicesd iconservicesagent 2>/dev/null || true
+          # A screen that dozes off gives empty pictures.
+          caffeinate -d -i -u -t 1200 & awake=$!
+          # The "browser" the app opens for sign-in.
+          printf '#!/bin/sh\ncd "%s" && CHROMIUM= CEREA_APP_NAME=Cerea exec "%s" drive.mjs "$1" allow >> "%s" 2>&1\n' \
+            "$PWD" "$(which node)" "$out/logs/browser.log" > "$RUNNER_TEMP/browser.sh"
+          chmod +x "$RUNNER_TEMP/browser.sh"
+          : > "$out/logs/app.log"
+          : > "$out/logs/again.log"
+          : > "$out/logs/keys-on.log"
+          : > "$out/logs/keys-off.log"
+          : > "$out/logs/tls.log"
+          export CEREA_TLS=1
+          # macOS keyboard navigation on for the first run (so Tab reaches buttons) and one relaunch,
+          # off for the rest. A launch argument does nothing.
+          defaults write -g AppleKeyboardUIMode -int 3
+          export CHROMIUM=
+          # The app is run twice: the second time it starts signed in, as it was left. Then once more
+          # against the HTTPS way in, with its self-signed certificate.
+          # A flag with no value goes last: before another, AppKit takes the other's value for a file
+          # to open, and then shows no window.
+          run() {
+            echo "open -n -W --stdout '$out/logs/$1.log' --stderr '$out/logs/$1.log' \
+              '$GITHUB_WORKSPACE/app/build/mac/Build/Products/Debug/Cerea.app' --args \
+              --e2e '$out/pictures' --server ${3:-http://127.0.0.1:5321} --control http://127.0.0.1:5323 \
+              --browser '$RUNNER_TEMP/browser.sh' --data '$RUNNER_TEMP/${4:-data}' \
+              -AppleShowScrollBars WhenScrolling -ApplePersistenceIgnoreState YES $2"
+          }
+          export CEREA_RUN="$(run app '') && $(run keys-on '--keys on') && defaults delete -g AppleKeyboardUIMode && $(run keys-off '--keys off') && $(run again --again) && $(run tls --certificate https://127.0.0.1:5443 data-tls)"
+          export CEREA_SERVER_LOG="$out/logs/server.log"
+          node --experimental-strip-types --no-warnings run.mjs "$GITHUB_WORKSPACE/app" || true
+          kill "${display:-}" "$awake" 2>/dev/null || true
+          cat "$out/logs/browser.log" || true
+          for log in app keys-on keys-off again tls; do
+            echo "== $log"
+            grep -E '^e2e:' "$out/logs/$log.log" || tail -60 "$out/logs/$log.log"
+          done
+          grep -q '^e2e: first run done' "$out/logs/app.log"
+          grep -q '^e2e: an arrow key chose' "$out/logs/app.log"
+          grep -q '^e2e: keys on done' "$out/logs/keys-on.log"
+          grep -q '^e2e: keys off done' "$out/logs/keys-off.log"
+          grep -q '^e2e: done' "$out/logs/again.log"
+          grep -q '^e2e: certificate run done' "$out/logs/tls.log"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: e2e
+          path: e2e/
+
+  # The app to try on a real Mac: one zip per processor, signed ad hoc (no developer account).
+  package:
+    needs: core
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Build and zip
+        run: |
+          which xcodegen || brew install xcodegen
+          xcodegen generate
+          mkdir -p out
+          for arch in arm64 x86_64; do
+            if ! xcodebuild -project CereaPad.xcodeproj -scheme CereaMac -configuration Release \
+                -destination 'generic/platform=macOS' -derivedDataPath "build/$arch" \
+                ARCHS=$arch ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build > "$arch.log" 2>&1; then
+              grep -E 'error:|BUILD FAILED' "$arch.log" | sed "s|$PWD/||" | awk '!seen[$0]++' | head -80
+              exit 1
+            fi
+            app="build/$arch/Build/Products/Release/Cerea.app"
+            codesign --force --deep --sign - "$app"
+            codesign --verify --deep --strict "$app"
+            lipo -archs "$app/Contents/MacOS/Cerea"
+            ditto -c -k --sequesterRsrc --keepParent "$app" "out/Cerea-$arch.zip"
+          done
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cerea-mac
+          path: out/

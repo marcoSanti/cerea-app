@@ -1,40 +1,49 @@
 name: CereaPad
-# Your own signing team and bundle id go in project.local.yml (git-ignored); ./generate.sh creates it from the example.
+# Your signing team and bundle ids go in project.local.yml (git-ignored, optional). XcodeGen reads it
+# only when CEREA_LOCAL=YES, which ./generate.sh sets when the file exists.
 include:
   - path: project.local.yml
+    enable: ${CEREA_LOCAL}
 options:
-  bundleIdPrefix: io.github.marcosanti
   deploymentTarget:
     iOS: "17.0"
+    macOS: "14.0"
 settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    CURRENT_PROJECT_VERSION: "2"
+    # The bundle ids of this distribution start with this.
+    CEREA_BUNDLE_PREFIX: org.cerea.app
+packages:
+  CereaCore:
+    path: Core
+targetTemplates:
+  app:
+    type: application
+    sources: [Sources, Resources]
+    dependencies:
+      - package: CereaCore
+    scheme: {}
 targets:
   CereaPad:
-    type: application
+    templates: [app]
     platform: iOS
-    sources: [Sources, Resources]
-    entitlements:
-      path: Resources/CereaPad.entitlements
-      properties:
-        com.apple.security.app-sandbox: true
-        com.apple.security.network.client: true
-        com.apple.security.device.camera: true
-        com.apple.security.device.audio-input: true
-        com.apple.security.files.user-selected.read-write: true
     info:
-      path: Resources/Info.plist
+      path: Generated/iOS/Info.plist
       properties:
         CFBundleDisplayName: Cerea
         UILaunchScreen: {}
+        # App Transport Security stays off. Cerea servers are any address the user types, often with a
+        # self-signed or private-CA certificate that the app pins by fingerprint, and ATS can fail such
+        # a connection whatever the challenge handler answers. NSAllowsLocalNetworking covers only local
+        # names and addresses, and beside it NSAllowsArbitraryLoads would be ignored; per-domain
+        # exceptions cannot be listed ahead. The app itself refuses http except to this device.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
     settings:
       base:
-        SUPPORTS_MACCATALYST: YES
-        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
+        PRODUCT_BUNDLE_IDENTIFIER: $(CEREA_BUNDLE_PREFIX)
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
@@ -45,3 +54,45 @@ targets:
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "Cerea uses the microphone for voice input."
         INFOPLIST_KEY_NSCameraUsageDescription: "Cerea uses the camera when you attach a photo."
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Cerea reads the photos you choose to attach."
+  CereaMac:
+    type: application
+    platform: macOS
+    # Its own screens (Mac/); the iPhone and iPad app keeps Sources/.
+    sources: [Mac, Shared, Resources]
+    dependencies:
+      - package: CereaCore
+    scheme: {}
+    info:
+      path: Generated/Mac/Info.plist
+      properties:
+        CFBundleDisplayName: Cerea
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSLocalNetworkUsageDescription: "Cerea connects to your own server when it is on your local network."
+        # As on iOS, above.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+    settings:
+      base:
+        PRODUCT_NAME: Cerea
+        # Differs from Cerea's desktop app, org.cerea.desktop.
+        PRODUCT_BUNDLE_IDENTIFIER: $(CEREA_BUNDLE_PREFIX).native
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: NO
+        CODE_SIGN_IDENTITY: "-"
+        LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+  # The sealed web view's own tests: Shared/ is compiled into them.
+  CereaMacTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [MacTests, Shared, Core/Tests/CereaCoreTests/HostilePages.swift]
+    dependencies:
+      - package: CereaCore
+    scheme:
+      testTargets: [CereaMacTests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(CEREA_BUNDLE_PREFIX).native.tests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_IDENTITY: "-"

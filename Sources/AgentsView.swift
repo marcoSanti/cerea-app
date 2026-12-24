@@ -1,3 +1,4 @@
+import CereaCore
 import SwiftUI
 
 // MARK: - Sidebar list
@@ -14,7 +15,7 @@ struct AgentsList: View {
             } else if !agents.loaded {
                 Spacer(); ProgressView(); Spacer()
             } else if agents.devices.isEmpty {
-                notice("No computers are paired yet. Pair one from Cerea on the web (Resources → Agents), then pull down to refresh.", button: nil, action: {})
+                notice("No computers are paired yet. Pair one from Cerea on the web (Resources → Agents), then refresh.", button: "Refresh", action: { Task { await agents.load() } })
             } else {
                 header
                 if let e = agents.error { Text(e).font(.system(size: 13)).foregroundStyle(Color.warn).padding(.horizontal, 16).padding(.bottom, 6).frame(maxWidth: .infinity, alignment: .leading) }
@@ -194,7 +195,7 @@ struct AgentSessionView: View {
                     .frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity)
                     .padding(.horizontal, 20).padding(.vertical, 16)
                 }
-                .scrollDismissesKeyboard(.interactively)
+                .dismissesKeyboardOnScroll()
                 .onChange(of: transcript.items.count) { _, _ in withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo("end", anchor: .bottom) } }
                 .onChange(of: transcript.loaded) { _, _ in proxy.scrollTo("end", anchor: .bottom) }
             }
@@ -202,7 +203,7 @@ struct AgentSessionView: View {
             composer
         }
         .background(Color.pageBg.ignoresSafeArea())
-        .navigationTitle(session.title).navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(session.title).inlineTitle()
         .onAppear { transcript.start() }
         .onDisappear { transcript.stop() }
         .alert("Trust this certificate?", isPresented: Binding(get: { transcript.certificateToTrust != nil }, set: { if !$0 { transcript.certificateToTrust = nil } })) {
@@ -213,13 +214,14 @@ struct AgentSessionView: View {
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 10) {
             TextField("Message the agent", text: $draft, axis: .vertical)
-                .lineLimit(1...8).font(.system(size: 16)).focused($focused)
+                .lineLimit(1...8).font(.system(size: 16)).focused($focused).textFieldStyle(.plain)
                 .onSubmit(send).submitLabel(.send)
                 .padding(.leading, 6).padding(.vertical, 8)
             Button(action: transcript.running && draft.isEmpty ? transcript.cancel : send) {
                 Image(systemName: transcript.running && draft.isEmpty ? "stop.fill" : "arrow.up").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
                     .frame(width: 34, height: 34).background(Color.brandSolid.opacity(draft.isEmpty && !transcript.running ? 0.35 : 1), in: Circle())
             }
+            .buttonStyle(.plain)
             .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !transcript.running)
         }
         .padding(.horizontal, 12).padding(.vertical, 8)

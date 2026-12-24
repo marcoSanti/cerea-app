@@ -1,3 +1,4 @@
+import CereaCore
 import SwiftUI
 
 struct ServerSetupView: View {
@@ -41,8 +42,7 @@ struct ServerSetupView: View {
             } else {
                 VStack(spacing: 12) {
                     TextField("chat.example.org", text: $input)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .keyboardType(.URL).submitLabel(.go).focused($focused)
+                        .addressEntry().submitLabel(.go).focused($focused)
                         .textFieldStyle(.roundedBorder).onSubmit(find)
                     if let error { Text(error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center) }
                     Button(action: find) {

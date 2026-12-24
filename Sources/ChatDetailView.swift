@@ -1,3 +1,4 @@
+import CereaCore
 import SwiftUI
 
 struct ChatDetailView: View {
@@ -18,10 +19,10 @@ struct ChatDetailView: View {
             if isEmptyNew { greeting } else { conversation }
         }
         .navigationTitle(isEmptyNew ? "" : (session.title.isEmpty ? "New chat" : session.title))
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .toolbar {
             if session.conversationId != nil {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .barTrailing) {
                     Menu {
                         Text(modelName)
                         Button("Open in web view", systemImage: "safari", action: openWeb)
@@ -86,7 +87,7 @@ struct ChatDetailView: View {
             }
             .frame(maxWidth: column).frame(maxWidth: .infinity).padding(.horizontal, 24)
         }
-        .scrollDismissesKeyboard(.interactively)
+        .dismissesKeyboardOnScroll()
     }
 
     private var greetingText: String {
@@ -113,7 +114,7 @@ struct ChatDetailView: View {
                     .frame(maxWidth: column).frame(maxWidth: .infinity)
                     .padding(.horizontal, 24).padding(.vertical, 20)
                 }
-                .scrollDismissesKeyboard(.interactively)
+                .dismissesKeyboardOnScroll()
                 .onChange(of: session.messages.last?.content) { _, _ in if session.isStreaming { proxy.scrollTo("bottom") } }
                 .onChange(of: session.messages.count) { _, _ in withAnimation { proxy.scrollTo("bottom") } }
             }
@@ -135,7 +136,7 @@ struct ChatDetailView: View {
             if !attachments.isEmpty { AttachmentStrip(attachments: $attachments) }
             if let e = attachError { Text(e).font(.system(size: 13)).foregroundStyle(Color.danger).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4) }
             TextField("Message Cerea", text: $text, axis: .vertical)
-                .font(.system(size: 17)).lineLimit(1...10).focused($focused)
+                .font(.system(size: 17)).lineLimit(1...10).focused($focused).textFieldStyle(.plain)
                 .padding(.horizontal, 4)
                 .onKeyPress(.return, phases: .down) { press in
                     if press.modifiers.contains(.shift) { return .ignored }
@@ -152,6 +153,7 @@ struct ChatDetailView: View {
                         .background((session.isStreaming || canSend) ? Color.brandSolid : Color.inkFaint.opacity(0.4), in: Circle())
                 }
                 .buttonStyle(.plain).disabled(!session.isStreaming && !canSend)
+                .keyboardShortcut(.return, modifiers: .command)
             }
         }
         .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 10)
@@ -221,7 +223,7 @@ struct MessageRow: View {
                 }
                 if !streaming && !message.content.isEmpty {
                     HStack(spacing: 14) {
-                        Button { UIPasteboard.general.string = message.content; copied = true
+                        Button { copyText(message.content); copied = true
                             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
                         } label: { Image(systemName: copied ? "checkmark" : "doc.on.doc") }
                         ShareLink(item: message.content) { Image(systemName: "square.and.arrow.up") }

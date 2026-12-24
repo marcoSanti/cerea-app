@@ -1,11 +1,8 @@
-# Copy to project.local.yml (git-ignored) and fill in your own values.
-# Free Apple ID is enough: Xcode > Settings > Accounts, then use your Personal Team id.
+# Optional. Copy to project.local.yml (git-ignored), fill in your own values and run ./generate.sh.
+# Needed to run on a real iPhone or iPad. A free Apple ID is enough: Xcode > Settings > Accounts,
+# then use your Personal Team id.
 settings:
   base:
     DEVELOPMENT_TEAM: YOURTEAMID
-targets:
-  CereaPad:
-    settings:
-      base:
-        # Must be unique to you if the default is already taken in your team.
-        PRODUCT_BUNDLE_IDENTIFIER: com.example.CereaPad
+    # Must be unique to you if the default is taken. Both apps take their bundle id from it.
+    CEREA_BUNDLE_PREFIX: com.example.cerea
