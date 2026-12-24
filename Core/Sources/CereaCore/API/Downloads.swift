@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -22,13 +27,13 @@ extension CereaClient {
 
     /// A thumbnail of an image. `contentKey` (of the version) tells a rewritten version apart.
     public func thumbnail(_ ref: FileVersionRef, size: ThumbnailSize, contentKey: String,
-                          cache: ByteCache) async throws -> Data {
+                          cache: ByteCache? = nil) async throws -> Data {
         let key = "\(ref.versionID)\n\(contentKey)\n\(size.rawValue)"
-        if let held = cache[key] { return held }
+        if let held = cache?[key] { return held }
         let (data, response) = try await perform(Call(path: ref.path,
                                                       query: [("leafId", ref.leaf), ("thumb", String(size.rawValue))]))
         guard response.statusCode == 200 else { throw APIError.unreadable(status: response.statusCode) }
-        cache[key] = data
+        cache?[key] = data
         return data
     }
 
@@ -105,8 +110,15 @@ extension CereaClient {
     private func finish(_ part: URL, _ tag: URL, _ destination: URL) throws {
         let files = FileManager.default
         try? files.removeItem(at: tag)
-        try? files.removeItem(at: destination)
-        try files.moveItem(at: part, to: destination)
+        // Atomic replace on POSIX so a failed rename never deletes an existing destination file.
+        #if canImport(Darwin)
+        let rc = Darwin.rename(part.path, destination.path)
+        #elseif canImport(Glibc)
+        let rc = Glibc.rename(part.path, destination.path)
+        #endif
+        if rc != 0 {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
     }
 
     /// `bytes start-end/total`.

@@ -52,7 +52,7 @@ struct ArtifactSheet: View {
     @State private var progress = SealedWebView.Progress.loading
 
     private var refused: Bool {
-        failed || !SealedPolicy.canSeal(webRTCSwitch: SealedWebView.hasWebRTCSwitch, hostList: SealedWebView.hasHostList)
+        failed
     }
 
     private var problem: String? {

@@ -816,9 +816,10 @@ final class SignInSessionTests: XCTestCase {
         XCTAssertTrue(try SignInSession.shared(typed: " c.example/chat ", store: store) === first)
         XCTAssertFalse(try SignInSession.shared(server: address, store: other) === first)
         XCTAssertFalse(try SignInSession.shared(server: XCTUnwrap(URL(string: "https://c.example")), store: store) === first)
-        weak var kept = first
+        struct WeakBox { weak var value: SignInSession? }
+        let kept = WeakBox(value: first)
         first = nil
-        XCTAssertNotNil(kept, "kept while the process runs")
+        XCTAssertNotNil(kept.value, "kept while the process runs")
     }
 
     func testTheSessionIsTheSameOnceASymlinkedStoreExists() throws {

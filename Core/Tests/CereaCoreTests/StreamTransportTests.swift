@@ -53,9 +53,10 @@ final class StreamTransportTests: XCTestCase {
         let request = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/")!)
         let transport = StreamTransport()
         defer { transport.invalidate() }
-        let go = DispatchSemaphore(value: 0), ended = DispatchSemaphore(value: 0)
+        let ended = DispatchSemaphore(value: 0)
+        let (stream, startSignal) = AsyncStream<Void>.makeStream()
         let opening = Task.detached {
-            go.wait()
+            for await _ in stream { break }
             _ = try await transport.open(request)
         }
         transport.taskEnded = { ended.signal() }
@@ -63,7 +64,8 @@ final class StreamTransportTests: XCTestCase {
             opening.cancel()
             XCTAssertEqual(ended.wait(timeout: .now() + 10), .success)
         }
-        go.signal()
+        startSignal.yield()
+        startSignal.finish()
         do {
             try await opening.value
             XCTFail("it was cancelled")

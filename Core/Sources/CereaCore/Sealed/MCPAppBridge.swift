@@ -33,7 +33,9 @@ public struct MCPAppBridge: Sendable {
               object["jsonrpc"] as? String == "2.0", let method = object["method"] as? String else { return .ignore }
         let id: RequestID?
         if let s = object["id"] as? String, s.utf8.count <= 128 { id = .string(s) }
-        else if let n = object["id"] as? NSNumber, n.doubleValue == Double(n.intValue) { id = .number(n.intValue) }
+        else if let n = object["id"] as? NSNumber, !Self.isBoolean(n, raw: object["id"]), n.doubleValue == Double(n.intValue) {
+            id = .number(n.intValue)
+        }
         else { id = nil }
         // Notifications (no id) need no answer, and do nothing here.
         guard let id else { return .ignore }
@@ -70,6 +72,14 @@ public struct MCPAppBridge: Sendable {
 
     private static func result(_ id: RequestID, _ value: [String: Any]) -> String {
         encode(["jsonrpc": "2.0", "id": id.json, "result": value])
+    }
+
+    private static func isBoolean(_ number: NSNumber, raw: Any?) -> Bool {
+        #if canImport(CoreFoundation)
+        return CFGetTypeID(number) == CFBooleanGetTypeID()
+        #else
+        return raw is Bool
+        #endif
     }
 
     private static func encode(_ object: [String: Any]) -> String {

@@ -131,20 +131,16 @@ public struct SealedPolicy: Equatable, Sendable {
         ]
     }
 
-    /// The hosts the web view may contact at all, for WebKit's private
-    /// `WKWebViewConfiguration._allowedNetworkHosts`: nil when a wildcard is declared, which that
-    /// list cannot express. It is compared with a URL's host, exactly, and it is the one check that
-    /// a preconnect also goes through:
-    /// https://github.com/WebKit/WebKit/blob/main/Source/WebKit/WebProcess/Network/WebLoaderStrategy.cpp
-    /// https://github.com/WebKit/WebKit/blob/main/Source/WebCore/page/NetworkLoadPolicy.cpp
-    public var networkHostAllowList: [String]? {
-        let wildcard = (connectDomains + resourceDomains + frameDomains).contains { Self.parse($0)?.wildcard == true }
-        return wildcard ? nil : declaredHosts
+    /// Removes static `<link>` tags that ask WebKit's HTML preload scanner to open connections
+    /// (`preconnect`, `dns-prefetch`, `prefetch`, `preload`, `modulepreload`) before scripts run.
+    public static func stripPreconnectLinks(_ html: String) -> String {
+        guard let regex = try? NSRegularExpression(
+            pattern: #"<link\b[^>]*\brel\s*=\s*(?:"[^"]*(?:preconnect|dns-prefetch|prefetch|preload|modulepreload)[^"]*"|'[^']*(?:preconnect|dns-prefetch|prefetch|preload|modulepreload)[^']*'|[^\s>]*?(?:preconnect|dns-prefetch|prefetch|preload|modulepreload)[^\s>]*)[^>]*>"#,
+            options: [.caseInsensitive]
+        ) else { return html }
+        let range = NSRange(html.startIndex..., in: html)
+        return regex.stringByReplacingMatches(in: html, range: range, withTemplate: "")
     }
-
-    /// A page of the assistant's is opened only where every layer can be put on it. Two of them are
-    /// WebKit's private switches, which a later macOS could drop.
-    public static func canSeal(webRTCSwitch: Bool, hostList: Bool) -> Bool { webRTCSwitch && hostList }
 
     /// A frame's document written in the page (`<iframe srcdoc>`): the one load besides the page's own.
     /// It loads nothing, and the frame inherits the page's policy and sandbox and gets the same user
@@ -174,15 +170,80 @@ public struct SealedPolicy: Equatable, Sendable {
         return String(decoding: data, as: UTF8.self)
     }
 
-    /// Run at document start in every frame. A second line of defence only: a frame made by script
-    /// can offer fresh constructors before user scripts reach it.
+    /// Run at document start in every frame using only public WebKit user-script injection:
+    /// removes WebRTC / WebTransport constructors in this window and any dynamically created
+    /// same-origin child frames (`about:blank`), blocks `window.open`, and neutralizes dynamic
+    /// `<link rel="preconnect|dns-prefetch|prefetch|preload|modulepreload">` elements.
     public static let guardScript = """
     (function(){
+      var define=Object.defineProperty, descriptor=Object.getOwnPropertyDescriptor, apply=Reflect.apply;
       var names=['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','RTCIceTransport','RTCDtlsTransport','RTCSctpTransport','WebTransport'];
-      for (var i=0;i<names.length;i++){
-        try{Object.defineProperty(window,names[i],{value:undefined,configurable:false,writable:false});}catch(e){}
+      var blockedRels=/\\b(?:preconnect|dns-prefetch|prefetch|preload|modulepreload)\\b/i;
+      var scrubbed=new WeakSet();
+      function scrub(w){
+        if(!w||scrubbed.has(w)) return;
+        try{scrubbed.add(w);}catch(e){}
+        for(var i=0;i<names.length;i++){
+          try{define(w,names[i],{value:undefined,configurable:false,writable:false});}catch(e){}
+        }
+        try{define(w,'open',{value:function(){return null;},configurable:false,writable:false});}catch(e){}
+        try{
+          var linkProto=w.HTMLLinkElement&&w.HTMLLinkElement.prototype;
+          if(linkProto){
+            var relDesc=descriptor(linkProto,'rel');
+            if(relDesc&&relDesc.set){
+              define(linkProto,'rel',{configurable:false,enumerable:true,get:relDesc.get,set:function(v){
+                if(typeof v==='string'&&blockedRels.test(v)) return;
+                apply(relDesc.set,this,[v]);
+              }});
+            }
+          }
+          var elProto=w.Element&&w.Element.prototype;
+          if(elProto){
+            var origSetAttr=elProto.setAttribute;
+            if(origSetAttr){
+              define(elProto,'setAttribute',{configurable:false,enumerable:true,value:function(k,v){
+                if(this.localName==='link'&&typeof k==='string'&&k.toLowerCase()==='rel'&&typeof v==='string'&&blockedRels.test(v)) return;
+                return apply(origSetAttr,this,arguments);
+              }});
+            }
+          }
+          var iframeProto=w.HTMLIFrameElement&&w.HTMLIFrameElement.prototype;
+          if(iframeProto){
+            var cwDesc=descriptor(iframeProto,'contentWindow');
+            if(cwDesc&&cwDesc.get){
+              define(iframeProto,'contentWindow',{configurable:false,enumerable:true,get:function(){
+                var cw=apply(cwDesc.get,this,[]);
+                if(cw) scrub(cw);
+                return cw;
+              }});
+            }
+            var cdDesc=descriptor(iframeProto,'contentDocument');
+            if(cdDesc&&cdDesc.get){
+              define(iframeProto,'contentDocument',{configurable:false,enumerable:true,get:function(){
+                var cd=apply(cdDesc.get,this,[]);
+                if(cd&&cd.defaultView) scrub(cd.defaultView);
+                return cd;
+              }});
+            }
+          }
+          var nodeProto=w.Node&&w.Node.prototype;
+          if(nodeProto){
+            ['appendChild','insertBefore','replaceChild'].forEach(function(m){
+              var orig=nodeProto[m];
+              if(!orig) return;
+              define(nodeProto,m,{configurable:false,enumerable:true,value:function(){
+                var res=apply(orig,this,arguments);
+                try{
+                  for(var i=0;i<w.frames.length;i++){ scrub(w.frames[i]); }
+                }catch(e){}
+                return res;
+              }});
+            });
+          }
+        }catch(e){}
       }
-      try{window.open=function(){return null;};}catch(e){}
+      scrub(window);
     })();
     """
 

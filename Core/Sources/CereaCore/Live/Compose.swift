@@ -14,6 +14,7 @@ final class PendingFile {
     var uploadID: String?
     var sent = 0
     var ready = false
+    var cancelled = false
     var failed: LiveProblem?
     var thumbnail: Data?
     var task: Task<Void, Never>?
@@ -144,7 +145,12 @@ extension Account {
     private func upload(_ attachment: PendingFile) {
         let client = client, pacing = pacing
         attachment.task = Task { [weak self] in
-            let created: @Sendable (String) -> Void = { id in Task { @MainActor in attachment.uploadID = id } }
+            let created: @Sendable (String) -> Void = { id in
+                Task { @MainActor in
+                    attachment.uploadID = id
+                    if attachment.cancelled { try? await client.cancelUpload(id) }
+                }
+            }
             let progress: @Sendable (Int, Int) -> Void = { sent, _ in
                 Task { @MainActor in
                     guard sent > attachment.sent else { return }
@@ -179,6 +185,7 @@ extension Account {
     func removeAttachment(_ id: String) {
         guard let found = attachments.first(where: { $0.id == id }) else { return }
         attachments.removeAll { $0.id == id }
+        found.cancelled = true
         found.task?.cancel()
         discard(found)
         if let upload = found.uploadID {

@@ -11,10 +11,8 @@ extension Account {
                           thumbnailsAsked.insert(ref.versionID).inserted else { continue }
                     Task { [weak self] in
                         guard let self else { return }
-                        // Kept by the client in the same cache, under its own key too.
-                        let cache = ByteCache(limit: 4 << 20)
                         let result = await attempt({
-                            try await self.client.thumbnail(ref, size: .medium, contentKey: ref.versionID, cache: cache)
+                            try await self.client.thumbnail(ref, size: .medium, contentKey: ref.versionID, cache: nil)
                         })
                         thumbnailsAsked.remove(ref.versionID)
                         switch result {

@@ -82,11 +82,20 @@ struct StatusMenu: View {
     let store: MacStore
     @Environment(\.openWindow) private var openWindow
 
+    private var signedIn: Bool { store.phase == .signedIn }
+
+    private var header: String {
+        guard signedIn else { return L("Not signed in") }
+        let parts = [store.account.name, store.account.server].filter { !$0.isEmpty }
+        return parts.isEmpty ? "Cerea" : parts.joined(separator: " · ")
+    }
+
     var body: some View {
-        Text(verbatim: "\(store.account.name) · \(store.account.server)")
+        Text(verbatim: header)
         Divider()
         Button(L("Open Cerea")) { openWindow(id: MacDelegate.mainWindow); NSApp.activate() }
         Button(L("New Chat")) { openWindow(id: MacDelegate.mainWindow); NSApp.activate(); store.newChat() }
+            .disabled(!signedIn)
         Divider()
         Button(L("Quit Cerea")) { NSApp.terminate(nil) }.keyboardShortcut("q")
     }

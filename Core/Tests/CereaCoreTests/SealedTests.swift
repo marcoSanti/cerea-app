@@ -86,11 +86,12 @@ final class SealedPolicyTests: XCTestCase {
         XCTAssertEqual(h["X-Content-Type-Options"], "nosniff")
     }
 
-    func testHostAllowList() {
-        XCTAssertEqual(SealedPolicy(kind: .artifact).networkHostAllowList, [])
-        XCTAssertEqual(SealedPolicy(kind: .mcpApp, connect: ["wss://live.example.org:8443"]).networkHostAllowList, ["live.example.org"])
-        // The list is of exact hosts, so a wildcard cannot be on it.
-        XCTAssertNil(SealedPolicy(kind: .mcpApp, resources: ["https://*.cdn.example.net"]).networkHostAllowList)
+    func testStripPreconnectLinks() {
+        let html = #"<head><link rel="preconnect" href="http://127.0.0.1:99"><link rel='dns-prefetch' href="http://x"><link rel="stylesheet" href="a.css"></head>"#
+        let clean = SealedPolicy.stripPreconnectLinks(html)
+        XCTAssertFalse(clean.contains("preconnect"))
+        XCTAssertFalse(clean.contains("dns-prefetch"))
+        XCTAssertTrue(clean.contains("stylesheet"))
     }
 
     func testOnlyAFramesOwnDocumentMayLoadBesidesThePage() {
@@ -132,7 +133,8 @@ final class SealedPolicyTests: XCTestCase {
             XCTAssertTrue(text.contains("\"error\""), text)
         }
         for ignored in ["", "[]", "{", #"{"id":1,"method":"ping"}"#, #"{"jsonrpc":"2.0","method":"tools/call"}"#,
-                        #"{"jsonrpc":"2.0","id":1.5,"method":"ping"}"#, #"{"jsonrpc":"2.0","id":1,"result":{}}"#,
+                        #"{"jsonrpc":"2.0","id":1.5,"method":"ping"}"#, #"{"jsonrpc":"2.0","id":true,"method":"ping"}"#,
+                        #"{"jsonrpc":"2.0","id":false,"method":"ping"}"#, #"{"jsonrpc":"2.0","id":1,"result":{}}"#,
                         "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\",\"params\":\"" + String(repeating: "a", count: 70_000) + "\"}"] {
             XCTAssertEqual(bridge.handle(ignored), .ignore, String(ignored.prefix(60)))
         }

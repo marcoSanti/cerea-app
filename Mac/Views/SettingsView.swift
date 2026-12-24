@@ -21,16 +21,22 @@ struct MacSettingsView: View {
 
     private var general: some View {
         Form {
-            Section(L("Account")) {
-                LabeledContent(L("Name"), value: store.account.name)
-                if !store.account.email.isEmpty { LabeledContent(L("Email"), value: store.account.email) }
-                LabeledContent(L("Server"), value: store.account.server)
-            }
-            Section {
-                HStack {
-                    Button(L("Change Server…")) { store.actions.changeServer() }.tint(.brand)
-                    Spacer()
-                    Button(L("Sign Out")) { store.actions.signOut() }.tint(.brand)
+            if store.phase == .signedIn {
+                Section(L("Account")) {
+                    LabeledContent(L("Name"), value: store.account.name)
+                    if !store.account.email.isEmpty { LabeledContent(L("Email"), value: store.account.email) }
+                    LabeledContent(L("Server"), value: store.account.server)
+                }
+                Section {
+                    HStack {
+                        Button(L("Change Server…")) { store.actions.changeServer() }.tint(.brand)
+                        Spacer()
+                        Button(L("Sign Out")) { store.actions.signOut() }.tint(.brand)
+                    }
+                }
+            } else {
+                Section(L("Account")) {
+                    Text(L("Not signed in")).foregroundStyle(.secondary)
                 }
             }
         }
