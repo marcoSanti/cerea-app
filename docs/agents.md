@@ -71,6 +71,10 @@ Everything read with one sign-in is in one `AgentsSpace`, dropped whole with it.
 - `LiveNotification.agent` names the session a click goes to. A session a chat started tells
   only of its asks: its end is that chat's reply.
 
+A watched session's `AgentChatSession` also says whether it is `finished`: idle, with no question open and no
+sub-agent running or waiting. "In This Chat" folds those away. An offline computer keeps the answer of what was
+read last; one never read says nothing, and neither does a state the app does not know.
+
 ## Chats own the sessions they start
 
 From revision 6 of the API, for users with coding agents (`CereaClient.ownedSessionsRevision`).

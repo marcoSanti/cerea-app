@@ -26,7 +26,10 @@ extension AgentsSpace {
         guard let machine = machines.first(where: { $0.id == ref.computer }) else {
             return AgentChatSession(state: phase == .ready ? .missing : .checking)
         }
-        guard Self.status(machine) == .online else { return AgentChatSession(state: .offline) }
+        guard Self.status(machine) == .online else {
+            let done = cardAsks(ref).isEmpty && trees[ref.computer]?.agents[ref.agent].map(Self.atRest) == true
+            return AgentChatSession(state: .offline, finished: done)
+        }
         let asks = cardAsks(ref)
         let open = asks.contains { if case .answered = $0.status { false } else { true } }
         guard let record = trees[ref.computer]?.agents[ref.agent] else {
@@ -41,7 +44,13 @@ extension AgentsSpace {
             default: .idle
             }
         }
-        return AgentChatSession(state: state, asks: asks)
+        return AgentChatSession(state: state, asks: asks, finished: state == .idle && Self.atRest(record))
+    }
+
+    /// Idle for certain: a state this app does not know is not.
+    private static func atRest(_ record: AgentRecord) -> Bool {
+        record.state.known == .idle && (record.treeState == nil || record.treeState?.known == .idle)
+            && (record.subagents?.running ?? 0) == 0 && (record.subagents?.waiting ?? 0) == 0
     }
 
     private func cardAsks(_ ref: AgentRef) -> [LiveAsk] {

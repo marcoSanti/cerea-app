@@ -393,7 +393,12 @@ public struct AgentChatSession: Equatable, Sendable {
     public var state: State
     /// Its approvals and questions, its sub-agents' too.
     public var asks: [LiveAsk] = []
-    public init(state: State, asks: [LiveAsk] = []) { self.state = state; self.asks = asks }
+    /// Done for now: its turn is over, with nothing running or waiting under it. A computer that
+    /// sleeps keeps what was read last; one never read says nothing.
+    public var finished = false
+    public init(state: State, asks: [LiveAsk] = [], finished: Bool = false) {
+        self.state = state; self.asks = asks; self.finished = finished
+    }
 }
 
 public struct AgentsState: Equatable, Sendable {

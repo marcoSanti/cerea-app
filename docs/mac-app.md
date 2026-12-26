@@ -25,6 +25,19 @@ separate target.
   web interface does. A new artifact opens the panel once while it is written, not over an edit, a session or a page,
   and not in a narrow window. Enlarged, the panel takes the whole pane; the same web view moves, so a page keeps its
   state. Closing it frees the web view and with it the page's scripts. The app's shortcuts reach the menu before the page.
+- "In This Chat" (toolbar, one click) is that panel's list, laid out as the web interface's: what was made here,
+  then "Helpers", "Background Work" and "Agent Sessions" (those the chat started or prompted), then its schedules,
+  then "Completed" and "Archived", closed at first and again for another chat. Only what finished folds: what
+  works, waits, failed, was stopped or interrupted stays in view, as does a session with a question open, one in a
+  state the app does not know and one on an offline computer that was never read. A row asked about before it is
+  deleted stays where it is. A helper's or task's transcript opens in the panel, with Back to the list (from a
+  card in the chat it is still a sheet). A click on a session follows it beside the chat. The logic is
+  `Core/…/Pages/ChatPanel.swift`, the view `Views/Chat/ChatPanelList.swift`.
+- The toolbar button shows a hand when something of the chat waits for the user, else a dot while something
+  works; the tooltip and the accessibility value say how many. It counts what the app already holds (open
+  questions, the reply and its helpers, the event stream's background tasks, the states of the chat's sessions),
+  so nothing is asked while the panel is closed, and a question that expired does not count. While the panel is
+  open the helpers and tasks are read again when a reply starts or ends, and every 3 s only while one works.
 - HTML, React, SVG, Mermaid and slides are drawn in the sealed view. A Mermaid block of a reply is code with a
   Preview button, and one in a document is drawn when the user asks, so no library loads before a click. Documents, tables, code, text files, PDFs and
   pictures are drawn natively; sound and video by Quick Look. A file is only ever opened in another app

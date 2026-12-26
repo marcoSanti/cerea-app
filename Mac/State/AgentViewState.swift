@@ -8,6 +8,8 @@ import Foundation
 struct ChatSessionState: Equatable {
     var state: AgentChatSession.State
     var asks: [BlockState] = []
+    /// Done for now: it is folded away in "In This Chat".
+    var finished = false
 }
 
 /// The session cards of the chat on screen.

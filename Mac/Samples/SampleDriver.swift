@@ -30,7 +30,9 @@ final class SampleDriver {
         store.composer = Samples.composer
         store.chatActions = Samples.chatActions
         store.shownWork = nil
-        store.shownBackground = nil
+        store.sampleChatWork = nil
+        store.panelCompletedShown = false
+        store.panelArchivedShown = false
         store.sampleWork = nil
         store.sampleDictating = false
         store.sampleRail = nil

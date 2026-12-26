@@ -21,7 +21,7 @@ extension LiveMapping {
         }
         out.chatMarks = state.chatMarks
         out.chatSessions = state.chatSessions.mapValues { found in
-            ChatSessionState(state: found.state, asks: found.asks.map { ask($0) })
+            ChatSessionState(state: found.state, asks: found.asks.map { ask($0) }, finished: found.finished)
         }
         let open = state.open.map { session($0) }, beside = state.beside.map { session($0) }
         out.start = state.start

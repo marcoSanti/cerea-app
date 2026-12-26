@@ -42,6 +42,26 @@ extension PictureRunner {
             store.select("markdown")
             store.present(.list)
         }),
+        Shot(name: "370-in-this-chat-work", prepare: { store in
+            store.select("markdown")
+            store.agents = SampleAgents.agents
+            func session(_ ref: AgentRef, _ title: String, _ computer: String, _ folder: String) -> ChatStartedSession {
+                ChatStartedSession(ref: ref, title: title, computer: computer, folder: folder)
+            }
+            store.sampleChatWork = Samples.chatWork
+            store.transcript.sessions = [
+                session(SampleAgents.approval, "Upgrade the payment library", "Ada's laptop", "shop-app"),
+                session(SampleAgents.working, "Add a discount field to the checkout", "Ada's laptop", "shop-app"),
+                session(SampleAgents.away, "Nightly build takes twice as long", "build-server", "ci-scripts"),
+            ]
+            store.transcript.work = LiveChatWork(working: 1)
+            store.agents.chatSessions = [
+                SampleAgents.approval: ChatSessionState(state: .needsYou),
+                SampleAgents.working: ChatSessionState(state: .working),
+                SampleAgents.away: ChatSessionState(state: .offline, finished: true),
+            ]
+            store.present(.list)
+        }),
         Shot(name: "265-code-file-and-diagram", settle: 1.6, prepare: reply([.markdown("""
         ```markdown title=report.md
         # Weekly report

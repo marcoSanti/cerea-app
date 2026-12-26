@@ -13,6 +13,8 @@ enum PanelContent: Equatable {
     case shown(PresentedFile, AgentRef, workspace: String)
     /// Everything the chat holds.
     case list
+    /// A helper's or a background task's transcript, opened from the list.
+    case work(ShownWork, title: String)
     /// A card that is not one of the open chat's items, as of a session.
     case loose(ArtifactState)
 

@@ -31,13 +31,7 @@ public final class ChatWorkModel {
         self.context = context; self.conversation = conversation
     }
 
-    public var isEmpty: Bool { subAgents.isEmpty && tasks.isEmpty }
-    public func tasks(in fold: WorkFold) -> [BackgroundTask] {
-        tasks.filter { WorkFold.of(state: $0.state.raw, archived: $0.archived) == fold }
-    }
-    public func subAgents(in fold: WorkFold) -> [SubAgent] {
-        subAgents.filter { WorkFold.of(state: $0.status, archived: $0.archived) == fold }
-    }
+    public var list: ChatWorkList { ChatWorkList(subAgents: subAgents, tasks: tasks) }
     public var running: Bool {
         tasks.contains { $0.state.known == .running } || subAgents.contains { $0.status == "running" }
     }
@@ -65,7 +59,8 @@ public final class ChatWorkModel {
             }
             return (agents, tasks)
         }
-        guard read == reads, let answer else { return }
+        // A read that was given up says nothing of the server.
+        guard read == reads, !Task.isCancelled, let answer else { return }
         switch answer {
         case .success(let (agents, found)):
             // Newest first, as the web lists them. One moved to the background is its task.

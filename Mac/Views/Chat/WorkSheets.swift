@@ -15,17 +15,25 @@ struct WorkTranscriptState: Equatable {
     var failed = false
 }
 
-/// A sub-agent's or a background task's transcript, read again while it runs.
+/// A sub-agent's or a background task's transcript, read again while it runs: over the chat, or in the
+/// panel where it was opened from the panel's list.
 struct WorkTranscriptSheet: View {
     let work: ShownWork
     let context: PageContext?
     var sample: WorkTranscriptState? = nil
+    var inPanel = false
     @State private var model: WorkTranscriptModel?
     @Environment(\.dismiss) private var dismiss
 
+    init(work: ShownWork, context: PageContext?, sample: WorkTranscriptState? = nil, inPanel: Bool = false) {
+        self.work = work; self.context = context; self.sample = sample; self.inPanel = inPanel
+    }
+
     var body: some View {
-        WorkTranscriptContent(state: state, retry: { Task { await model?.load() } }, close: { dismiss() })
-            .frame(minWidth: 480, idealWidth: 640, minHeight: 420, idealHeight: 620)
+        let close: (() -> Void)? = inPanel ? nil : { dismiss() }
+        return WorkTranscriptContent(state: state, retry: { Task { await model?.load() } }, close: close)
+            .frame(minWidth: inPanel ? nil : 480, idealWidth: inPanel ? nil : 640,
+                   minHeight: inPanel ? nil : 420, idealHeight: inPanel ? nil : 620)
             .task(id: work.id) {
                 guard let context else { return }
                 let made = WorkTranscriptModel(context, conversation: work.chat, subject: work.subject)
@@ -52,19 +60,22 @@ struct WorkTranscriptSheet: View {
 struct WorkTranscriptContent: View {
     let state: WorkTranscriptState
     let retry: () -> Void
-    let close: () -> Void
+    /// Nil in the panel, whose header has the title and the ways out.
+    let close: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Text(verbatim: state.title).textFont(14, .semibold).lineLimit(1).truncationMode(.tail)
-                    .accessibilityAddTraits(.isHeader)
+                if close != nil {
+                    Text(verbatim: state.title).textFont(14, .semibold).lineLimit(1).truncationMode(.tail)
+                        .accessibilityAddTraits(.isHeader)
+                }
                 if let model = state.model {
                     Text(verbatim: model).textFont(11, design: .monospaced).foregroundStyle(Color.inkFaint).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 if !state.state.isEmpty { Text(WorkWords.state(state.state)).textFont(12).foregroundStyle(Color.inkMuted) }
-                Button(L("Done"), action: close).keyboardShortcut(.cancelAction)
+                if let close { Button(L("Done"), action: close).keyboardShortcut(.cancelAction) }
             }
             .padding(12)
             Divider()
@@ -143,164 +154,6 @@ private struct WorkEntry: View {
     }
 }
 
-/// The chat's helpers and background tasks: open, stop, resume, archive, delete.
-struct ChatWorkSheet: View {
-    let chat: String
-    @Bindable var store: MacStore
-    @State private var model: ChatWorkModel?
-    @State private var removing: Removal?
-    @State private var completedShown = false
-    @State private var archivedShown = false
-    @Environment(\.dismiss) private var dismiss
-
-    private struct Removal: Identifiable { var id: String; var title: String; var task: Bool }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(L("Background Work")).textFont(14, .semibold).accessibilityAddTraits(.isHeader)
-                Spacer()
-                Button(L("Done")) { dismiss() }.keyboardShortcut(.cancelAction)
-            }
-            .padding(12)
-            Divider()
-            ChatScheduleRows(store: store, chat: chat) { dismiss() }
-            content
-            if let problem = model?.problem {
-                Text(LiveMapping.words(problem)).textFont(12).foregroundStyle(Color.danger).padding(12)
-            }
-        }
-        .frame(minWidth: 480, idealWidth: 560, minHeight: 320, idealHeight: 480)
-        .task(id: chat) {
-            guard let context = store.pages else { return }
-            let made = ChatWorkModel(context, conversation: chat)
-            model = made
-            await made.load()
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(3))
-                if made.running { await made.load() }
-            }
-        }
-        .confirmationDialog(L("Delete “\(removing?.title ?? "")” and its transcript?"),
-                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                            titleVisibility: .visible, presenting: removing) { removal in
-            Button(L("Delete"), role: .destructive) {
-                Task {
-                    if removal.task { await model?.delete(task: removal.id) } else { await model?.delete(subAgent: removal.id) }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private var content: some View {
-        if let model, model.phase == .loaded {
-            if model.isEmpty {
-                PlaceholderView(symbol: "person.2", title: L("No helpers or background work yet"))
-            } else {
-                List {
-                    rows(.open, model)
-                    fold(.completed, L("Completed (\(count(.completed, model)))"), $completedShown, model)
-                    fold(.archived, L("Archived (\(count(.archived, model)))"), $archivedShown, model)
-                }
-                .listStyle(.inset)
-            }
-        } else if let model, case .failed = model.phase {
-            PlaceholderView(symbol: "exclamationmark.triangle", title: L("Background work could not be loaded."),
-                            button: L("Try Again")) { Task { await model.load() } }
-        } else if store.pages == nil {
-            PlaceholderView(symbol: "person.2", title: L("No helpers or background work yet"))
-        } else {
-            ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-
-    private func count(_ fold: WorkFold, _ model: ChatWorkModel) -> Int {
-        model.tasks(in: fold).count + model.subAgents(in: fold).count
-    }
-
-    @ViewBuilder private func rows(_ fold: WorkFold, _ model: ChatWorkModel) -> some View {
-        ForEach(model.tasks(in: fold)) { task in row(task, model) }
-        ForEach(model.subAgents(in: fold)) { agent in row(agent, model) }
-    }
-
-    /// A closed part of the list, shown only when it holds something.
-    @ViewBuilder private func fold(_ fold: WorkFold, _ title: String, _ shown: Binding<Bool>,
-                                   _ model: ChatWorkModel) -> some View {
-        if count(fold, model) > 0 {
-            DisclosureGroup(isExpanded: shown) {
-                rows(fold, model)
-            } label: {
-                Text(verbatim: title).textFont(12).foregroundStyle(Color.inkMuted)
-            }
-        }
-    }
-
-    private func line(_ symbol: String, _ title: String, _ detail: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: symbol).foregroundStyle(Color.inkFaint).frame(width: 16)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: title).textFont(13).lineLimit(1).truncationMode(.tail)
-                Text(verbatim: detail).textFont(11).foregroundStyle(Color.inkFaint).lineLimit(1)
-            }
-            Spacer(minLength: 8)
-        }
-    }
-
-    private func open(_ subject: WorkTranscriptModel.Subject) {
-        dismiss()
-        // One sheet at a time: the next one waits for this to close.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { store.shownWork = ShownWork(chat: chat, subject: subject) }
-    }
-
-    private func row(_ task: CereaCore.BackgroundTask, _ model: ChatWorkModel) -> some View {
-        let running = task.state.known == .running || task.state.known == .needs_user
-        let detail = [WorkWords.state(task.state.raw), running ? task.progress?.activity : nil].compactMap { $0 }.joined(separator: " · ")
-        return HStack {
-            line("list.bullet", task.title, detail)
-            Button(L("Open")) { open(.task(task.id)) }.accessibilityLabel(L("Open \(task.title)"))
-            if running {
-                Button(L("Stop")) { Task { await model.stop(task: task.id) } }.disabled(model.busy.contains(task.id))
-                    .accessibilityLabel(L("Stop \(task.title)"))
-            } else if task.state.known == .interrupted {
-                Button(L("Resume")) {
-                    // The web interface's words: an ordinary message.
-                    if store.chatActions.sendBare(L("Continue the background task “\(task.title)” from where it stopped.")) { dismiss() }
-                }
-                .disabled(store.composer.streaming)
-            }
-        }
-        .contextMenu {
-            Button(task.archived == true ? L("Unarchive") : L("Archive")) {
-                Task { await model.setArchived(task: task.id, task.archived != true) }
-            }
-            .disabled(running)
-            Button(L("Delete…"), role: .destructive) { removing = Removal(id: task.id, title: task.title, task: true) }
-                .disabled(running)
-        }
-    }
-
-    private func row(_ agent: SubAgent, _ model: ChatWorkModel) -> some View {
-        let running = agent.status == "running"
-        let detail = [WorkWords.state(agent.status), agent.model].compactMap { $0 }.joined(separator: " · ")
-        return HStack {
-            line(agent.kind == "research" ? "magnifyingglass" : "person.2", agent.title, detail)
-            Button(L("Open")) { open(.subAgent(agent.uuid)) }.accessibilityLabel(L("Open \(agent.title)"))
-            if running {
-                Button(L("Continue in Background")) { Task { await model.toBackground(subAgent: agent.uuid) } }
-                    .disabled(model.busy.contains(agent.uuid))
-            }
-        }
-        .contextMenu {
-            Button(agent.archived == true ? L("Unarchive") : L("Archive")) {
-                Task { await model.setArchived(subAgent: agent.uuid, agent.archived != true) }
-            }
-            .disabled(running)
-            Button(L("Delete…"), role: .destructive) { removing = Removal(id: agent.uuid, title: agent.title, task: false) }
-                .disabled(running)
-        }
-    }
-}
-
 /// The chat's sheets, attached where the chat is shown.
 struct ChatSheets: ViewModifier {
     @Bindable var store: MacStore
@@ -309,9 +162,6 @@ struct ChatSheets: ViewModifier {
         content
             .sheet(item: $store.shownWork) { work in
                 WorkTranscriptSheet(work: work, context: store.pages, sample: store.sampleWork).environment(store)
-            }
-            .sheet(isPresented: Binding(get: { store.shownBackground != nil }, set: { if !$0 { store.shownBackground = nil } })) {
-                if let chat = store.shownBackground { ChatWorkSheet(chat: chat, store: store).environment(store) }
             }
     }
 }

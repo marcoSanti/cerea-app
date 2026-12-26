@@ -56,6 +56,7 @@ extension Account {
     func transcript(_ chat: Chat) -> LiveTranscript {
         var out = LiveTranscript()
         out.chatID = chat.id
+        out.work = work(chat, helpers: 0)
         if !chat.loaded, chat.tree.count == 0 {
             out.phase = chat.failed ? .failed : .loading
             return out
@@ -85,6 +86,12 @@ extension Account {
         let built = builder.build(tree: chat.tree, path: path + unsent.map(Account.asShown))
         out.messages = built.messages
         out.items = built.items
+        let helpers = built.messages.last?.blocks.filter {
+            if case .subAgent(let agent) = $0 { return agent.phase == .working }
+            return false
+        }.count ?? 0
+        out.work = work(chat, helpers: helpers)
+        out.sessions = ChatStartedSession.collect(path)
         out.hasEarlier = hasEarlier
         out.rail = railTicks(chat, partial: out.hasEarlier, unsent: unsent.map(Account.asShown))
         out.items.elsewhere = ChatItems.identifiers(in: chat.tree.all, outside: Set(path.map(\.id)))
@@ -103,6 +110,20 @@ extension Account {
         out.earlierFailed = chat.earlierFailed
         fetchThumbnails(out.messages)
         return out
+    }
+
+    /// What works or waits in this chat, counted as the sidebar's marks are.
+    private func work(_ chat: Chat, helpers: Int) -> LiveChatWork {
+        let asked = approvals.filter { $0.conversationId == chat.id }.map(\.id)
+            + feed.approvals.filter { $0.conversationId == chat.id }.map(\.id)
+        let asks = Set(asked.filter { answered[$0] == nil && !closedAsks.contains($0) })
+        var replying = feed.replies.contains { $0.conversationId == chat.id && $0.state.known != .awaiting_input }
+        if openID == chat.id, streaming,
+           chat.unfinished?.status?.known != .awaiting_input || chat.pending.values.contains(where: { $0.problem == nil }) {
+            replying = true
+        }
+        return LiveChatWork(tasks: feed.tasks.filter { $0.conversationId == chat.id }, asks: asks,
+                            replying: replying, helpers: helpers)
     }
 
     private func composer() -> LiveComposer {

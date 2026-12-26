@@ -141,9 +141,13 @@ final class MacStore {
         return made
     }
     @ObservationIgnored private var madeApps: McpAppViews?
-    /// A helper's transcript read over the chat, and the chat whose background work is listed.
+    /// A helper's transcript read over the chat.
     var shownWork: ShownWork?
-    var shownBackground: String?
+    /// The folds of "In This Chat": closed at first, and again for another chat.
+    var panelCompletedShown = false
+    var panelArchivedShown = false
+    /// For the pictures: the helpers and tasks "In This Chat" lists without a server.
+    var sampleChatWork: ChatWorkList?
     /// The list of everything that waits for the user; the samples fill it themselves.
     var waitingShown = false
     var sampleWaiting: [WaitingItem]?
@@ -326,6 +330,8 @@ final class MacStore {
                 editing = nil
                 instructionsShown = false
                 panel = nil
+                panelCompletedShown = false
+                panelArchivedShown = false
                 autoOpen = AutoOpen()
                 hint = nil
                 revealedProject = nil

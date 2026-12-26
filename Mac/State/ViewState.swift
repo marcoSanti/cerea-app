@@ -97,6 +97,10 @@ struct TranscriptState: Equatable {
     var projectName: String? = nil
     /// The chat these are of; nil for a new one.
     var chat: String? = nil
+    /// The coding-agent sessions the chat started or prompted.
+    var sessions: [ChatStartedSession] = []
+    /// What of the chat works or waits for the user.
+    var work = LiveChatWork()
     /// Artifacts and files of the branch shown.
     var items = ChatItems()
     /// The messages the user wrote on the branch, listed or not.

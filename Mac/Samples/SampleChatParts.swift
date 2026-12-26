@@ -135,6 +135,19 @@ extension Samples {
                                    entries: entries, loading: false)
     }
 
+    /// What "In This Chat" lists of a chat at work: helpers and tasks, one of each finished.
+    static var chatWork: ChatWorkList {
+        let helpers = [
+            #"{"uuid":"w1","messageId":"a","title":"Read the three contracts","model":"qwen3-coder","kind":"delegate","status":"running"}"#,
+            #"{"uuid":"w2","messageId":"a","title":"Research retry policies","model":"gpt-oss-120b","kind":"research","status":"done"}"#,
+        ].compactMap { decoded(SubAgent.self, $0) }
+        let tasks = [
+            #"{"id":"t1","conversationId":"markdown","title":"Index last year's tickets","state":"interrupted"}"#,
+            #"{"id":"t2","conversationId":"markdown","title":"Check the order totals","state":"done"}"#,
+        ].compactMap { decoded(CereaCore.BackgroundTask.self, $0) }
+        return ChatWorkList(subAgents: helpers, tasks: tasks)
+    }
+
     static var details: TranscriptState {
         var asked = said("de-u", (1...30).map { "Line \($0) of a long list of requirements." }.joined(separator: "\n"))
         asked.dictated = true

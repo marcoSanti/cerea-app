@@ -37,7 +37,10 @@ struct FilePanel: View {
             case .shown(let file, let ref, let workspace):
                 ShownFilePane(store: store, file: file, ref: ref, workspace: workspace).id("shown/" + file.callID)
             case .list:
-                ChatItemsList(store: store)
+                ChatPanelList(store: store)
+            case .work(let work, _):
+                WorkTranscriptSheet(work: work, context: store.pages, sample: store.sampleWork, inPanel: true)
+                    .environment(store).id("work/" + work.id)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -94,6 +97,11 @@ struct FilePanel: View {
         }
     }
 
+    private var isWork: Bool {
+        if case .work = content { return true }
+        return false
+    }
+
     private var title: String {
         switch content {
         case .artifact(let identifier, let version):
@@ -104,6 +112,7 @@ struct FilePanel: View {
         case .attached(let file): return file.name
         case .shown(let file, _, _): return file.name
         case .list: return L("In This Chat")
+        case .work(_, let title): return title
         }
     }
 
@@ -118,7 +127,7 @@ struct FilePanel: View {
         case .file(let name, _): return ofFile(name)
         case .attached(let file): return ofFile(file.name)
         case .shown(let file, _, _): return ofFile(file.fileName)
-        case .list: return nil
+        case .list, .work: return nil
         }
     }
 
@@ -143,7 +152,7 @@ struct FilePanel: View {
                 IconButton(symbol: "chevron.down", label: L("Next Item"), size: 10) { step(item, 1) }
                     .disabled(at == items.order.count - 1)
             }
-            if content != .list && !items.order.isEmpty {
+            if content != .list && (!items.order.isEmpty || isWork) {
                 IconButton(symbol: "list.bullet", label: L("In This Chat"), size: 12) { store.present(.list) }
             }
             if alone {
@@ -181,115 +190,5 @@ struct FilePanel: View {
                                     content: version.content)
         return store.actions.copyData(name, Data(version.content.utf8)).flatMap { NSItemProvider(contentsOf: $0) }
             ?? NSItemProvider()
-    }
-}
-
-/// "In this chat": everything made here, in the order it first appeared.
-private struct ChatItemsList: View {
-    let store: MacStore
-    private var items: ChatItems { store.transcript.items }
-
-    var body: some View {
-        if items.order.isEmpty && items.dashboards.isEmpty {
-            PanelMessage(text: L("Nothing has been made in this chat yet."), symbol: "tray")
-        } else {
-            ScrollView {
-                VStack(spacing: 2) {
-                    ForEach(items.order, id: \.self) { row($0) }
-                    ForEach(items.dashboards) { dashboard($0) }
-                }
-                .padding(8)
-            }
-        }
-    }
-
-    @ViewBuilder private func row(_ item: ChatItem) -> some View {
-        switch item {
-        case .artifact(let identifier):
-            if let artifact = items.artifact(identifier) {
-                let version = artifact.latest
-                line(item, symbol: version.type.symbol, title: version.title,
-                     detail: detail(item, version.type.label, artifact.versions.count, deleted: version.deleted),
-                     save: version.deleted || !version.complete
-                        || (version.partial && items.wholeKey(identifier) == nil) ? nil : { save(identifier, version) })
-            }
-        case .file(let name):
-            if let made = items.file(name) {
-                let file = made.latest.file(named: made.name, conversation: store.transcript.chat ?? "")
-                line(item, symbol: "doc", title: (name as NSString).lastPathComponent,
-                     detail: detail(item, L("File"), made.versions.count, deleted: false),
-                     save: file.ref == nil ? nil : { store.actions.saveLive(file) })
-            }
-        }
-    }
-
-    /// One that builds on a deleted version is asked of the server first.
-    private func save(_ identifier: String, _ version: ArtifactVersion) {
-        func write(_ content: String) {
-            store.actions.saveData(artifactFileName(identifier: identifier, kind: version.type,
-                                                    language: version.language, content: content), Data(content.utf8))
-        }
-        guard version.partial else { return write(version.content) }
-        Task {
-            if let content = await store.chatActions.wholeArtifact?(identifier) {
-                write(content)
-            } else {
-                store.hint = L("The whole text of this version couldn't be loaded.")
-            }
-        }
-    }
-
-    private func detail(_ item: ChatItem, _ kind: String, _ versions: Int, deleted: Bool) -> String {
-        var parts = [kind]
-        if let size = items.size(of: item) {
-            parts.append(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
-        }
-        if let date = items.date(of: item) { parts.append(date.formatted(.relative(presentation: .named))) }
-        if versions > 1 { parts.append(L("\(versions) versions")) }
-        if deleted { parts.append(L("Deleted")) }
-        return parts.joined(separator: " · ")
-    }
-
-    /// A dashboard is a site of its own with its own sign-in: it opens in the browser.
-    private func dashboard(_ dashboard: Dashboard) -> some View {
-        Button { store.actions.openLink(dashboard.url) } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "chart.xyaxis.line").textFont(14).foregroundStyle(Color.inkMuted).frame(width: 20)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: dashboard.label).textFont(13).lineLimit(1).truncationMode(.middle)
-                    Text(L("Experiment dashboard, opens in the browser")).textFont(11)
-                        .foregroundStyle(Color.inkFaint).lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                Image(systemName: "arrow.up.right.square").textFont(12).foregroundStyle(Color.inkFaint)
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, 8).padding(.vertical, 6)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(QuietButtonStyle())
-        .help(dashboard.url.absoluteString)
-    }
-
-    private func line(_ item: ChatItem, symbol: String, title: String, detail: String, save: (() -> Void)?) -> some View {
-        HStack(spacing: 4) {
-            Button { store.open(item) } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: symbol).textFont(14).foregroundStyle(Color.inkMuted).frame(width: 20)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(verbatim: title).textFont(13).lineLimit(1).truncationMode(.middle)
-                        Text(verbatim: detail).textFont(11).foregroundStyle(Color.inkFaint).lineLimit(1)
-                    }
-                    Spacer(minLength: 4)
-                }
-                .padding(.horizontal, 8).padding(.vertical, 6)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(QuietButtonStyle())
-            if let save {
-                IconButton(symbol: "arrow.down.circle", label: L("Save \(title)"), size: 13, action: save)
-            }
-        }
     }
 }

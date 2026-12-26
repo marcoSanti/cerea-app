@@ -58,7 +58,7 @@ public final class SchedulesModel {
         if case .failed = phase { phase = .loading }
         let client = context.client
         let answer = await context.attempt { try await self.guarded { try await client.schedules() } }
-        guard read == reads, let answer else { return }
+        guard read == reads, !Task.isCancelled, let answer else { return }
         switch answer {
         case .success(let list):
             schedules = list.items

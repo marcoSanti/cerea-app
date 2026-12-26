@@ -18,7 +18,7 @@ struct ChatActionsMenu: View {
                 Divider()
             }
             if store.selection != nil {
-                Button(L("Helpers and Background Work…")) { store.shownBackground = store.selection }
+                Button(L("Helpers and Background Work…")) { store.present(.list) }
                 ChatExportMenu(store: store)
                 if store.transcript.instructions != nil {
                     Button(L("View Instructions…")) { store.instructionsShown = true }
@@ -48,19 +48,59 @@ struct ChatActionsMenu: View {
     private func listed(_ row: ChatRowState) -> Bool { store.sidebar.chats.contains { $0.id == row.id } }
 }
 
-/// Opens and closes "In This Chat", also while no panel is open.
+/// Opens and closes "In This Chat", also while no panel is open. A mark beside it says that something
+/// of the chat works or needs the user: from what the app holds, so nothing is asked while it is closed.
 struct InThisChatButton: View {
     let store: MacStore
 
+    private var activity: ChatActivity {
+        guard let chat = store.selection, store.transcript.chat == chat else { return ChatActivity() }
+        let agents = store.agents
+        if agents.hidden { return ChatActivity(own: store.transcript.work) }
+        let states: [AgentChatSession.State] = store.transcript.sessions.compactMap { agents.chatSessions[$0.ref]?.state }
+        return ChatActivity(own: store.transcript.work, sessions: states,
+                            mark: agents.chatMarks[chat] ?? AgentRow.Mark.none)
+    }
+
+    /// "1 needs you, 2 working"; empty when nothing works or waits.
+    private func words(_ activity: ChatActivity) -> String {
+        var parts: [String] = []
+        if activity.needsYou > 0 {
+            let count = activity.needsYou
+            parts.append(count == 1 ? L("1 needs you") : L("\(count) need you"))
+        }
+        if activity.working > 0 {
+            let count = activity.working
+            parts.append(L("\(count) working"))
+        }
+        return parts.joined(separator: ", ")
+    }
+
     var body: some View {
-        Button {
+        let activity = self.activity
+        let said = words(activity)
+        let shown = store.panel == .list ? L("Shown") : L("Hidden")
+        return Button {
             if store.panel == .list { store.closePage() } else { store.present(.list) }
         } label: {
-            Label(L("In This Chat"), systemImage: "tray.full")
+            if activity.isQuiet {
+                Label(L("In This Chat"), systemImage: "tray.full")
+            } else {
+                // Two shapes, not only two colours: the sidebar's hand and its dot.
+                HStack(spacing: 4) {
+                    Image(systemName: "tray.full")
+                    if activity.needsYou > 0 {
+                        Image(systemName: "hand.raised.fill").textFont(10).foregroundStyle(Color.warn)
+                    } else {
+                        LiveDot()
+                    }
+                }
+            }
         }
         .disabled(store.selection == nil)
-        .help(L("In This Chat: what was made here"))
-        .accessibilityValue(store.panel == .list ? L("Shown") : L("Hidden"))
+        .help(said.isEmpty ? L("In This Chat: what was made here") : L("In This Chat: \(said)"))
+        .accessibilityLabel(L("In This Chat"))
+        .accessibilityValue(said.isEmpty ? shown : shown + ", " + said)
     }
 }
 

@@ -164,7 +164,7 @@ struct SubAgentView: View {
                         .buttonStyle(.link).textFont(11)
                         .accessibilityLabel(L("Open the transcript of \(agent.title)"))
                 } else if let chat {
-                    Button(L("Background Work")) { store?.shownBackground = chat }.buttonStyle(.link).textFont(11)
+                    Button(L("Background Work")) { store?.present(.list) }.buttonStyle(.link).textFont(11)
                 }
             }
             .padding(.horizontal, 12).padding(.bottom, 8)

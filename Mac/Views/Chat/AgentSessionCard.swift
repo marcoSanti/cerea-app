@@ -33,8 +33,11 @@ struct AgentSessionCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
-                if deleted { pill(L("Deleted"), "trash", Color.inkFaint) }
-                else if let found { statePill(found.state) }
+                if deleted {
+                    Label(L("Deleted"), systemImage: "trash").textFont(11).foregroundStyle(Color.inkFaint).fixedSize()
+                } else if let found {
+                    AgentSessionStatePill(state: found.state)
+                }
             }
             .accessibilityElement(children: .combine)
             if !gone { note }
@@ -63,28 +66,6 @@ struct AgentSessionCard: View {
         case "deleted": L("Deleted · \(place)")
         default: L("Prompted · \(place)")
         }
-    }
-
-    @ViewBuilder private func statePill(_ state: AgentChatSession.State) -> some View {
-        switch state {
-        case .checking: pill(L("Checking…"), "ellipsis", Color.inkFaint)
-        case .offline: pill(L("Offline"), "wifi.slash", Color.inkFaint)
-        case .missing: pill(L("No longer on this computer"), "questionmark.folder", Color.inkFaint)
-        case .needsYou: pill(L("Needs you"), "questionmark.circle", Color.warn)
-        case .working:
-            HStack(spacing: 4) {
-                ProgressView().controlSize(.mini)
-                Text(L("Working")).textFont(11).foregroundStyle(Color.inkMuted)
-            }
-            .fixedSize()
-        case .failed: pill(L("Failed"), "exclamationmark.triangle", Color.danger)
-        case .idle: pill(L("Idle"), "checkmark.circle", Color.ok)
-        case .signInAgain: EmptyView()
-        }
-    }
-
-    private func pill(_ text: String, _ symbol: String, _ color: Color) -> some View {
-        Label(text, systemImage: symbol).textFont(11).foregroundStyle(color).fixedSize()
     }
 
     @ViewBuilder private var note: some View {
@@ -143,5 +124,32 @@ struct AgentSessionCard: View {
             Button(L("Open Session")) { store.openSession(ref) }.buttonStyle(AppButtonStyle())
         }
         .padding(.leading, 26)
+    }
+}
+
+/// How a session stands, on its card and in "In This Chat".
+struct AgentSessionStatePill: View {
+    let state: AgentChatSession.State
+
+    var body: some View {
+        switch state {
+        case .checking: pill(L("Checking…"), "ellipsis", Color.inkFaint)
+        case .offline: pill(L("Offline"), "wifi.slash", Color.inkFaint)
+        case .missing: pill(L("No longer on this computer"), "questionmark.folder", Color.inkFaint)
+        case .needsYou: pill(L("Needs you"), "questionmark.circle", Color.warn)
+        case .working:
+            HStack(spacing: 4) {
+                ProgressView().controlSize(.mini)
+                Text(L("Working")).textFont(11).foregroundStyle(Color.inkMuted)
+            }
+            .fixedSize()
+        case .failed: pill(L("Failed"), "exclamationmark.triangle", Color.danger)
+        case .idle: pill(L("Idle"), "checkmark.circle", Color.ok)
+        case .signInAgain: EmptyView()
+        }
+    }
+
+    private func pill(_ text: String, _ symbol: String, _ color: Color) -> some View {
+        Label(text, systemImage: symbol).textFont(11).foregroundStyle(color).fixedSize()
     }
 }
