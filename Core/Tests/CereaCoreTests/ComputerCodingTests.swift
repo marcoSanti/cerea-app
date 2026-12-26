@@ -315,6 +315,18 @@ extension ComputerEngineTests {
         XCTAssertEqual(engineState(e, "goose")?.note, "Installed goose 1.0.")
     }
 
+    func testAVibeOfTheUsersOwnIsNamedButNotTakenForCereas() async throws {
+        try codingWorld()
+        try write("#!/bin/sh\n", to: home + "/tools/vibe", mode: 0o755)
+        let e = await connected(codingEnvironment())
+        XCTAssertEqual(engineState(e, "vibe")?.installed, false)
+        XCTAssertEqual(engineState(e, "vibe")?.elsewhere, home + "/tools/vibe")
+        XCTAssertNil(engineState(e, "goose")?.elsewhere)
+        e.installEngine("vibe")
+        await until("installed") { engineState(e, "vibe")?.installed == true && engineState(e, "vibe")?.working == nil }
+        XCTAssertNil(engineState(e, "vibe")?.elsewhere)
+    }
+
     func testAnInstallThatFailsSaysWhy() async throws {
         try codingWorld()
         let e = await connected(codingEnvironment())

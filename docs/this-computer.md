@@ -104,6 +104,8 @@ chat.computer = computer                        // who is signed in, and the fee
 
 - `ComputerEngine+Engines.swift`: goose and Vibe are installed with `galopin engine install`, with
   progress and Stop. opencode is found, not installed. galopin also looks in the usual tool folders.
+  A goose or Vibe the user installed is named beside Install, but not used: a paired computer runs only
+  Cerea's own copy. `app.yml` with `only: engines` installs the real ones on a Mac.
 - `ComputerEngine+Tools.swift`: "Open" writes a `.command` file that takes itself away and runs
   `galopin launch` with this pairing. "Always use Cerea" runs `galopin setup --default` with the
   app's shim folder and adds this pairing to the two commands. They are removed when coding agents are

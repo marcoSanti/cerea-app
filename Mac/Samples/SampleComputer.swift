@@ -42,7 +42,8 @@ extension Samples {
         coding.engines = [
             ComputerCoding.Engine(id: "opencode", name: "opencode", installed: true, installable: false),
             ComputerCoding.Engine(id: "goose", name: "goose", installed: true, installable: true),
-            ComputerCoding.Engine(id: "vibe", name: "Vibe", installed: false, installable: true),
+            ComputerCoding.Engine(id: "vibe", name: "Vibe", installed: false, installable: true,
+                                  elsewhere: NSHomeDirectory() + "/.local/bin/vibe"),
         ]
         coding.tools = [
             ComputerCoding.Tool(id: "opencode", name: "opencode", installed: true, byDefault: false),

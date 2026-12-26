@@ -11,7 +11,7 @@ on:
         description: Mac runner label
         default: macos-26-intel
       only:
-        description: "compile: build the Mac app and list the errors, nothing else; opening: time the opening of chats"
+        description: "compile: build the Mac app and list the errors, nothing else; opening: time the opening of chats; engines: install the real goose and Vibe"
         default: ""
 
 permissions:
@@ -27,7 +27,7 @@ concurrency:
 
 jobs:
   core:
-    if: ${{ inputs.only != 'opening' }}
+    if: ${{ inputs.only != 'opening' && inputs.only != 'engines' }}
     runs-on: ubuntu-latest
     container: swift:6.2
     timeout-minutes: 15
@@ -58,7 +58,7 @@ jobs:
           fi
 
   mac:
-    if: ${{ inputs.only != 'compile' && inputs.only != 'opening' }}
+    if: ${{ inputs.only != 'compile' && inputs.only != 'opening' && inputs.only != 'engines' }}
     # GitHub often has no Apple silicon runner to give; the Intel ones build the same code.
     runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 120
@@ -161,7 +161,7 @@ jobs:
   # The built app against a real Cerea with its stand-ins (database in memory, mock model and
   # sign-in provider), on the same Mac. It walks through the app and pictures its own window.
   e2e:
-    if: ${{ inputs.only != 'compile' && inputs.only != 'opening' }}
+    if: ${{ inputs.only != 'compile' && inputs.only != 'opening' && inputs.only != 'engines' }}
     runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 60
     steps:
@@ -307,6 +307,58 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: opening
+          path: e2e/
+
+  # goose and Vibe, downloaded and installed by the app as a user does it. Needs the network, so it
+  # does not hold up anything else.
+  engines:
+    if: ${{ inputs.only == 'engines' }}
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          path: app
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - uses: actions/cache@v4
+        with:
+          path: ~/cerea-deps
+          key: cerea-deps-e2e-agents-${{ runner.os }}-${{ runner.arch }}-go${{ env.GO_VERSION }}-${{ hashFiles('app/scripts/cerea-pin', 'app/scripts/bundle-deps.sh') }}
+      - name: Build the app
+        run: app/scripts/build-mac.sh
+      - name: Put galopin and Node in the app
+        working-directory: app
+        run: |
+          CEREA_DEPS_CACHE="$HOME/cerea-deps" scripts/bundle-deps.sh "$(uname -m)" "$RUNNER_TEMP/deps"
+          scripts/embed-deps.sh build/mac/Build/Products/Debug/Cerea.app "$RUNNER_TEMP/deps"
+      # Where its own installer puts it, which is not on the PATH of an app opened from the Finder.
+      - name: Install uv
+        run: curl -LsSf https://astral.sh/uv/install.sh | env INSTALLER_NO_MODIFY_PATH=1 sh
+      - uses: ./app/.github/actions/server
+      - name: Install the engines from the app
+        timeout-minutes: 28
+        working-directory: server
+        run: |
+          source ../app/scripts/e2e-screen.sh 1700 ''
+          log="$out/logs/engines.log"
+          : > "$log"
+          export CEREA_RUN="open -n -W --stdout '$log' --stderr '$log' '$app' --args \
+            --e2e '$out/pictures' --server http://127.0.0.1:5321 --control http://127.0.0.1:5323 \
+            --browser '$RUNNER_TEMP/browser.sh' --data '$RUNNER_TEMP/data engines' \
+            -AppleShowScrollBars WhenScrolling -ApplePersistenceIgnoreState YES --this-computer --engines"
+          export CEREA_SERVER_LOG="$out/logs/server.log"
+          node --experimental-strip-types --no-warnings run.mjs "$GITHUB_WORKSPACE/app" || true
+          kill "${display:-}" "$awake" 2>/dev/null || true
+          grep -E '^e2e:' "$log" || tail -60 "$log"
+          grep -q '^e2e: this computer done' "$log"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: engines
           path: e2e/
 
   # The app to try on a real Mac: one zip per processor. Signed with our own certificate where the

@@ -362,6 +362,7 @@
     "Cerea installs goose and Vibe, at the versions this app works with. Vibe also needs the program uv.": {},
     "Cerea keeps no copy of this file, so it opens only while the computer is on.": {},
     "Cerea may not use the microphone. Allow it in System Settings, under Privacy & Security.": {},
+    "Cerea needs its own copy. The one at %@ is not used here, and stays as it is.": {},
     "Cerea now connects this Mac itself while it is open, so the background service isn't needed. If you set it up in Terminal for something else, keep it.": {},
     "Change Server": {},
     "Change Server…": {},

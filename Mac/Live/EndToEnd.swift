@@ -1253,11 +1253,26 @@ extension Walk {
         throw Failure(description: "waited 45 s for: the reply to \(tool) says \(expecting); \(computerNow)")
     }
 
+    /// The real goose and Vibe, downloaded and installed from This Computer's own buttons.
+    private func engines(_ computer: ComputerActions) async throws {
+        for id in ["vibe", "goose"] {
+            func engine() -> ComputerCoding.Engine? { store.computer.coding.engines.first { $0.id == id } }
+            try check("\(id) is not installed yet", engine()?.installed == false)
+            print("e2e: \(id) of the user's own: \(engine()?.elsewhere ?? "none")")
+            computer.installEngine(id)
+            try await computerWait("\(id) installs", 30) { engine()?.working != nil }
+            try await computerWait("the install of \(id) ended", 600) { engine()?.working == nil }
+            print("e2e: \(id): \(engine()?.note ?? "no note"), \(store.computer.problem.map { "\($0)" } ?? "no problem")")
+            try check("\(id) is installed", engine()?.installed == true)
+        }
+        try await pictureSettings("67-computer-engines")
+    }
+
     /// Connect, share a folder, read it in a chat, a refused write, stop and start, disconnect, and
     /// quit while connected.
     func thisComputer(server: String, data: String) async throws {
         // Every step has its own limit; this is for one that hangs where no limit reaches.
-        giveUp(after: 300, "this computer")
+        giveUp(after: CommandLine.arguments.contains("--engines") ? 1500 : 300, "this computer")
         watchForFreezes("this-computer")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         NSApp.setActivationPolicy(.regular)
@@ -1293,6 +1308,7 @@ extension Walk {
         let running = await galopins(support)
         try check("a galopin of the app's runs", !running.isEmpty)
         try await pictureSettings("63-computer-connected")
+        if CommandLine.arguments.contains("--engines") { return try await engines(computer) }
 
         // Beside the app's data, not inside it, and with no symbolic link in the way.
         let shared = URL(fileURLWithPath: data).resolvingSymlinksInPath().deletingLastPathComponent()

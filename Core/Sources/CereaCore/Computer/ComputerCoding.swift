@@ -61,10 +61,13 @@ public struct ComputerCoding: Equatable, Sendable {
         public var working: String?
         /// What the last install said when it worked.
         public var note: String?
+        /// Where the user has their own goose or Vibe, while Cerea's copy is missing: it is not used here.
+        public var elsewhere: String?
 
-        public init(id: String, name: String, installed: Bool, installable: Bool, working: String? = nil, note: String? = nil) {
+        public init(id: String, name: String, installed: Bool, installable: Bool, working: String? = nil,
+                    note: String? = nil, elsewhere: String? = nil) {
             self.id = id; self.name = name; self.installed = installed; self.installable = installable
-            self.working = working; self.note = note
+            self.working = working; self.note = note; self.elsewhere = elsewhere
         }
     }
 

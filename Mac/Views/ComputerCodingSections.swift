@@ -111,6 +111,9 @@ struct ComputerCodingSections: View {
                         .textFont(11).foregroundStyle(Color.inkMuted).lineLimit(2).truncationMode(.middle)
                 } else if let note = engine.note {
                     Text(verbatim: ComputerWords.plain(note)).textFont(11).foregroundStyle(Color.inkMuted).lineLimit(2)
+                } else if let path = engine.elsewhere {
+                    Text(L("Cerea needs its own copy. The one at \((path as NSString).abbreviatingWithTildeInPath) is not used here, and stays as it is."))
+                        .textFont(11).foregroundStyle(Color.inkMuted).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 } else {
                     Text(engine.installed ? L("Installed") : L("Not installed"))
                         .textFont(11).foregroundStyle(engine.installed ? Color.inkMuted : Color.inkFaint)

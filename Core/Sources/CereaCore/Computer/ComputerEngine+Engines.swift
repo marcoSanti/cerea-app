@@ -21,8 +21,10 @@ extension ComputerEngine {
         coding.engines = ComputerCoding.engineIDs.map { id in
             let own = GalopinArguments.ownEngines.contains(id)
             let before = coding.engines.first { $0.id == id }
-            return .init(id: id, name: ComputerCoding.name(id), installed: own ? ownCopy(id) != nil : findProgram(id) != nil,
-                         installable: own, working: before?.working, note: before?.note)
+            let installed = own ? ownCopy(id) != nil : findProgram(id) != nil
+            return .init(id: id, name: ComputerCoding.name(id), installed: installed, installable: own,
+                         working: before?.working, note: before?.note,
+                         elsewhere: own && !installed ? findProgram(id) : nil)
         }
     }
 
