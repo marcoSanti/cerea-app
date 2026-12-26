@@ -91,8 +91,11 @@ extension CereaClient {
         ]), timeout: Self.computerWait))
     }
 
-    public func agentChatLinks(cursor: String? = nil) async throws -> Page<AgentChatLink> {
-        try await page(["agents", "conversations"], cursor: cursor, limit: 500)
+    /// `all`: also the entries of archived chats and the sessions kept as their own, which a server
+    /// of `ownedSessionsRevision` marks.
+    public func agentChatLinks(cursor: String? = nil, all: Bool = false) async throws -> Page<AgentChatLink> {
+        try await page(["agents", "conversations"], cursor: cursor, limit: 500,
+                       query: [("includeArchived", all ? "true" : nil), ("includeDetached", all ? "true" : nil)])
     }
 
     public func agentCommands(_ ref: AgentRef) async throws -> [AgentCommandRecord] {

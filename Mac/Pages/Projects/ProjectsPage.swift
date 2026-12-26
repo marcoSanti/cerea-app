@@ -49,10 +49,11 @@ private struct ProjectsList: View {
         }
         .sheet(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             if let deleting {
-                DeleteProjectSheet(title: deleting.count == 1 ? L("Delete the project “\(deleting[0].name)”?")
-                                       : L("Delete \(String(deleting.count)) projects?")) { keep in
+                DeleteProjectSheet(context: context, ids: model.deletable(deleting.map(\.id)),
+                                   title: deleting.count == 1 ? L("Delete the project “\(deleting[0].name)”?")
+                                       : L("Delete \(String(deleting.count)) projects?")) { keep, sessions in
                     let ids = deleting.map(\.id)
-                    Task { await model.delete(ids, keepChats: keep) }
+                    Task { await model.delete(ids, keepChats: keep, sessions: sessions) }
                 }
             }
         }

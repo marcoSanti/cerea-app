@@ -18,9 +18,10 @@ extension ChatEngine {
     public func regenerateTitle(_ id: String) { account?.regenerateTitle(id) }
 
     /// One request per chat, a few at a time. Returns the ids it failed for.
+    /// `sessions`: with `.delete`, what becomes of the sessions the chats started.
     @discardableResult
-    public func act(_ action: ChatAction, on ids: [String]) async -> [String] {
-        await account?.act(action, on: ids) ?? ids
+    public func act(_ action: ChatAction, on ids: [String], sessions: SessionsDecision = .nothing) async -> [String] {
+        await account?.act(action, on: ids, sessions: sessions) ?? ids
     }
 }
 
@@ -49,26 +50,31 @@ extension Account {
         changed()
     }
 
-    func act(_ action: ChatAction, on ids: [String]) async -> [String] {
+    func act(_ action: ChatAction, on ids: [String], sessions: SessionsDecision) async -> [String] {
         var seen = Set<String>()
         // A chat still being made is not on the server yet.
         let wanted = ids.filter { seen.insert($0).inserted && chats[$0]?.isNew != true }
         var failed: [String] = []
         var problem: LiveProblem?
         // Before asking: the feed may tell of a deletion before the answer does.
-        if action == .delete { deletingHere.formUnion(wanted) }
+        if action == .delete {
+            deletingHere.formUnion(wanted)
+            engine.agents?.hide(sessions.going(chats: wanted))
+        }
+        /// Those a recent sign-in is wanted for.
+        var lapsed: [String] = [], renewal: Reauthentication?
         var at = 0
         while at < wanted.count, !closed {
             let some = wanted[at..<min(at + 4, wanted.count)]
             at += some.count
             let answers = await withTaskGroup(of: (String, (any Error)?).self) { group in
                 for id in some {
-                    group.addTask { [client] in
+                    group.addTask { [client, agents = sessions.agents] in
                         do {
                             switch action {
                             case .archive: _ = try await client.setArchived(conversation: id, true)
                             case .unarchive: _ = try await client.setArchived(conversation: id, false)
-                            case .delete: try await client.delete(conversation: id)
+                            case .delete: try await client.delete(conversation: id, agents: agents)
                             case .move(let project): _ = try await client.move(conversation: id, toProject: project)
                             }
                             return (id, nil)
@@ -83,6 +89,11 @@ extension Account {
             }
             guard !closed else { return wanted }
             for (id, error) in answers {
+                if action == .delete, case .reauthRequired(let wanted)? = error as? SignInError {
+                    lapsed.append(id)
+                    renewal = wanted
+                    deletingHere.remove(id)
+                } else
                 // Deleting what is already gone has done what was asked.
                 if let error, !(action == .delete && (error as? APIError)?.status == 404) {
                     failed.append(id)
@@ -103,7 +114,25 @@ extension Account {
             }
             engine.show(what, problem)
         }
+        if action == .delete {
+            let kept = failed + lapsed, gone = wanted.filter { !kept.contains($0) }
+            engine.agents?.settle(sessions.going(chats: kept), deleted: false)
+            if !gone.isEmpty {
+                engine.agents?.settle(sessions.going(chats: gone), deleted: true, unlisted: sessions.unlisted)
+            }
+        }
+        engine.agents?.chatsChanged()
         chatsChanged()
+        if let renewal {
+            let signedIn = await withCheckedContinuation { waiting in
+                engine.renew(renewal) { waiting.resume(returning: $0) }
+            }
+            if signedIn, let account = engine.account {
+                failed += await account.act(.delete, on: lapsed, sessions: sessions)
+            } else {
+                failed += lapsed
+            }
+        }
         return wanted.filter(failed.contains)
     }
 

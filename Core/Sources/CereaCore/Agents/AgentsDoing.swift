@@ -628,14 +628,19 @@ extension AgentsSpace {
             case .failure(let error): return show(.delete, error: error)
             case nil: return
             }
-            trees[ref.computer]?.agents[ref.agent] = nil
-            if openRef == ref { openRef = nil; closeChanges() }
-            if besideRef == ref { besideRef = nil }
-            views[ref]?.close()
-            views[ref] = nil
+            forget(ref)
             refreshTree(ref.computer)
             changed()
         }
+    }
+
+    /// A session that is deleted: it leaves the lists and the screen.
+    func forget(_ ref: AgentRef) {
+        trees[ref.computer]?.agents[ref.agent] = nil
+        if openRef == ref { openRef = nil; closeChanges() }
+        if besideRef == ref { besideRef = nil }
+        views[ref]?.close()
+        views[ref] = nil
     }
 
     // MARK: Changes

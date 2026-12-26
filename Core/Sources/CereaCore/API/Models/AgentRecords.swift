@@ -142,7 +142,11 @@ public struct AgentDetail: Decodable, Sendable {
 public struct AgentChatLink: Decodable, Hashable, Sendable, Identifiable {
     public var computerId: String
     public var agentId: String
+    /// Empty for a detached one.
     public var conversationId: String
+    public var archived: Bool?
+    /// Kept as its own: in no chat, whatever started it.
+    public var detached: Bool?
     public var id: String { computerId + "\n" + agentId }
 }
 

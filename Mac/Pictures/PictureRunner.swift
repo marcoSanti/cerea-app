@@ -835,6 +835,18 @@ enum PictureRunner {
             else { print("no sheet for the delete question") }
             store.confirmingDelete = nil
             await pause(0.8)
+            // With the sessions the chat started, and when they could not be checked.
+            let pages = store.pages
+            for (name, failed) in [("sessions", false), ("unchecked", true)] {
+                store.pages = SamplePages.deleting(failed: failed)
+                store.confirmingDelete = "markdown"
+                await pause(1.2)
+                if let sheet = window.attachedSheet { try capture(sheet, to: folder, name: "29-delete-\(name)-\(look)") }
+                else { print("no sheet for the delete question") }
+                store.confirmingDelete = nil
+                await pause(0.8)
+            }
+            store.pages = pages
         }
 
         NSApp.appearance = nil

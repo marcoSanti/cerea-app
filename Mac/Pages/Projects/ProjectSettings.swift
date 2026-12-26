@@ -51,8 +51,9 @@ struct ProjectSettings: View {
                     problem: model.problem, save: { Task { await model.save() } }, discard: { model.discard() })
         }
         .sheet(isPresented: $deleting) {
-            DeleteProjectSheet(title: L("Delete the project “\(model.name)”?")) { keep in
-                Task { await model.delete(keepChats: keep) }
+            DeleteProjectSheet(context: store.pages, ids: [model.id],
+                               title: L("Delete the project “\(model.name)”?")) { keep, sessions in
+                Task { await model.delete(keepChats: keep, sessions: sessions) }
             }
         }
     }

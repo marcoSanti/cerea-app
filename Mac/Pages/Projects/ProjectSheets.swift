@@ -66,16 +66,16 @@ struct NewProjectSheet: View {
 
 /// What deleting a project takes with it, with the chats kept on request.
 struct DeleteProjectSheet: View {
+    let context: PageContext?
+    let ids: [String]
     /// What the question is about.
     let title: String
-    let delete: (_ keepChats: Bool) -> Void
-    @Environment(\.dismiss) private var dismiss
+    let delete: (_ keepChats: Bool, _ sessions: SessionsDecision) -> Void
     @State private var keep = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(verbatim: title).textFont(15, .semibold).fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
+        DeleteSheet(context: context, scope: .projects(ids), kind: ids.count == 1 ? .project : .projects,
+                    title: title, keepsChats: keep, returnDeletes: false) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(L("This deletes:")).textFont(12, .medium)
                 if !keep { line(L("Its chats")) }
@@ -87,20 +87,7 @@ struct DeleteProjectSheet: View {
                 line(L("Other users' chats in a shared project: they go back to their own lists"))
             }
             Toggle(L("Keep the project's chats as regular chats"), isOn: $keep).textFont(13)
-            HStack {
-                Spacer()
-                Button(L("Cancel")) { dismiss() }.buttonStyle(AppButtonStyle()).keyboardShortcut(.cancelAction)
-                Button(L("Delete"), role: .destructive) {
-                    dismiss()
-                    delete(keep)
-                }
-                .buttonStyle(AppButtonStyle(kind: .deny))
-            }
-            .padding(.top, 4)
-        }
-        .padding(18)
-        .frame(width: 440)
-        .background(Color.page)
+        } delete: { delete(keep, $0) }
     }
 
     private func line(_ text: String) -> some View {

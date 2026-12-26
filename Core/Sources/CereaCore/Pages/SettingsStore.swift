@@ -73,15 +73,17 @@ public final class SettingsStore {
         return trimmed
     }
 
-    /// Every chat, those in projects too. What went wrong, or nil.
-    public func deleteAllChats() async -> LiveProblem? {
-        guard !deletingChats else { return nil }
+    /// Every chat, those in projects too.
+    public func deleteAllChats(sessions: SessionsDecision = .nothing) async -> PageContext.Outcome {
+        guard !deletingChats else { return .cancelled }
         deletingChats = true
         defer { deletingChats = false }
-        guard let answer = await context.attempt({ try await context.client.deleteAllConversations() }) else { return nil }
-        if case .failure(let problem) = answer { return problem }
-        context.chatsDeleted()
-        return nil
+        let client = context.client
+        let outcome = await context.deleting(sessions, going: sessions.going()) {
+            try await client.deleteAllConversations(agents: sessions.agents)
+        }
+        if outcome == .done { context.chatsDeleted() }
+        return outcome
     }
 
     public var saving: Bool { !sending.isEmpty }

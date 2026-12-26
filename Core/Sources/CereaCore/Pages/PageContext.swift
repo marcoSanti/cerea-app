@@ -68,8 +68,8 @@ public final class PageContext {
     public func has(_ feature: String) -> Bool { features[feature] == true }
 
     /// As from the sidebar, which follows at once. Returns the ids it failed for.
-    public func act(_ action: ChatAction, on ids: [String]) async -> [String] {
-        await engine?.act(action, on: ids) ?? ids
+    public func act(_ action: ChatAction, on ids: [String], sessions: SessionsDecision = .nothing) async -> [String] {
+        await engine?.act(action, on: ids, sessions: sessions) ?? ids
     }
 
     /// The settings as a page read or saved them, for the composer and the rest of the app.

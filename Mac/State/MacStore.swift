@@ -22,7 +22,8 @@ struct MacActions {
     var open: (String?) -> Void = { _ in }              // nil: a new chat
     var rename: (String, String) -> Void = { _, _ in }
     var move: (String, String?) -> Void = { _, _ in }   // to a project, or out of one
-    var delete: (String) -> Void = { _ in }
+    /// With what becomes of the sessions the chat started.
+    var delete: (String, SessionsDecision) -> Void = { _, _ in }
     /// The chat is deleted or being deleted.
     var chatDeleted: (String) -> Bool = { _ in false }
     var reload: () -> Void = {}
@@ -31,7 +32,7 @@ struct MacActions {
     /// Opens a chat at a message a search found.
     var reveal: (String, String) -> Void = { _, _ in }
     /// One thing done to several chats; the answer is the ids it failed for.
-    var act: (ChatAction, [String], @escaping ([String]) -> Void) -> Void = { _, _, done in done([]) }
+    var act: (ChatAction, [String], SessionsDecision, @escaping ([String]) -> Void) -> Void = { _, _, _, done in done([]) }
     var search: (String) -> Void = { _ in }
     var dismissNotice: () -> Void = {}
     var openFile: (String) -> Void = { _ in }         // file or image id

@@ -16,6 +16,22 @@ enum SamplePages {
         }
     }
 
+    /// For the delete sheet: three sessions a chat started, or a check that fails.
+    @MainActor static func deleting(failed: Bool) -> PageContext? {
+        PageContext.sample(features: features, revision: CereaClient.ownedSessionsRevision) { _, path, _ in
+            if path == "agents/started", !failed { return (200, started) }
+            return (404, #"{"code":"not_found","detail":""}"#)
+        }
+    }
+
+    private static let started = #"""
+    {"items":[
+    {"computerId":"m1","computer":"Laptop","agentId":"s1","title":"Fix the failing build","workspace":"sediments","conversationId":"markdown","state":"running","computerOffline":false,"usedByAnotherConversation":false},
+    {"computerId":"m1","computer":"Laptop","agentId":"s2","title":"Run the migration on a copy of the measurements, then compare the totals","workspace":"sediments","conversationId":"markdown","state":"waiting_approval","computerOffline":false,"usedByAnotherConversation":true},
+    {"computerId":"m2","computer":"Lab server","agentId":"s3","title":"","conversationId":"markdown","computerOffline":true,"usedByAnotherConversation":false}
+    ]}
+    """#
+
     static func answer(_ path: String, query: [String: String], empty: Bool) -> (status: Int, body: String) {
         if empty, let none = emptied[path] { return (200, none) }
         if let body = models[path] ?? connectors[path] ?? knowledge[path] ?? memory[path] ?? accountPages[path] { return (200, body) }

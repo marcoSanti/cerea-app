@@ -513,7 +513,7 @@ private struct Walk {
         await pause(1.5)
         try picture("30-sent-with-file")
 
-        store.actions.delete(spare[1])
+        store.actions.delete(spare[1], .nothing)
         try await wait("deleted") { row(spare[1]) == nil }
 
         try await ask("approvals")

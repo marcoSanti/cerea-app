@@ -126,6 +126,12 @@ extension SampleDriver: AgentsActions {
         changeSession(ref) { $0.title = title }
     }
 
+    func keepAsOwn(_ ref: AgentRef) {
+        guard let i = store.agents.sessions.firstIndex(where: { $0.id == ref }) else { return }
+        store.agents.sessions[i].chatID = nil
+        store.agents.sessions[i].canKeep = false
+    }
+
     func delete(_ ref: AgentRef) {
         store.agents.sessions.removeAll { $0.id == ref }
         if store.agentSession?.ref == ref { open(nil, in: .window) }

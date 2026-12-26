@@ -154,12 +154,12 @@ private struct ProjectChats: View {
             }
             Button(L("Cancel"), role: .cancel) {}
         }
-        .confirmationDialog(L("Delete this chat?"),
-                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                            presenting: deleting) { chat in
-            Button(L("Delete"), role: .destructive) { store.perform(.delete, on: [chat.id]) }
-        } message: { chat in
-            Text(L("“\(chat.title)” will be deleted on all your devices."))
+        .sheet(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+            if let chat = deleting {
+                DeleteChatsSheet(context: store.pages, ids: [chat.id], name: chat.title) {
+                    store.perform(.delete, on: [chat.id], sessions: $0)
+                }
+            }
         }
     }
 

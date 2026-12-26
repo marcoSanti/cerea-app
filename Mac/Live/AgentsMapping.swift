@@ -72,6 +72,7 @@ extension LiveMapping {
         out.commandToConfirm = session.commandToConfirm
         out.parent = session.parent
         out.chatID = session.chatID
+        out.canKeep = session.canKeep
         out.modes = session.modes
         out.modeID = session.modeID
         out.workspaceID = session.workspaceID
@@ -101,11 +102,17 @@ extension LiveMapping {
     }
 
     static func words(_ notice: AgentsNotice) -> String {
+        // The server's words, else what to do.
+        if notice.what == .keepOwn {
+            if case .server(let text) = notice.problem { return text }
+            return L("Could not keep the session as its own. Try again.")
+        }
         let what = switch notice.what {
         case .send: L("Couldn't send your message.")
         case .stop: L("Couldn't stop the session.")
         case .rename: L("Couldn't rename the session.")
         case .delete: L("Couldn't delete the session.")
+        case .keepOwn: ""
         case .answer: L("Couldn't send your answer.")
         case .setting: L("Couldn't change the setting.")
         case .withdraw: L("Couldn't withdraw the message.")

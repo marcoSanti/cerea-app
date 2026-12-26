@@ -47,9 +47,9 @@ extension MacStore {
         else { perform(.archive, on: chats.map(\.id)) }
     }
 
-    func perform(_ action: ChatAction, on ids: [String]) {
+    func perform(_ action: ChatAction, on ids: [String], sessions: SessionsDecision = .nothing) {
         guard !ids.isEmpty else { return }
-        actions.act(action, ids) { [weak self] failed in
+        actions.act(action, ids, sessions) { [weak self] failed in
             self?.picked.finished(ids, failed: failed)
         }
     }

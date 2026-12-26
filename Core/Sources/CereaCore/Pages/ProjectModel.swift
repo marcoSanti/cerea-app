@@ -199,21 +199,23 @@ public final class ProjectModel {
 
     // MARK: Deleting and new chats
 
-    public func delete(keepChats: Bool) async {
+    public func delete(keepChats: Bool, sessions: SessionsDecision = .nothing) async {
         guard canDelete, !busy else { return }
         busy = true
         defer { busy = false }
         problem = nil
-        let answer = await context.attempt { [client = context.client, id] in
-            try await client.delete(project: id, keepConversations: keepChats)
+        // Kept chats keep their sessions.
+        let sessions = keepChats ? .nothing : sessions
+        let outcome = await context.deleting(sessions, going: sessions.going(projects: [id])) { [client = context.client, id] in
+            try await client.delete(project: id, keepConversations: keepChats, agents: sessions.agents)
         }
-        switch answer {
-        case .success:
+        switch outcome {
+        case .done:
             deleted = true
             context.forgetProject(id)
             await context.projectsChanged()
-        case .failure(let error): problem = error
-        case nil: break
+        case .failed(let error): problem = error
+        case .cancelled: break
         }
     }
 

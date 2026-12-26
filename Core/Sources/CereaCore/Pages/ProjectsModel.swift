@@ -70,23 +70,31 @@ public final class ProjectsModel {
     }
 
     /// Deletes those of `ids` the user owns. What could not be deleted stays picked.
-    public func delete(_ ids: [String], keepChats: Bool) async {
-        let mine = list.items.filter { ids.contains($0.id) && owned($0) }.map(\.id)
+    /// Those of `ids` the user owns, which alone can be deleted.
+    public func deletable(_ ids: [String]) -> [String] {
+        list.items.filter { ids.contains($0.id) && owned($0) }.map(\.id)
+    }
+
+    public func delete(_ ids: [String], keepChats: Bool, sessions: SessionsDecision = .nothing) async {
+        let mine = deletable(ids)
+        // Kept chats keep their sessions.
+        let sessions = keepChats ? .nothing : sessions
         guard !mine.isEmpty, !busy else { return }
         busy = true
         defer { busy = false }
         problem = nil
         var failed: [String] = []
         for id in mine {
-            let answer = await context.attempt { [client = context.client] in
-                try await client.delete(project: id, keepConversations: keepChats)
+            let outcome = await context.deleting(sessions, going: sessions.going(projects: [id])) { [client = context.client] in
+                try await client.delete(project: id, keepConversations: keepChats, agents: sessions.agents)
             }
-            switch answer {
-            case .success: list.items.removeAll { $0.id == id }
-            case .failure(let error):
+            switch outcome {
+            case .done: list.items.removeAll { $0.id == id }
+            case .failed(let error):
                 // Already gone is done.
                 if error == .gone { list.items.removeAll { $0.id == id } } else { failed.append(id); problem = error }
-            case nil: return
+            // The sign-in was given up, or the account is gone.
+            case .cancelled: failed.append(id)
             }
         }
         for id in mine where !failed.contains(id) { context.forgetProject(id) }

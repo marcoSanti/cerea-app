@@ -95,6 +95,7 @@ struct SessionState: Equatable {
     var commandToConfirm: AgentCommandConfirm? = nil
     var parent: AgentRef? = nil
     var chatID: String? = nil
+    var canKeep = false
     var modes: [AgentChoice] = []
     var modeID: String? = nil
     var workspaceID = ""
@@ -195,10 +196,10 @@ enum AgentSidebar {
     /// A session the user started keeps its own row this long after it was last active.
     static let kept: TimeInterval = 30 * 24 * 3600
 
-    /// The sessions with a row of their own: those no chat started.
+    /// The sessions with a row of their own: those in no chat, and those at work of an archived one.
     static func listed(_ sessions: [AgentRow], now: Date = Date()) -> [AgentRow] {
         sessions.filter { row in
-            row.chatID == nil && (row.updated.map { now.timeIntervalSince($0) <= kept } ?? true)
+            row.ownRow && (row.updated.map { now.timeIntervalSince($0) <= kept } ?? true)
         }
     }
 

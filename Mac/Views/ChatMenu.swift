@@ -87,16 +87,20 @@ struct ChatQuestions: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .confirmationDialog(deleteTitle,
-                                isPresented: Binding(get: { store.deletingChats != nil },
-                                                     set: { if !$0 { store.deletingChats = nil } }),
-                                presenting: store.deletingChats) { chats in
-                Button(L("Delete"), role: .destructive) { store.perform(.delete, on: chats.map(\.id)) }
-            } message: { chats in
-                if chats.count == 1 {
-                    Text(L("“\(chats[0].title)” will be deleted on all your devices."))
-                } else {
-                    Text(L("They will be deleted on all your devices."))
+            .sheet(isPresented: Binding(get: { store.confirmingDelete != nil },
+                                        set: { if !$0 { store.confirmingDelete = nil } })) {
+                if let id = store.confirmingDelete {
+                    DeleteChatsSheet(context: store.pages, ids: [id], name: store.row(of: id)?.title ?? "") {
+                        store.actions.delete(id, $0)
+                    }
+                }
+            }
+            .sheet(isPresented: Binding(get: { store.deletingChats != nil },
+                                        set: { if !$0 { store.deletingChats = nil } })) {
+                if let chats = store.deletingChats {
+                    DeleteChatsSheet(context: store.pages, ids: chats.map(\.id), name: chats.first?.title ?? "") {
+                        store.perform(.delete, on: chats.map(\.id), sessions: $0)
+                    }
                 }
             }
             .confirmationDialog(L("Archive and leave the project?"),
@@ -107,10 +111,5 @@ struct ChatQuestions: ViewModifier {
             } message: { _ in
                 Text(L("An archived chat is taken out of its project."))
             }
-    }
-
-    private var deleteTitle: String {
-        let count = store.deletingChats?.count ?? 0
-        return count == 1 ? L("Delete this chat?") : L("Delete \(String(count)) chats?")
     }
 }

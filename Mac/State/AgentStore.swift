@@ -17,8 +17,11 @@ extension MacStore {
         return selection.map(SidebarKey.chat)
     }
 
-    /// The sessions the sidebar may list.
-    var knownSessions: [AgentRow] { agents.hidden || agents.phase == .signInAgain ? [] : agents.sessions }
+    /// The sessions the lists may show: not those put away with an archived chat, but the one on screen.
+    var knownSessions: [AgentRow] {
+        if agents.hidden || agents.phase == .signInAgain { return [] }
+        return agents.sessions.filter { !$0.putAway || $0.id == openHead?.top }
+    }
 
     var foundSessions: [AgentRow] { AgentSidebar.matching(knownSessions, search) }
 

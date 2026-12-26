@@ -95,13 +95,12 @@ private struct ChatsList: View {
             }
             Button(L("Cancel"), role: .cancel) {}
         }
-        .confirmationDialog(deleting?.count == 1 ? L("Delete this chat?") : L("Delete \(String(deleting?.count ?? 0)) chats?"),
-                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                            presenting: deleting) { chats in
-            Button(L("Delete"), role: .destructive) { act(.delete, chats) }
-        } message: { chats in
-            if chats.count == 1 { Text(L("“\(chats[0].title)” will be deleted on all your devices.")) }
-            else { Text(L("They will be deleted on all your devices.")) }
+        .sheet(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+            if let chats = deleting {
+                DeleteChatsSheet(context: store.pages, ids: chats.map(\.id), name: chats.first?.title ?? "") { sessions in
+                    Task { await model.act(.delete, on: chats.map(\.id), sessions: sessions) }
+                }
+            }
         }
         .confirmationDialog(L("Archive and leave the project?"),
                             isPresented: Binding(get: { archiving != nil }, set: { if !$0 { archiving = nil } }),

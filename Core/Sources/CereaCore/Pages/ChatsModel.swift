@@ -190,10 +190,10 @@ public final class ChatsModel {
     public var chosen: [ConversationSummary] { rows.filter { picked.contains($0.id) } }
 
     /// Those it failed for stay chosen.
-    public func act(_ action: ChatAction, on ids: [String]) async {
+    public func act(_ action: ChatAction, on ids: [String], sessions: SessionsDecision = .nothing) async {
         guard !ids.isEmpty, !acting else { return }
         acting = true
-        let failed = await context.act(action, on: ids)
+        let failed = await context.act(action, on: ids, sessions: sessions)
         acting = false
         await reload()
         picked.finished(ids, failed: failed)

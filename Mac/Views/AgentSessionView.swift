@@ -44,6 +44,9 @@ struct AgentSessionView: View {
                         Menu {
                             Button(L("Rename")) { store.startRename(session: session.ref) }
                             SessionActionsMenu(store: store, session: session)
+                            if session.canKeep {
+                                Button(L("Keep as Its Own Session")) { store.agentsDo { $0.keepAsOwn(session.ref) } }
+                            }
                             Divider()
                             Button(L("Open on the Web")) { store.actions.openAgentsOnTheWeb() }
                             Divider()

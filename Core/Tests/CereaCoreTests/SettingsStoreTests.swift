@@ -150,8 +150,8 @@ final class SettingsStoreTests: APITestCase {
     }
 
     func testDeletingEveryChat() async throws {
-        let problem = await store.deleteAllChats()
-        XCTAssertNil(problem)
+        let outcome = await store.deleteAllChats()
+        XCTAssertEqual(outcome, .done)
         XCTAssertEqual(server.deleted, 1)
     }
 }

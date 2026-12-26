@@ -130,6 +130,17 @@ public final class AgentsEngine: AgentsActions {
         space?.reload()
     }
 
+    // MARK: Chats
+
+    /// Sessions of a chat being deleted: out of the lists until `settle`.
+    func hide(_ refs: [AgentRef]) { space?.hide(refs) }
+    /// `deleted`: they are gone; else they come back. `unlisted`: others may be gone too.
+    func settle(_ refs: [AgentRef], deleted: Bool, unlisted: Bool = false) {
+        space?.settle(refs, deleted: deleted, unlisted: unlisted)
+    }
+    /// Chats were archived, unarchived or deleted: their sessions' entries go with them.
+    func chatsChanged() { space?.chatsChanged() }
+
     // MARK: The feed
 
     func take(_ event: FeedEvent) { space?.take(event) }
@@ -171,6 +182,7 @@ public final class AgentsEngine: AgentsActions {
     public func removeAttachment(_ id: String, of ref: AgentRef) { space?.removeAttachment(id, of: ref) }
     public func rename(_ ref: AgentRef, to title: String) { space?.rename(ref, to: title) }
     public func delete(_ ref: AgentRef) { space?.delete(ref) }
+    public func keepAsOwn(_ ref: AgentRef) { space?.keepAsOwn(ref) }
     public func showChanges(_ scope: AgentChanges.Scope?) { space?.showChanges(scope) }
     public func beginStart(computer: String?, folder: String?) { space?.beginStart(computer: computer, folder: folder) }
     public func updateStart(_ change: (inout AgentStart) -> Void) { space?.updateStart(change) }

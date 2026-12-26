@@ -594,6 +594,9 @@ private struct SessionListRow: View {
             Button(L("Copy Link")) { store.copyLink(.session(computer: row.id.computer, agent: row.id.agent)) }
             Button(L("Permissions…")) { store.openPermissions(row.id) }
         }
+        if row.canKeep {
+            Button(L("Keep as Its Own Session")) { store.agentsDo { $0.keepAsOwn(row.id) } }
+        }
         Divider()
         Button(L("Delete…"), role: .destructive) { store.confirmingSessionDelete = row.id }
     }

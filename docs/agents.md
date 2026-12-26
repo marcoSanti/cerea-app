@@ -70,3 +70,21 @@ Everything read with one sign-in is in one `AgentsSpace`, dropped whole with it.
 - An ask's `facts` end with what "always" would let through, one entry a line.
 - `LiveNotification.agent` names the session a click goes to. A session a chat started tells
   only of its asks: its end is that chat's reply.
+
+## Chats own the sessions they start
+
+From revision 6 of the API, for users with coding agents (`CereaClient.ownedSessionsRevision`).
+Older servers are asked nothing and are sent no `agents` parameter.
+
+- Every delete of chats (one, several, a project with its chats, all) is one sheet
+  (`Mac/Views/DeleteSheet.swift`) over `StartedSessionsQuestion`
+  (`Pages/StartedSessions.swift`): the sessions that go, and one tick that keeps them all. Delete
+  waits for the check, at most 12 seconds. A check that fails starts with the tick on, so nothing
+  is deleted that was not shown unless the user takes it off.
+- The sessions leave the lists while the delete runs and come back when it fails. The server does
+  the deleting, also later for a computer that is offline.
+- A session of an archived chat (`AgentRow.putAway`) is left out of the lists unless it works or
+  needs the user. A session with no entry takes that of the session that started it or that it
+  works for, on the same computer; a session kept as its own ends that walk.
+- "Keep as Its Own Session" in the session's menu takes it out of its chat
+  (`AgentsActions.keepAsOwn`).

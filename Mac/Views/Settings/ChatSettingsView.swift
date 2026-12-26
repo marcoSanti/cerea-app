@@ -52,12 +52,12 @@ struct ChatSettingsView: View {
             Section {
                 Button(L("Delete All Chats…"), role: .destructive) { confirmingDelete = true }
                     .disabled(settings.deletingChats)
-                    .confirmationDialog(L("Delete all your chats, including those in projects?"),
-                                        isPresented: $confirmingDelete) {
-                        Button(L("Delete All"), role: .destructive) { delete(settings) }
-                        Button(L("Cancel"), role: .cancel) {}
-                    } message: {
-                        Text(L("This can't be undone."))
+                    .sheet(isPresented: $confirmingDelete) {
+                        DeleteSheet(context: context, scope: .all, kind: .all,
+                                    title: L("Delete all your chats, including those in projects?"),
+                                    confirm: L("Delete All")) {
+                            Text(L("This can't be undone.")).textFont(13)
+                        } delete: { delete(settings, $0) }
                     }
                 if settings.deletingChats { ProgressView().controlSize(.small) }
                 if let deleteProblem {
@@ -69,15 +69,17 @@ struct ChatSettingsView: View {
         }
     }
 
-    private func delete(_ settings: SettingsStore) {
+    private func delete(_ settings: SettingsStore, _ sessions: SessionsDecision) {
         deleteProblem = nil
         deleted = false
         Task {
-            deleteProblem = await settings.deleteAllChats()
-            if deleteProblem == nil {
+            switch await settings.deleteAllChats(sessions: sessions) {
+            case .done:
                 deleted = true
                 store.drafts = Drafts()
                 store.newChat()
+            case .failed(let problem): deleteProblem = problem
+            case .cancelled: break
             }
         }
     }

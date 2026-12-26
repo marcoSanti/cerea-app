@@ -382,6 +382,7 @@ extension AgentsSpace {
         }
         out.parent = view.parent ?? record?.parentId.map { AgentRef(computer: ref.computer, agent: $0) }
         out.chatID = chat(of: ref)
+        out.canKeep = ownership && out.chatID != nil && out.parent == nil
         return out
     }
 

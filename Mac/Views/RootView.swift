@@ -102,14 +102,6 @@ private struct MainWindow: View {
         } message: {
             Text(L("Save them as a new version of the file?"))
         }
-        .confirmationDialog(L("Delete this chat?"),
-                            isPresented: Binding(get: { store.confirmingDelete != nil },
-                                                 set: { if !$0 { store.confirmingDelete = nil } }),
-                            presenting: store.confirmingDelete) { id in
-            Button(L("Delete"), role: .destructive) { store.actions.delete(id) }
-        } message: { id in
-            Text(L("“\(store.row(of: id)?.title ?? "")” will be deleted on all your devices."))
-        }
         .confirmationDialog(L("Delete this session?"),
                             isPresented: Binding(get: { store.confirmingSessionDelete != nil },
                                                  set: { if !$0 { store.confirmingSessionDelete = nil } }),

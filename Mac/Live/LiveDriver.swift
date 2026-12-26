@@ -198,18 +198,18 @@ final class LiveDriver {
         }
         actions.rename = { engine.rename($0, $1) }
         actions.move = { engine.move($0, to: $1) }
-        actions.delete = { [weak self] id in
+        actions.delete = { [weak self] id, sessions in
             self?.store.drafts.remove(id)
-            engine.delete(id)
+            engine.delete(id, sessions: sessions)
         }
         actions.reload = { engine.reload() }
         actions.loadMoreChats = { engine.loadMoreChats() }
         actions.regenerateTitle = { engine.regenerateTitle($0) }
         actions.reveal = { [weak self] chat, message in self?.reveal(message, in: chat) }
         actions.chatDeleted = { engine.isDeleted($0) }
-        actions.act = { [weak self] action, ids, done in
+        actions.act = { [weak self] action, ids, sessions, done in
             Task { @MainActor in
-                let failed = await engine.act(action, on: ids)
+                let failed = await engine.act(action, on: ids, sessions: sessions)
                 if action == .delete { for id in ids where !failed.contains(id) { self?.store.drafts.remove(id) } }
                 done(failed)
             }

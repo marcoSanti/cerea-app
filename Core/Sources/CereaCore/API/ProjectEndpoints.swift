@@ -145,9 +145,11 @@ extension CereaClient {
         try await decode(Call(method: "PATCH", path: ["projects", id], body: try Self.json(patch.fields)))
     }
 
-    public func delete(project id: String, keepConversations: Bool) async throws {
+    public func delete(project id: String, keepConversations: Bool,
+                       agents: AgentSessionsChoice? = nil) async throws {
         try await perform(Call(method: "DELETE", path: ["projects", id],
-                               query: [("keepConversations", keepConversations ? "true" : nil)]))
+                               query: [("keepConversations", keepConversations ? "true" : nil),
+                                       ("agents", agents?.rawValue)]))
     }
 
     public func addMember(_ member: ProjectDetail.Member, project id: String) async throws {

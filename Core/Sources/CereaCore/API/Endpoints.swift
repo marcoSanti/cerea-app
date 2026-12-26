@@ -125,12 +125,14 @@ extension CereaClient {
         return try await change(conversation: id, patch)
     }
 
-    public func deleteAllConversations() async throws {
-        try await perform(Call(method: "DELETE", path: ["conversations"], query: [("confirm", "delete-all")], timeout: 300))
+    /// `agents`: only with a server of `ownedSessionsRevision`, and only when the user was asked.
+    public func deleteAllConversations(agents: AgentSessionsChoice? = nil) async throws {
+        try await perform(Call(method: "DELETE", path: ["conversations"],
+                               query: [("confirm", "delete-all"), ("agents", agents?.rawValue)], timeout: 300))
     }
 
-    public func delete(conversation id: String) async throws {
-        try await perform(Call(method: "DELETE", path: ["conversations", id]))
+    public func delete(conversation id: String, agents: AgentSessionsChoice? = nil) async throws {
+        try await perform(Call(method: "DELETE", path: ["conversations", id], query: [("agents", agents?.rawValue)]))
     }
 
     /// Writes the title again. A title the user typed is kept (`conflict`).

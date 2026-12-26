@@ -135,6 +135,14 @@ public struct AgentRow: Identifiable, Equatable, Sendable {
     public var chatID: String? = nil
     /// The session that started it, when one did.
     public var startedBy: AgentRef? = nil
+    /// Its chat is archived.
+    public var chatArchived = false
+    /// It can be kept as its own session, out of its chat.
+    public var canKeep = false
+    /// Put away with its archived chat: left out of the lists until it works or needs the user.
+    public var putAway: Bool { chatArchived && mark != .working && mark != .needsYou }
+    /// Listed beside the chats: it is in none, or in an archived one and at work.
+    public var ownRow: Bool { chatID == nil || (chatArchived && !putAway) }
     public init(id: AgentRef, title: String, computer: String, folder: String, folderID: String,
                 updated: Date? = nil, mark: Mark = .none, chatID: String? = nil) {
         self.id = id; self.title = title; self.computer = computer; self.folder = folder
@@ -275,6 +283,7 @@ public struct AgentSession: Equatable, Sendable {
     public var parent: AgentRef? = nil
     /// The chat that started it.
     public var chatID: String? = nil
+    public var canKeep = false
     public init(ref: AgentRef) { self.ref = ref }
 }
 
@@ -366,7 +375,7 @@ public enum AgentsProblem: Equatable, Sendable {
 }
 
 public struct AgentsNotice: Equatable, Sendable {
-    public enum What: Equatable, Sendable { case send, stop, rename, delete, answer, setting, withdraw, attach, open, compact, undo }
+    public enum What: Equatable, Sendable { case send, stop, rename, delete, keepOwn, answer, setting, withdraw, attach, open, compact, undo }
     /// New with each notice.
     public var id: Int
     public var what: What
@@ -465,6 +474,8 @@ public protocol AgentsActions: AnyObject {
     func removeAttachment(_ id: String, of ref: AgentRef)
     func rename(_ ref: AgentRef, to title: String)
     func delete(_ ref: AgentRef)
+    /// Takes the session out of its chat for good: it is not deleted with it.
+    func keepAsOwn(_ ref: AgentRef)
     /// Nil closes the panel.
     func showChanges(_ scope: AgentChanges.Scope?)
     func beginStart(computer: String?, folder: String?)
