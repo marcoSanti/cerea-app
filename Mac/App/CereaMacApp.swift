@@ -313,7 +313,8 @@ struct MacCommands: Commands {
             .disabled(!signedIn || store.sidebarKey == nil)
             Button(store.openHead != nil ? L("Delete Session…") : L("Delete Chat…")) {
                 // A question is answered before the next one.
-                guard store.confirmingDelete == nil, store.deletingChats == nil else { return }
+                guard store.confirmingDelete == nil, store.deletingChats == nil,
+                      store.confirmingSessionDelete == nil, store.archivingChats == nil else { return }
                 show {
                     if let open = store.openHead { store.confirmingSessionDelete = open.top }
                     else { store.confirmingDelete = store.selection }

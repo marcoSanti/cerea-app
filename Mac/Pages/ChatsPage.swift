@@ -98,7 +98,11 @@ private struct ChatsList: View {
         .sheet(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             if let chats = deleting {
                 DeleteChatsSheet(context: store.pages, ids: chats.map(\.id), name: chats.first?.title ?? "") { sessions in
-                    Task { await model.act(.delete, on: chats.map(\.id), sessions: sessions) }
+                    Task {
+                        let ids = chats.map(\.id)
+                        let failed = await model.act(.delete, on: ids, sessions: sessions)
+                        for id in ids where !failed.contains(id) { store.drafts.remove(id) }
+                    }
                 }
             }
         }

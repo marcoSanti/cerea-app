@@ -11,8 +11,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.6.2"
-    CURRENT_PROJECT_VERSION: "7"
+    MARKETING_VERSION: "0.6.3"
+    CURRENT_PROJECT_VERSION: "8"
     # The bundle ids of this distribution start with this.
     CEREA_BUNDLE_PREFIX: org.cerea.app
 packages:

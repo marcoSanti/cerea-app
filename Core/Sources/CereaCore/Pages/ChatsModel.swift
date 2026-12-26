@@ -189,14 +189,17 @@ public final class ChatsModel {
     /// The rows chosen, in the order shown.
     public var chosen: [ConversationSummary] { rows.filter { picked.contains($0.id) } }
 
-    /// Those it failed for stay chosen.
-    public func act(_ action: ChatAction, on ids: [String], sessions: SessionsDecision = .nothing) async {
-        guard !ids.isEmpty, !acting else { return }
+    /// Those it failed for stay chosen, and are what it returns: all of them when another action
+    /// still runs.
+    @discardableResult
+    public func act(_ action: ChatAction, on ids: [String], sessions: SessionsDecision = .nothing) async -> [String] {
+        guard !ids.isEmpty, !acting else { return ids }
         acting = true
         let failed = await context.act(action, on: ids, sessions: sessions)
         acting = false
         await reload()
         picked.finished(ids, failed: failed)
+        return failed
     }
 }
 #endif
