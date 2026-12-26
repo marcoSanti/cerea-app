@@ -84,8 +84,8 @@ separate target.
 From three messages of the user on, a thin rail at the right edge has a mark for each (`Screen/MessageRail.swift`,
 `Views/Chat/MessageRailView.swift`). Pointing at a mark shows the message and the start of the answer, a click goes
 there, and the turn being read is marked. With macOS's keyboard navigation on, Tab reaches it as it
-reaches buttons (arrows, Home, End, Return, Escape), and the mark the keyboard is on is drawn in colour; a click never
-focuses it. VoiceOver
+reaches buttons (arrows, Home, End, Return, Escape), and the mark the keyboard is on is drawn in colour, without a ring
+around the rail. VoiceOver
 reads each mark as "Go to: …". As in the web interface it covers messages not listed yet: their pages are read
 for the rail (`Live/Rail.swift`, at most 3,000 messages) and listed when the user jumps to one. The reading starts a
 little after the chat opens, pauses between pages and stops while the app is inactive; a chat that is left keeps only

@@ -138,7 +138,7 @@ struct MessageRailView: View {
         let top = (size.height - list) / 2
         return marks(height: height, scrolls: fit.scrolls)
             .frame(width: Self.width, height: list)
-            // For the keyboard only, as a button: a click leaves the focus where it was. The mark the
+            // For the keyboard only, as a button. The mark the
             // keyboard is on shows it (`RailMark.keyboard`), not a ring around the whole rail.
             .focusable(interactions: .activate)
             .focused($focused)
@@ -176,7 +176,7 @@ struct MessageRailView: View {
     private func column(_ height: CGFloat) -> some View {
         let now = current
         let shown = previewed
-        let onKeys = focused && hovered == nil ? keyedIndex : nil
+        let onKeys = focused ? keyedIndex : nil
         return ForEach(Array(ticks.enumerated()), id: \.element.id) { index, tick in
             // A mark is drawn again only when something of its own changed.
             RailMark(id: tick.id, question: tick.question, current: index == now,
