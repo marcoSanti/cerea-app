@@ -246,7 +246,7 @@ private struct RailMark: View, Equatable {
 
     private var length: CGFloat {
         if keyboard { return 18 }
-        switch away {
+        return switch away {
         case 0: 18
         case 1: 14
         case 2: 11
