@@ -126,6 +126,7 @@ final class MacStore {
     var transcript = TranscriptState() {
         didSet {
             summarize()
+            summarizeActivity()
             openNewArtifact()
             watchSessionCards()
         }
@@ -274,7 +275,10 @@ final class MacStore {
     var computerAgentsForm: ComputerCoding.Options?
     /// Agent sessions, as the engine sees them. What the user does there goes to `agentsActions`.
     var agents = AgentsViewState() {
-        didSet { agentsChanged(oldValue) }
+        didSet {
+            agentsChanged(oldValue)
+            summarizeActivity()
+        }
     }
     /// The sessions on screen and the Changes, apart from the lists: a session that works grows many
     /// times a second, and the sidebar and the menu bar must not follow every word.
@@ -337,6 +341,7 @@ final class MacStore {
                 revealedProject = nil
                 MainActor.assumeIsolated { madeApps?.closeAll() }
                 revealSelection()
+                summarizeActivity()
                 if persists { AppDefaults.current.set(selection, forKey: "selectedChat") }
             }
         }
@@ -424,6 +429,24 @@ final class MacStore {
         if lastReplyHasText != text { lastReplyHasText = text }
         let asking = transcript.messages.contains { $0.blocks.contains { $0.openAsk != nil } }
         if hasOpenAsk != asking { hasOpenAsk = asking }
+    }
+
+    /// What works or waits in the chat on screen, for its toolbar button. Assigned only when it
+    /// differs: the transcript changes at each streamed update.
+    private(set) var chatActivity = ChatActivity()
+
+    private func summarizeActivity() {
+        var found = ChatActivity()
+        if let chat = selection, transcript.chat == chat {
+            if agents.hidden {
+                found = ChatActivity(own: transcript.work)
+            } else {
+                let states = transcript.sessions.compactMap { agents.chatSessions[$0.ref]?.state }
+                found = ChatActivity(own: transcript.work, sessions: states,
+                                     mark: agents.chatMarks[chat] ?? AgentRow.Mark.none)
+            }
+        }
+        if chatActivity != found { chatActivity = found }
     }
 
     /// Try Again and Edit: not while a reply is written, something waits for an answer, or offline.

@@ -91,7 +91,7 @@ extension Account {
             return false
         }.count ?? 0
         out.work = work(chat, helpers: helpers)
-        out.sessions = ChatStartedSession.collect(path)
+        out.sessions = ChatStartedSession.collect(path, updates: chat.built.sessionUpdates)
         out.hasEarlier = hasEarlier
         out.rail = railTicks(chat, partial: out.hasEarlier, unsent: unsent.map(Account.asShown))
         out.items.elsewhere = ChatItems.identifiers(in: chat.tree.all, outside: Set(path.map(\.id)))
@@ -117,13 +117,13 @@ extension Account {
         let asked = approvals.filter { $0.conversationId == chat.id }.map(\.id)
             + feed.approvals.filter { $0.conversationId == chat.id }.map(\.id)
         let asks = Set(asked.filter { answered[$0] == nil && !closedAsks.contains($0) })
-        var replying = feed.replies.contains { $0.conversationId == chat.id && $0.state.known != .awaiting_input }
-        if openID == chat.id, streaming,
-           chat.unfinished?.status?.known != .awaiting_input || chat.pending.values.contains(where: { $0.problem == nil }) {
-            replying = true
-        }
-        return LiveChatWork(tasks: feed.tasks.filter { $0.conversationId == chat.id }, asks: asks,
-                            replying: replying, helpers: helpers)
+        let open = openID == chat.id
+        let replying = open && streaming
+            && (chat.unfinished?.status?.known != .awaiting_input || chat.pending.values.contains { $0.problem == nil })
+        // The chat on screen, once read and up to date, knows its own reply.
+        let current = open && chat.loaded && !chat.stale && chat.reading == nil && chat.wanted == nil
+        return LiveChatWork(feed: feed, chat: chat.id, asks: asks, replying: replying, current: current,
+                            helpers: helpers)
     }
 
     private func composer() -> LiveComposer {

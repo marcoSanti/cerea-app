@@ -97,6 +97,18 @@ final class SchedulesTests: APITestCase {
         XCTAssertEqual(model.problem, .server("Refused."))
     }
 
+    /// A view that goes away while it reads must not leave the sidebar's read superseded.
+    func testAReadGoesOnWhenWhoeverAskedIsGone() async {
+        let model = SchedulesModel(context)
+        let first = Task { await model.load() }
+        let second = Task { await model.load() }
+        second.cancel()
+        await first.value
+        await second.value
+        XCTAssertEqual(model.phase, .loaded)
+        XCTAssertEqual(model.schedules.map(\.id), ["a", "b"])
+    }
+
     func testAScheduleGoneIsDroppedFromTheHistoryPage() async {
         let model = SchedulesModel(context)
         await model.load()

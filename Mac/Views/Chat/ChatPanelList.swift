@@ -48,23 +48,21 @@ struct ChatPanelList: View {
         return ChatPanelLists(work, sessions: sessions, finished: Set(finished), gone: Set(gone), asked: asked)
     }
 
-    /// Read again when this changes: a reply starts or ends, one of its helpers does, or the feed says
-    /// something of the chat's work.
+    /// The work is read again when this changes: a reply starts or ends, one of its helpers does, or
+    /// the feed says something of the chat's work.
     @MainActor private var reading: String {
         let work = store.transcript.work
         let helpers: [String] = (store.transcript.messages.last?.blocks ?? []).compactMap { block in
             if case .subAgent(let agent) = block { return "\(agent.id) \(agent.state)" }
             return nil
         }
-        let parts: [String] = [chat ?? "", "\(store.composer.streaming)", "\(work.working)", "\(work.needsYou)",
-                               "\(store.pages?.schedulesRevision ?? 0)"]
+        let parts: [String] = [chat ?? "", "\(store.composer.streaming)", "\(work.working)", "\(work.needsYou)"]
         return (parts + helpers).joined(separator: "/")
     }
 
     /// Once, and then every few seconds while something works.
     @MainActor private func read() async {
         guard let model else { return }
-        if store.canScheduleChats, let context = store.pages { await store.schedules(context).load() }
         await model.load()
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(3))
@@ -72,11 +70,22 @@ struct ChatPanelList: View {
         }
     }
 
+    /// Read once for a chat, and again when the schedules change.
+    @MainActor private var schedulesReading: String {
+        "\(chat ?? "")/\(store.canScheduleChats)/\(store.pages?.schedulesRevision ?? 0)"
+    }
+
+    @MainActor private func readSchedules() async {
+        guard chat != nil, store.canScheduleChats, let context = store.pages else { return }
+        await store.schedules(context).load()
+    }
+
     var body: some View {
         // A stack, so that the reading goes on while what is shown changes.
         ZStack { content }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .task(id: reading) { await read() }
+            .task(id: schedulesReading) { await readSchedules() }
             .confirmationDialog(L("Delete “\(removing?.title ?? "")” and its transcript?"),
                                 isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                                 titleVisibility: .visible, presenting: removing) { removal in

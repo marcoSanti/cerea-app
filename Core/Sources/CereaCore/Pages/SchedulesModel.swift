@@ -51,14 +51,19 @@ public final class SchedulesModel {
         }
     }
 
+    /// The read goes on when whoever asked for it goes away: it may have superseded another's.
     public func load() async {
         guard !fixed else { return }
         reads += 1
         let read = reads
+        await Task { await self.read(read) }.value
+    }
+
+    private func read(_ read: Int) async {
         if case .failed = phase { phase = .loading }
         let client = context.client
         let answer = await context.attempt { try await self.guarded { try await client.schedules() } }
-        guard read == reads, !Task.isCancelled, let answer else { return }
+        guard read == reads, let answer else { return }
         switch answer {
         case .success(let list):
             schedules = list.items

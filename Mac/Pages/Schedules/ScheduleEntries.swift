@@ -92,7 +92,6 @@ struct ChatScheduleRows: View {
                 }
             }
             .padding(.horizontal, 8).padding(.vertical, here.isEmpty ? 0 : 6)
-            .task { await model.load() }
         }
     }
 }

@@ -12,7 +12,26 @@ final class TranscriptCache {
     fileprivate var entries: [String: Entry] = [:]
     fileprivate var names: [String: String] = [:]
     fileprivate var answers: [String] = []
+    /// What a settled message records of agent sessions: decoding it costs, and is asked as often.
+    private var sessions: [String: (message: Message, updates: [AgentSessionUpdate])] = [:]
+
+    func sessionUpdates(of message: Message) -> [AgentSessionUpdate] {
+        if let held = sessions[message.id], held.message == message {
+            // The same message as this one: comparing them next time is cheap.
+            sessions[message.id]?.message = message
+            return held.updates
+        }
+        let found = message.updates.compactMap(\.agentSession)
+        #if DEBUG
+        decoded.append(message.id)
+        #endif
+        sessions[message.id] = message.isUnfinished ? nil : (message, found)
+        return found
+    }
+
     #if DEBUG
+    /// The messages whose session updates were decoded, not taken from here, for the tests.
+    private(set) var decoded: [String] = []
     /// The messages built, not taken from here, for the tests.
     private(set) var built: [String] = []
     fileprivate func note(_ id: String) { built.append(id) }

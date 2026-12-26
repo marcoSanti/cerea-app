@@ -40,6 +40,48 @@ final class ChatPanelTests: XCTestCase {
         XCTAssertEqual(found.first?.folder, "app")
     }
 
+    func testSettledMessagesAreNotDecodedAgain() throws {
+        let cache = TranscriptCache()
+        var messages = [try message("1", at: "2026-01-01", [("a", "started", "Fix")]),
+                        try message("2", at: "2026-01-02", [("b", "started", "Look")])]
+        messages[1].status = Open(.running)
+        func check(_ step: String, decodes: [String], line: UInt = #line) {
+            let before = cache.decoded.count
+            XCTAssertEqual(ChatStartedSession.collect(messages, updates: cache.sessionUpdates),
+                           ChatStartedSession.collect(messages), step, line: line)
+            XCTAssertEqual(Array(cache.decoded.dropFirst(before)), decodes, step, line: line)
+        }
+        check("at first", decodes: ["1", "2"])
+        check("one still written", decodes: ["2"])
+        messages[1].status = Open(.done)
+        check("ended", decodes: ["2"])
+        check("all settled", decodes: [])
+        messages[0].updates = try message("1", at: "2026-01-01", [("a", "deleted", "Fix")]).updates
+        check("changed", decodes: ["1"])
+        // Another branch, and back.
+        let kept = messages[1]
+        messages[1] = try message("3", at: "2026-01-03", [("d", "started", "Other")])
+        check("branched", decodes: ["3"])
+        messages[1] = kept
+        check("back", decodes: [])
+    }
+
+    func testALostFeedDoesNotKeepTheChatWorking() throws {
+        var feed = FeedState()
+        feed.replies = [try decode(#"{"conversationId":"c","messageId":"m","state":"streaming"}"#)]
+        feed.tasks = [try decode(#"{"id":"1","conversationId":"c","state":"running"}"#)]
+        func work(replying: Bool = false, current: Bool) -> Int {
+            LiveChatWork(feed: feed, chat: "c", asks: [], replying: replying, current: current, helpers: 0).working
+        }
+        feed.connected = true
+        XCTAssertEqual(work(current: false), 2)
+        XCTAssertEqual(work(current: true), 1, "the chat on screen knows its reply ended")
+        feed.connected = false
+        XCTAssertEqual(work(current: false), 0)
+        XCTAssertEqual(work(current: true), 0)
+        XCTAssertEqual(work(replying: true, current: true), 1)
+    }
+
     func testOnlyWhatIsFinishedFolds() throws {
         let work = ChatWorkList(
             subAgents: [try helper("run", "running"), try helper("done", "done"), try helper("bad", "failed"),

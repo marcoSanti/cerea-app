@@ -163,7 +163,7 @@ struct SubAgentView: View {
                     Button(L("Open Transcript")) { store?.shownWork = ShownWork(chat: chat, subject: .subAgent(agent.id)) }
                         .buttonStyle(.link).textFont(11)
                         .accessibilityLabel(L("Open the transcript of \(agent.title)"))
-                } else if let chat {
+                } else if chat != nil {
                     Button(L("Background Work")) { store?.present(.list) }.buttonStyle(.link).textFont(11)
                 }
             }

@@ -21,11 +21,15 @@ public struct ChatStartedSession: Equatable, Sendable, Identifiable {
     /// One row for each session, the one asked last first. One the chat deleted has none, and being
     /// told that one ended is not asking it again.
     public static func collect(_ messages: [Message]) -> [ChatStartedSession] {
+        collect(messages) { $0.updates.compactMap(\.agentSession) }
+    }
+
+    /// `updates`: what a message records of sessions, for one that keeps it from one time to the next.
+    static func collect(_ messages: [Message], updates: (Message) -> [AgentSessionUpdate]) -> [ChatStartedSession] {
         var found: [AgentRef: (row: ChatStartedSession, order: Int)] = [:]
         var order = 0
         for message in messages {
-            for update in message.updates {
-                guard let session = update.agentSession else { continue }
+            for session in updates(message) {
                 let ref = AgentRef(computer: session.deviceId, agent: session.sessionId)
                 if session.action == "deleted" { found[ref] = nil; continue }
                 let before = found[ref]

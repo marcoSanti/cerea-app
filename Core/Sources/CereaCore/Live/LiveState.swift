@@ -604,6 +604,15 @@ public struct LiveChatWork: Equatable, Sendable {
         working = tasks.filter { $0.state.known == .running }.count + max(replying ? 1 : 0, helpers)
         needsYou = tasks.filter { $0.state.known == .needs_user }.count + asks.count
     }
+
+    /// `replying`: what the chat itself holds of its reply; `current`: that is all there is to know,
+    /// and the feed is not asked. A lost feed still lists what was: neither its replies nor its tasks count.
+    init(feed: FeedState, chat: String, asks: Set<String>, replying: Bool, current: Bool, helpers: Int) {
+        let told = !current && feed.connected
+            && feed.replies.contains { $0.conversationId == chat && $0.state.known != .awaiting_input }
+        self.init(tasks: feed.connected ? feed.tasks.filter { $0.conversationId == chat } : [], asks: asks,
+                  replying: replying || told, helpers: helpers)
+    }
 }
 
 public struct LiveState: Equatable, Sendable {

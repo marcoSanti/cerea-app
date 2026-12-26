@@ -53,15 +53,6 @@ struct ChatActionsMenu: View {
 struct InThisChatButton: View {
     let store: MacStore
 
-    private var activity: ChatActivity {
-        guard let chat = store.selection, store.transcript.chat == chat else { return ChatActivity() }
-        let agents = store.agents
-        if agents.hidden { return ChatActivity(own: store.transcript.work) }
-        let states: [AgentChatSession.State] = store.transcript.sessions.compactMap { agents.chatSessions[$0.ref]?.state }
-        return ChatActivity(own: store.transcript.work, sessions: states,
-                            mark: agents.chatMarks[chat] ?? AgentRow.Mark.none)
-    }
-
     /// "1 needs you, 2 working"; empty when nothing works or waits.
     private func words(_ activity: ChatActivity) -> String {
         var parts: [String] = []
@@ -77,7 +68,7 @@ struct InThisChatButton: View {
     }
 
     var body: some View {
-        let activity = self.activity
+        let activity = store.chatActivity
         let said = words(activity)
         let shown = store.panel == .list ? L("Shown") : L("Hidden")
         return Button {

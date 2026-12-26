@@ -26,12 +26,13 @@ extension AgentsSpace {
         guard let machine = machines.first(where: { $0.id == ref.computer }) else {
             return AgentChatSession(state: phase == .ready ? .missing : .checking)
         }
+        let asks = cardAsks(ref)
+        // One answered from the card stays on it.
+        let open = asks.contains { if case .answered = $0.status { false } else { true } }
         guard Self.status(machine) == .online else {
-            let done = cardAsks(ref).isEmpty && trees[ref.computer]?.agents[ref.agent].map(Self.atRest) == true
+            let done = !open && trees[ref.computer]?.agents[ref.agent].map(Self.atRest) == true
             return AgentChatSession(state: .offline, finished: done)
         }
-        let asks = cardAsks(ref)
-        let open = asks.contains { if case .answered = $0.status { false } else { true } }
         guard let record = trees[ref.computer]?.agents[ref.agent] else {
             return AgentChatSession(state: open ? .needsYou : looked.contains(ref) ? .missing : .checking, asks: asks)
         }
