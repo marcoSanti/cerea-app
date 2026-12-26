@@ -3,8 +3,7 @@
 # settings for xcodebuild. Prints only the errors.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-which xcodegen || brew install xcodegen
-xcodegen generate
+scripts/xcodegen.sh
 log="${RUNNER_TEMP:-/tmp}/build.log"
 if ! xcodebuild -project CereaPad.xcodeproj -scheme CereaMac -destination 'platform=macOS' \
     -derivedDataPath build/mac CODE_SIGNING_ALLOWED=NO "$@" build > "$log" 2>&1; then

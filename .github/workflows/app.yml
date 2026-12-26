@@ -46,8 +46,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - run: which xcodegen || brew install xcodegen
-      - run: xcodegen generate
+      - run: scripts/xcodegen.sh
       - name: Build for macOS
         run: |
           mkdir -p logs
@@ -72,9 +71,8 @@ jobs:
           sw_vers
           xcodebuild -version
           swift --version
-          which xcodegen || brew install xcodegen
       - name: Generate the project
-        run: xcodegen generate
+        run: scripts/xcodegen.sh
       - name: String catalog
         run: python3 scripts/strings.py --check
       # Each build writes its whole log to a file (uploaded below) and prints only the errors.
@@ -331,8 +329,7 @@ jobs:
           key: cerea-deps-package-${{ runner.os }}-${{ runner.arch }}-go${{ env.GO_VERSION }}-${{ hashFiles('scripts/cerea-pin', 'scripts/bundle-deps.sh') }}
       - name: Build
         run: |
-          which xcodegen || brew install xcodegen
-          xcodegen generate
+          scripts/xcodegen.sh
           mkdir -p out
           for arch in arm64 x86_64; do
             if ! xcodebuild -project CereaPad.xcodeproj -scheme CereaMac -configuration Release \
