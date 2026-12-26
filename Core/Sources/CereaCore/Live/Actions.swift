@@ -7,7 +7,9 @@ extension ChatEngine {
     public func open(_ id: String?) { account?.open(id) }
     public func rename(_ id: String, _ title: String) { account?.rename(id, title) }
     public func move(_ id: String, to project: String?) { account?.move(id, project) }
-    public func delete(_ id: String, sessions: SessionsDecision = .nothing) { account?.delete(id, sessions: sessions) }
+    public func delete(_ id: String, sessions: SessionsDecision = .nothing, deleted: @escaping () -> Void = {}) {
+        account?.delete(id, sessions: sessions, deleted: deleted)
+    }
     /// The chat is deleted or being deleted.
     public func isDeleted(_ id: String) -> Bool {
         account.map { $0.deletingHere.contains(id) || $0.gone.contains(id) } ?? false

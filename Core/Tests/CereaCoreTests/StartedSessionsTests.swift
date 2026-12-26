@@ -257,14 +257,17 @@ final class DeleteWithSessionsTests: EngineTestCase {
         XCTAssertEqual(asked.all.last?.query, ["agents": "delete"])
         XCTAssertFalse(engine.isDeleted("b"))
         engine.dismissNotice()
-        engine.delete("b")
+        var told: [String] = []
+        engine.delete("b") { told.append("b") }
         await until { $0.notice != nil && $0.sidebar.chats.contains { $0.id == "b" } }
         XCTAssertEqual(asked.all.count, 2)
         XCTAssertEqual(asked.all.last?.query, [:], "nothing was asked, so nothing is sent")
-        engine.delete("a", sessions: shown)
+        engine.delete("a", sessions: shown) { told.append("a") }
         await until { $0.sidebar.chats.map(\.id) == ["b"] }
         for _ in 0..<500 where asked.all.count < 3 { try await Task.sleep(nanoseconds: 5_000_000) }
         XCTAssertEqual(asked.all.last?.query, ["agents": "delete"])
+        for _ in 0..<500 where told.isEmpty { try await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertEqual(told, ["a"], "a chat whose delete failed keeps its draft")
     }
 }
 #endif

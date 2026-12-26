@@ -69,12 +69,12 @@ public final class ProjectsModel {
         return nil
     }
 
-    /// Deletes those of `ids` the user owns. What could not be deleted stays picked.
     /// Those of `ids` the user owns, which alone can be deleted.
     public func deletable(_ ids: [String]) -> [String] {
         list.items.filter { ids.contains($0.id) && owned($0) }.map(\.id)
     }
 
+    /// Deletes those of `ids` the user owns. What could not be deleted stays picked.
     public func delete(_ ids: [String], keepChats: Bool, sessions: SessionsDecision = .nothing) async {
         let mine = deletable(ids)
         // Kept chats keep their sessions.
@@ -84,7 +84,7 @@ public final class ProjectsModel {
         defer { busy = false }
         problem = nil
         var failed: [String] = []
-        for id in mine {
+        each: for (index, id) in mine.enumerated() {
             let outcome = await context.deleting(sessions, going: sessions.going(projects: [id])) { [client = context.client] in
                 try await client.delete(project: id, keepConversations: keepChats, agents: sessions.agents)
             }
@@ -93,8 +93,10 @@ public final class ProjectsModel {
             case .failed(let error):
                 // Already gone is done.
                 if error == .gone { list.items.removeAll { $0.id == id } } else { failed.append(id); problem = error }
-            // The sign-in was given up, or the account is gone.
-            case .cancelled: failed.append(id)
+            // The sign-in was given up, or the account is gone: the rest would only ask again.
+            case .cancelled:
+                failed += mine[index...]
+                break each
             }
         }
         for id in mine where !failed.contains(id) { context.forgetProject(id) }

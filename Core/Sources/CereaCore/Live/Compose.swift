@@ -825,7 +825,8 @@ extension Account {
         }
     }
 
-    func delete(_ id: String, sessions: SessionsDecision) {
+    /// `deleted` is told once the chat is really gone.
+    func delete(_ id: String, sessions: SessionsDecision, deleted: @escaping () -> Void = {}) {
         let chat = chats[id]
         let before = rows
         if openID == id { openID = nil }
@@ -837,6 +838,7 @@ extension Account {
             chats[id] = nil
             // A chat being created is left to finish, and then deleted on the server.
             if !chat.creating { chat.cancel() }
+            deleted()
             return changed()
         }
         chat?.stopFollowing()
@@ -854,6 +856,7 @@ extension Account {
             case .success:
                 chats.removeValue(forKey: id)?.cancel()
                 engine.agents?.settle(going, deleted: true, unlisted: sessions.unlisted)
+                deleted()
                 chatsChanged()
             case .failure(let error):
                 engine.agents?.settle(going, deleted: false)
@@ -861,13 +864,15 @@ extension Account {
                     restore()
                     // Sessions go only with a sign-in of the last days.
                     engine.renew(renewal) { [weak self] done in
-                        if done { self?.engine.account?.delete(id, sessions: sessions) }
+                        if done { self?.engine.account?.delete(id, sessions: sessions, deleted: deleted) }
                     }
                 } else {
                     let problem = engine.problem(error)
                     if problem != .gone {
                         restore()
                         engine.show(.delete, problem)
+                    } else {
+                        deleted()
                     }
                 }
             case nil: return

@@ -170,5 +170,7 @@ struct DeleteChatsSheet: View {
                      : L("They will be deleted on all your devices."))
                 .textFont(13).fixedSize(horizontal: false, vertical: true)
         } delete: { delete($0) }
+        // Asked about other chats, it is another question: the list shown is always theirs.
+        .id(ids)
     }
 }

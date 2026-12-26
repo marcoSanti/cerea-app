@@ -199,8 +199,8 @@ final class LiveDriver {
         actions.rename = { engine.rename($0, $1) }
         actions.move = { engine.move($0, to: $1) }
         actions.delete = { [weak self] id, sessions in
-            self?.store.drafts.remove(id)
-            engine.delete(id, sessions: sessions)
+            // Its draft goes with it, not before: a delete that fails gives the chat back.
+            engine.delete(id, sessions: sessions) { self?.store.drafts.remove(id) }
         }
         actions.reload = { engine.reload() }
         actions.loadMoreChats = { engine.loadMoreChats() }
