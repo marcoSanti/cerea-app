@@ -107,7 +107,7 @@ extension Samples {
         browse.kind = .browse
         browse.phase = .stopped
         browse.failure = "The page asked for a sign-in."
-        var plan = TaskCardState(id: "p1", title: "Compare the contracts", state: .running)
+        var plan = TaskCardState(id: "p1", title: "Compare the contracts in `~/contracts/2026`", state: .running)
         plan.kind = .plan
         plan.steps = [LiveStep(label: "Read the contracts", state: .done), LiveStep(label: "List differences", state: .running),
                       LiveStep(label: "Ask legal", state: .skipped), LiveStep(label: "Write the summary", state: .pending)]

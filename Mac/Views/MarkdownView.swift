@@ -166,6 +166,21 @@ enum InlineMarkdown {
     /// the screen needs.
     @MainActor static func characters(_ s: String) -> String { String(parse(s, codeSize: 13).characters) }
 
+    /// A title in plain words, with only what stands in backticks shown as code.
+    static func codeOnly(_ s: String, codeSize: CGFloat) -> AttributedString {
+        let parts = s.components(separatedBy: "`")
+        // Backticks without a partner, or a fence: as written.
+        guard parts.count > 1, parts.count % 2 == 1, !s.contains("``") else { return AttributedString(s) }
+        return parts.enumerated().reduce(into: AttributedString()) { out, part in
+            var words = AttributedString(part.element)
+            if part.offset % 2 == 1 {
+                words.font = .system(size: codeSize, design: .monospaced)
+                words.backgroundColor = Color.selectedFill
+            }
+            out += words
+        }
+    }
+
     private static func parse(_ s: String, codeSize: CGFloat) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace,
                                                               failurePolicy: .returnPartiallyParsedIfPossible)

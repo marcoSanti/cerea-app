@@ -138,10 +138,11 @@ struct MessageRailView: View {
         let top = (size.height - list) / 2
         return marks(height: height, scrolls: fit.scrolls)
             .frame(width: Self.width, height: list)
-            .focusable()
+            // For the keyboard only, as a button: a click leaves the focus where it was. The mark the
+            // keyboard is on shows it (`RailMark.keyboard`), not a ring around the whole rail.
+            .focusable(interactions: .activate)
             .focused($focused)
             .focusEffectDisabled()
-            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.brandSolid, lineWidth: focused ? 1.5 : 0))
             .onKeyPress(.upArrow) { move(-1) }
             .onKeyPress(.downArrow) { move(1) }
             .onKeyPress(.home) { move(-ticks.count) }
@@ -175,10 +176,11 @@ struct MessageRailView: View {
     private func column(_ height: CGFloat) -> some View {
         let now = current
         let shown = previewed
+        let onKeys = focused && hovered == nil ? keyedIndex : nil
         return ForEach(Array(ticks.enumerated()), id: \.element.id) { index, tick in
             // A mark is drawn again only when something of its own changed.
             RailMark(id: tick.id, question: tick.question, current: index == now,
-                     away: shown.map { min(abs(index - $0), 3) } ?? 3, height: height, width: Self.width,
+                     away: shown.map { min(abs(index - $0), 3) } ?? 3, keyboard: index == onKeys, height: height, width: Self.width,
                      jump: jump, hover: { inside in
                          if inside { hovered = tick.id } else if hovered == tick.id { hovered = nil }
                      })
@@ -230,6 +232,8 @@ private struct RailMark: View, Equatable {
     let current: Bool
     /// How many marks from the previewed one, 3 or more counting as 3.
     let away: Int
+    /// The keyboard is on this mark.
+    let keyboard: Bool
     let height: CGFloat
     let width: CGFloat
     let jump: (String) -> Void
@@ -237,10 +241,11 @@ private struct RailMark: View, Equatable {
 
     nonisolated static func == (a: RailMark, b: RailMark) -> Bool {
         a.id == b.id && a.question == b.question && a.current == b.current && a.away == b.away
-            && a.height == b.height && a.width == b.width
+            && a.keyboard == b.keyboard && a.height == b.height && a.width == b.width
     }
 
     private var length: CGFloat {
+        if keyboard { return 18 }
         switch away {
         case 0: 18
         case 1: 14
@@ -250,6 +255,7 @@ private struct RailMark: View, Equatable {
     }
 
     private var colour: Color {
+        if keyboard { return .brandSolid }
         if away == 0 { return .ink }
         return current ? .brandSolid : .inkFaint
     }
@@ -258,7 +264,7 @@ private struct RailMark: View, Equatable {
         let label = MessageRail.label(question)
         Button { jump(id) } label: {
             Capsule().fill(colour)
-                .frame(width: length, height: 2)
+                .frame(width: length, height: keyboard ? 3 : 2)
                 .frame(width: width, height: height, alignment: .trailing)
                 .contentShape(Rectangle())
         }

@@ -7,6 +7,7 @@ struct TaskView: View {
     private var shown = Fold("result")
     @Environment(MacStore.self) private var store: MacStore?
     @Environment(\.agentContext) private var agent
+    @Environment(\.textScale) private var scale
     @State private var stopping = false
 
     init(task: TaskCardState) { self.task = task }
@@ -24,9 +25,9 @@ struct TaskView: View {
             HStack(alignment: .top, spacing: 10) {
                 RunIcon(state: task.state, idle: "checkmark.circle").textFont(13).frame(width: 16, height: 17)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: task.title).textFont(13, .medium).fixedSize(horizontal: false, vertical: true)
+                    Text(InlineMarkdown.codeOnly(task.title, codeSize: (12 * scale).rounded())).textFont(13, .medium).fixedSize(horizontal: false, vertical: true)
                     if let detail = task.detail {
-                        Text(verbatim: detail).textFont(11).foregroundStyle(Color.inkFaint)
+                        Text(InlineMarkdown.codeOnly(detail, codeSize: (10 * scale).rounded())).textFont(11).foregroundStyle(Color.inkFaint)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if task.followUp { Text(L("Carried on a helper that was already running")).textFont(11).foregroundStyle(Color.inkFaint) }
@@ -77,7 +78,7 @@ struct TaskView: View {
                         .foregroundStyle(step.state == .done ? Color.ok : step.state == .running ? Color.brand : Color.inkFaint)
                         .accessibilityLabel(step.state == .done ? L("Done") : step.state == .running ? L("In progress")
                                             : step.state == .skipped ? L("Skipped") : L("Not done"))
-                    Text(verbatim: step.label).textFont(12).strikethrough(step.state == .skipped)
+                    Text(InlineMarkdown.codeOnly(step.label, codeSize: (11 * scale).rounded())).textFont(12).strikethrough(step.state == .skipped)
                         .foregroundStyle(step.state == .running ? Color.ink : Color.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
