@@ -17,7 +17,6 @@ public struct AgentEnrollment: Equatable, Sendable {
     public var allowCommandShell = true
     public var allowBackgroundSubagents = true
     public var noAgentTools = false
-    public var allowFreeModels = false
     public var allowOpencodeProvider = false
     /// Only for Vibe with its own providers: without them it has no web search.
     public var noVibeSearch = false
@@ -57,6 +56,9 @@ public struct AgentEnrollment: Equatable, Sendable {
         text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
+    /// Whether `--allow-opencode-provider` applies: goose has no providers of its own.
+    public var keepsOwnProviders: Bool { engine != .goose && allowOpencodeProvider }
+
     private var vibeSearchDisabled: Bool { engine == .vibe && allowOpencodeProvider && noVibeSearch }
 
     /// Each flag with its value, one to a line of the command.
@@ -70,8 +72,7 @@ public struct AgentEnrollment: Equatable, Sendable {
         if !allowCommandShell { out.append("--no-command-shell") }
         if !allowBackgroundSubagents { out.append("--no-background-subagents") }
         if noAgentTools { out.append("--no-agent-tools") }
-        if allowFreeModels { out.append("--allow-free-models") }
-        if allowOpencodeProvider { out.append("--allow-opencode-provider") }
+        if keepsOwnProviders { out.append("--allow-opencode-provider") }
         if vibeSearchDisabled { out.append("--no-vibe-search") }
         out += Self.listed(workspaceRoots).map { "--workspace-root " + Self.quoted($0) }
         if noFiles { out.append("--no-files") }
@@ -95,7 +96,7 @@ public struct AgentEnrollment: Equatable, Sendable {
     /// How many of the options under "Advanced" differ from where they start.
     public var advancedChanged: Int {
         [engine != .opencode, !allowTerminal || maxTerminals != Self.defaultTerminals, !allowCommandShell,
-         !allowBackgroundSubagents, noAgentTools, allowFreeModels, allowOpencodeProvider,
+         !allowBackgroundSubagents, noAgentTools, keepsOwnProviders,
          vibeSearchDisabled, !Self.listed(workspaceRoots).isEmpty, noFiles, !allowFileWrite && !noFiles,
          !Self.listed(fileDeny).isEmpty, noDefaultFileDeny, !billToDefault].filter { $0 }.count
     }

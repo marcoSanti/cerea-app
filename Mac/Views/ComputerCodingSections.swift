@@ -368,7 +368,7 @@ struct ComputerAgentsSheet: View {
         VStack(spacing: 0) {
             Form {
                 engine
-                providers
+                if options.engine != "goose" { providers }
                 billing
                 permissions
                 folders
@@ -413,7 +413,7 @@ struct ComputerAgentsSheet: View {
         }
     }
 
-    /// Vibe has one switch for its own plan; goose has no providers of its own to keep.
+    /// Vibe has one switch for its own plan. Not shown for goose, which has no providers of its own.
     private var providers: some View {
         Section {
             switch options.engine {
@@ -421,22 +421,14 @@ struct ComputerAgentsSheet: View {
                 Toggle(L("Use my own Mistral plan"), isOn: value(\.ownProviders))
                 note(ComputerWords.ownPlan)
                 if options.ownProviders { noSearch(value(\.noVibeSearch)) }
-            case "opencode":
+            default:
                 Toggle(L("Keep opencode's own providers"), isOn: value(\.ownProviders))
                     .disabled(options.projectConfig)
-                note(L("opencode's built-in providers stay available beside your server's models, and their models are listed too. Your server doesn't bill or track them. Not together with a project's own opencode setup."))
-                freeModels
-            default:
-                freeModels
+                note(L("opencode's built-in providers stay available beside your server's models, and their models, its free ones included, are listed too. Your server doesn't bill or track them. Not together with a project's own opencode setup."))
             }
         } header: {
             Text(L("Models"))
         }
-    }
-
-    @ViewBuilder private var freeModels: some View {
-        Toggle(L("Allow free models"), isOn: value(\.freeModels))
-        note(L("Models from providers other than your server's can be used, so spending may fall outside the account this Mac is connected with."))
     }
 
     private var billing: some View {

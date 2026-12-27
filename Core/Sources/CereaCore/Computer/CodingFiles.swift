@@ -45,8 +45,7 @@ enum AgentPolicy {
     }
 
     /// The form's starting values for this pairing. "Any folder" is never one of them.
-    static func options(directory: String, fallbackEngine: String,
-                        ownFreeModels: Bool = false) -> ComputerCoding.Options {
+    static func options(directory: String, fallbackEngine: String) -> ComputerCoding.Options {
         var out = ComputerCoding.Options()
         out.engine = fallbackEngine
         var agents = false
@@ -67,10 +66,6 @@ enum AgentPolicy {
         // agents are on with it: otherwise it is what another engine left there.
         out.ownProviders = out.engine == "vibe" ? providers == true
             : out.engine == "opencode" && ((agents ? providers : nil) ?? opencodeKeepsProviders(directory))
-        // Both on a Vibe are what an earlier version of this app wrote for the plan alone, and
-        // what a connectors-only pairing has left of it is no other engine's choice.
-        out.freeModels = policy?["allowFreeModels"] as? Bool == true
-            && (providers != true || (out.engine == "vibe" ? ownFreeModels : agents))
         out.noVibeSearch = policy?["noVibeSearch"] as? Bool == true
         guard let policy else { return out }
         out.terminals = policy["terminal"] as? String == "allowed"
@@ -90,9 +85,10 @@ enum AgentPolicy {
         policy["files"] = options.files ? "read" : "off"
         policy["projectConfig"] = options.projectConfig ? "allowed" : "denied"
         if options.anyFolder { policy["workspaceRoots"] = [String]() }
-        // galopin keeps free models allowed when the flag is not given.
         policy["allowEngineProviders"] = options.ownProviders
-        policy["allowFreeModels"] = options.freeModels
+        // Never allowed by a new enrolment. A newer galopin writes false itself; an older one keeps
+        // a true it finds.
+        policy["allowFreeModels"] = false
         // galopin keeps it when its flag is not given, and leaves it out when false. Another engine
         // shows no such choice, so what a Vibe left is kept.
         if options.engine == "vibe" { policy["noVibeSearch"] = options.noVibeSearch ? true : nil }
@@ -111,20 +107,14 @@ enum AgentPolicy {
     /// Whether there is a policy that can be changed.
     static func readable(directory: String) -> Bool { object(file(directory)) != nil }
 
-    /// Whether `allowFreeModels` is on without the plan: then it is the user's own choice.
-    static func freeModelsWithoutPlan(directory: String) -> Bool {
-        let policy = object(file(directory))
-        return policy?["allowFreeModels"] as? Bool == true && policy?["allowEngineProviders"] as? Bool != true
-    }
-
     /// Vibe's own Mistral plan, which galopin reads at every start. Every other field stays.
     /// Without a policy that can be read nothing is written: a new one would not be galopin's.
-    /// Switched off, `allowFreeModels` goes too unless the user chose it: earlier versions of this
-    /// app wrote it with the plan.
-    static func setOwnPlan(directory: String, on: Bool, keepFreeModels: Bool) throws {
+    /// Switched off, an `allowFreeModels` that is there goes false too: galopin still honours a true
+    /// one, so the models would stay offered (app 0.6.1 wrote both). Switched on, it is left as it is.
+    static func setOwnPlan(directory: String, on: Bool) throws {
         try change(directory) { policy in
             policy["allowEngineProviders"] = on
-            if !on, !keepFreeModels, policy["allowFreeModels"] != nil { policy["allowFreeModels"] = false }
+            if !on, policy["allowFreeModels"] != nil { policy["allowFreeModels"] = false }
         }
     }
 

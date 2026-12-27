@@ -26,10 +26,9 @@ public struct ComputerCoding: Equatable, Sendable {
         public var anyFolder = false
         /// The folders agents may open, when not any.
         public var folders: [String] = []
-        /// The engine's own providers beside the server's (opencode, Vibe). Their models are listed.
+        /// The engine's own providers beside the server's (opencode, Vibe). Their models are listed,
+        /// opencode's free ones included.
         public var ownProviders = false
-        /// opencode's free models, and on a Vibe only what the user allowed outside the app.
-        public var freeModels = false
         /// Vibe's web search stays off although its own providers are kept.
         public var noVibeSearch = false
 
@@ -40,7 +39,6 @@ public struct ComputerCoding: Equatable, Sendable {
             if new == engine { return }
             engine = new
             ownProviders = false
-            freeModels = false
             noVibeSearch = false
             if new != "opencode" { projectConfig = false }
         }

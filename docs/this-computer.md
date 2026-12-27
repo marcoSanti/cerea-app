@@ -160,19 +160,21 @@ with `--allow-free-models` too, and refuses `--no-vibe-search`: `scripts/cerea-p
 
 - The form that turns coding agents on has "Use my own Mistral plan" for Vibe
   (`--allow-opencode-provider`, which is enough to list and use Mistral's models), with "Disable Vibe's web
-  search" under it (`--no-vibe-search`); "Keep opencode's own providers" (the same flag) and "Allow free
-  models" for opencode; "Allow free models" for goose. galopin refuses opencode's own providers together
-  with a project's own setup, so the form and the arguments take only one.
-- galopin keeps free models allowed, and the search off, when the flags are left out, so the choices are
-  also written into `policy.json` before the enrolment (`noVibeSearch` is left out when false).
+  search" under it (`--no-vibe-search`); "Keep opencode's own providers" (the same flag, which covers
+  opencode's free models too) for opencode. goose has no providers of its own: no option and no flag.
+  galopin refuses opencode's own providers together with a project's own setup, so the form and the
+  arguments take only one.
+- galopin keeps the search off when the flag is left out, so the choices are also written into
+  `policy.json` before the enrolment (`noVibeSearch` is left out when false).
+- There is no option to allow free models any more (Cerea PR 936). The app writes `allowFreeModels`
+  false whenever it turns coding agents on or enrols again. A `true` from an earlier pairing keeps
+  working until then, or until the Mistral plan is switched off, which sets it to false too (app 0.6.1
+  wrote both).
 - For Vibe the plan also turns on its web search when it is signed in to Mistral, unless disabled. It is
   billed to the user's Mistral account even when a session uses the server's models.
-- A Vibe's `allowFreeModels` is not written by the plan. One the user allowed outside the app stays (the
-  record's `ownFreeModels` remembers it while the plan is on). Both fields true, as app 0.6.1 wrote them,
-  is read as the plan alone, and switching it off clears both.
 - For a Vibe pairing, taken over or not, the plan and its web search are switched in "Coding agents":
   `allowEngineProviders` or `noVibeSearch` is written into `policy.json` (every other field stays, but for
-  the above) and the connection is restarted, which interrupts agent sessions. No sign-in; a stopped connection stays stopped. A policy that is
+  `allowFreeModels` above) and the connection is restarted, which interrupts agent sessions. No sign-in; a stopped connection stays stopped. A policy that is
   missing or can't be read is left as it is.
 - While another galopin holds the pairing, the plan is not switched and nothing is written: that
   process keeps the settings it started with.

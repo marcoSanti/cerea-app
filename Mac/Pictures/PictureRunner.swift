@@ -791,6 +791,13 @@ enum PictureRunner {
                 if let sheet = settings.attachedSheet { try capture(sheet, to: folder, name: "249-agents-choices-vibe-\(look)") }
                 store.computerAgentsForm = nil
                 await pause(0.8)
+                var goose = store.computer.coding.options
+                goose.choose(engine: "goose")
+                store.computerAgentsForm = goose
+                await pause(1.2)
+                if let sheet = settings.attachedSheet { try capture(sheet, to: folder, name: "249-agents-choices-goose-\(look)") }
+                store.computerAgentsForm = nil
+                await pause(0.8)
                 for (name, state) in Samples.toolStates {
                     store.computer = state
                     await pause(0.8)

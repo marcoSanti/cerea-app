@@ -286,9 +286,8 @@ extension ComputerEngineTests {
             change(&o)
             return GalopinArguments.enroll(address: "https://c.example", options: o, home: "/h")
         }
-        XCTAssertFalse(flags { _ in }.contains { $0 == "--allow-opencode-provider" || $0 == "--allow-free-models" })
-        let both = flags { $0.allowEngineProviders = true; $0.allowFreeModels = true }
-        XCTAssertTrue(both.contains("--allow-opencode-provider") && both.contains("--allow-free-models"), "\(both)")
+        XCTAssertFalse(flags { _ in }.contains("--allow-opencode-provider"))
+        XCTAssertTrue(flags { $0.allowEngineProviders = true }.contains("--allow-opencode-provider"))
         let project = flags { $0.allowEngineProviders = true; $0.allowProjectConfig = true }
         XCTAssertTrue(project.contains("--allow-project-config"))
         XCTAssertFalse(project.contains("--allow-opencode-provider"), "galopin refuses the two together")
@@ -297,19 +296,18 @@ extension ComputerEngineTests {
     func testOnlyTheChoicesAnEngineShowsAreTaken() {
         var o = ComputerCoding.Options()
         o.ownProviders = true
-        o.freeModels = true
         o.projectConfig = true
         XCTAssertFalse(o.fitted.ownProviders)
-        XCTAssertTrue(o.fitted.freeModels)
         o.choose(engine: "vibe")
-        XCTAssertEqual([o.ownProviders, o.freeModels, o.projectConfig], [false, false, false])
+        XCTAssertEqual([o.ownProviders, o.projectConfig], [false, false])
         o.ownProviders = true
         XCTAssertTrue(o.fitted.ownProviders, "enough by itself")
-        XCTAssertFalse(o.fitted.freeModels)
         o.noVibeSearch = true
         XCTAssertTrue(o.fitted.noVibeSearch)
         o.choose(engine: "goose")
-        XCTAssertEqual([o.ownProviders, o.freeModels, o.noVibeSearch], [false, false, false])
+        XCTAssertEqual([o.ownProviders, o.noVibeSearch], [false, false])
+        o.ownProviders = true
+        XCTAssertFalse(o.fitted.ownProviders)
     }
 
     func testTheOwnProvidersAreReadBackFromTheFiles() throws {
@@ -317,28 +315,21 @@ extension ComputerEngineTests {
         try write(#"{"engine":"vibe"}"#, to: own + "/credentials.json")
         try write(#"{"files":"read"}"#, to: own + "/policy.json")
         var chosen = AgentPolicy.options(directory: own, fallbackEngine: "goose")
-        XCTAssertEqual([chosen.ownProviders, chosen.freeModels], [false, false])
+        XCTAssertFalse(chosen.ownProviders)
         chosen.ownProviders = true
         chosen.noVibeSearch = true
         try AgentPolicy.align(directory: own, with: chosen)
         var back = AgentPolicy.options(directory: own, fallbackEngine: "goose")
-        XCTAssertEqual([back.ownProviders, back.freeModels, back.noVibeSearch], [true, false, true])
+        XCTAssertEqual([back.ownProviders, back.noVibeSearch], [true, true])
+        XCTAssertEqual(policy(own)["allowFreeModels"] as? Bool, false)
         XCTAssertEqual(policy(own)["noVibeSearch"] as? Bool, true)
         chosen.noVibeSearch = false
         try AgentPolicy.align(directory: own, with: chosen)
         XCTAssertNil(policy(own)["noVibeSearch"], "left out when false")
-        // What an earlier version wrote for the plan is the plan, not a choice of free models.
-        try write(plan, to: own + "/policy.json")
-        back = AgentPolicy.options(directory: own, fallbackEngine: "goose")
-        XCTAssertEqual([back.ownProviders, back.freeModels], [true, false])
-        XCTAssertTrue(AgentPolicy.options(directory: own, fallbackEngine: "goose", ownFreeModels: true).freeModels)
         let mode = try FileManager.default.attributesOfItem(atPath: own + "/policy.json")[.posixPermissions]
         XCTAssertEqual((mode as? NSNumber)?.intValue, 0o600)
-        // Connectors only: a Vibe's plan is not offered for another engine.
-        try write(#"{"mode":"connectors"}"#, to: own + "/credentials.json")
-        XCTAssertFalse(AgentPolicy.options(directory: own, fallbackEngine: "goose").freeModels)
-        chosen.ownProviders = false
-        chosen.freeModels = false
+        // An enrolment over what an earlier version wrote allows no free models.
+        try write(plan, to: own + "/policy.json")
         try AgentPolicy.align(directory: own, with: chosen)
         XCTAssertEqual(policy(own)["allowFreeModels"] as? Bool, false)
 
@@ -352,10 +343,9 @@ extension ComputerEngineTests {
         XCTAssertTrue(back.ownProviders)
         try write("not json", to: config)
         XCTAssertFalse(AgentPolicy.options(directory: own, fallbackEngine: "goose").ownProviders)
-        // The policy's own word goes before the config, and opencode's two choices stay two.
-        try write(#"{"allowEngineProviders":true,"allowFreeModels":true}"#, to: own + "/policy.json")
-        back = AgentPolicy.options(directory: own, fallbackEngine: "goose")
-        XCTAssertEqual([back.ownProviders, back.freeModels], [true, true])
+        // The policy's own word goes before the config.
+        try write(#"{"allowEngineProviders":true}"#, to: own + "/policy.json")
+        XCTAssertTrue(AgentPolicy.options(directory: own, fallbackEngine: "goose").ownProviders)
     }
 
     /// Coding agents are off and a Vibe's plan is still in the policy: opencode, offered next, goes
@@ -440,23 +430,27 @@ extension ComputerEngineTests {
         XCTAssertEqual(enrolls.count, 2)
     }
 
-    /// Both fields, as an earlier version wrote them, and a free choice of the user's own.
-    func testTheFreeModelsTheUserAllowedStayAndThoseOfThePlanGo() async throws {
+    /// A `true` from an earlier pairing stays until the providers are switched off.
+    func testAnEarlierAllowanceOfFreeModelsGoesOnlyWithThePlan() async throws {
         let e = try await vibeAgents()
-        try write(plan, to: own + "/policy.json")
-        e.refresh()
-        await until("read") { e.state.coding.ownPlan == true && !e.state.busy }
-        e.setOwnPlan(false)
-        await until("off") { e.state.coding.ownPlan == false && e.state.phase == online && !e.state.busy }
-        XCTAssertEqual(policy(own)["allowFreeModels"] as? Bool, false)
-
         try write(#"{"allowFreeModels":true}"#, to: own + "/policy.json")
         e.setOwnPlan(true)
         await until("on") { e.state.phase == online && !e.state.busy }
-        XCTAssertEqual(policy(own)["allowEngineProviders"] as? Bool, true)
-        e.setOwnPlan(false)
-        await until("off again") { e.state.coding.ownPlan == false && e.state.phase == online && !e.state.busy }
         XCTAssertEqual(policy(own)["allowFreeModels"] as? Bool, true)
+        e.setVibeSearch(false)
+        await until("search off") { e.state.phase == online && !e.state.busy }
+        XCTAssertEqual(policy(own)["allowFreeModels"] as? Bool, true)
+        e.setOwnPlan(false)
+        await until("off") { e.state.coding.ownPlan == false && e.state.phase == online && !e.state.busy }
+        XCTAssertEqual(policy(own)["allowEngineProviders"] as? Bool, false)
+        XCTAssertEqual(policy(own)["allowFreeModels"] as? Bool, false)
+    }
+
+    func testARecordWithTheRetiredFreeModelsFieldIsStillRead() throws {
+        let record = try JSONDecoder().decode(ComputerChoices.Record.self,
+                                              from: Data(#"{"directory":"/d","ownFreeModels":true,"planPending":true}"#.utf8))
+        XCTAssertEqual(record.directory, "/d")
+        XCTAssertTrue(record.planPending)
     }
 
     func testChangingThePlanRestartsTheConnectionWithoutConnectingAgain() async throws {

@@ -45,8 +45,7 @@ extension ComputerEngine {
         readTools()
         guard let record = connected else { return }
         let fallback = coding.engines.first { $0.installed }?.id ?? "opencode"
-        coding.options = AgentPolicy.options(directory: record.directory, fallbackEngine: fallback,
-                                             ownFreeModels: record.ownFreeModels)
+        coding.options = AgentPolicy.options(directory: record.directory, fallbackEngine: fallback)
         let vibe = codingAgents && Pairing.Credentials.read(record.directory + "/credentials.json")?.engine == "vibe"
         coding.ownPlan = vibe ? coding.options.ownProviders : nil
         coding.canSignIn = hasVibeSignIn
@@ -212,7 +211,6 @@ extension ComputerEngine {
         choices.accounts[account]?.seen = PairingStamp.shape(directory)
         // The enrolment wrote the engine's config.
         choices.accounts[account]?.planPending = false
-        choices.accounts[account]?.ownFreeModels = options?.engine == "vibe" && options?.freeModels == true
         choices.accounts[account]?.proving = options == nil ? "off" : "on"
         save()
         coding.switching = .finishing
@@ -242,7 +240,6 @@ extension ComputerEngine {
         out.allowProjectConfig = o.projectConfig
         out.workspaceRoots = o.anyFolder ? [] : o.folders
         out.allowEngineProviders = o.ownProviders
-        out.allowFreeModels = o.freeModels
         out.noVibeSearch = o.engine == "vibe" && o.ownProviders && o.noVibeSearch
         return out
     }
@@ -255,14 +252,8 @@ extension ComputerEngine {
     /// rewrites Vibe's config from it only when the server's models can be fetched then.
     public func setOwnPlan(_ on: Bool) {
         guard coding.ownPlan == !on else { return }
-        changePlan(shown: { $0.ownPlan = on }, rewrite: true) { engine, record in
-            if on {
-                // Already on, it is the user's: the app switches the providers alone.
-                let own = AgentPolicy.freeModelsWithoutPlan(directory: record.directory)
-                engine.update { $0.ownFreeModels = own }
-            }
-            try AgentPolicy.setOwnPlan(directory: record.directory, on: on,
-                                       keepFreeModels: engine.record?.ownFreeModels == true)
+        changePlan(shown: { $0.ownPlan = on }, rewrite: true) {
+            try AgentPolicy.setOwnPlan(directory: $0, on: on)
         }
     }
 
@@ -270,15 +261,15 @@ extension ComputerEngine {
     public func setVibeSearch(_ on: Bool) {
         guard coding.ownPlan == true, coding.options.noVibeSearch == on else { return }
         // galopin turns it off at any start, and on only where it rewrites Vibe's config.
-        changePlan(shown: { $0.options.noVibeSearch = !on }, rewrite: on) { _, record in
-            try AgentPolicy.setVibeSearch(directory: record.directory, on: on)
+        changePlan(shown: { $0.options.noVibeSearch = !on }, rewrite: on) {
+            try AgentPolicy.setVibeSearch(directory: $0, on: on)
         }
     }
 
     /// One change of the policy, with the connection stopped. `rewrite`: it holds only once galopin
     /// has written Vibe's config anew.
     private func changePlan(shown: (inout ComputerCoding) -> Void, rewrite: Bool,
-                            write: @escaping @MainActor (ComputerEngine, ComputerChoices.Record) throws -> Void) {
+                            write: @escaping @MainActor (_ directory: String) throws -> Void) {
         guard let record = connected, codingAgents, !changingPlan, coding.switching == nil else { return }
         // A policy from before an unproven change may still be put back.
         if record.proving != nil || record.switching != nil {
@@ -313,7 +304,7 @@ extension ComputerEngine {
                 problem = Self.planHeld
             } else {
                 do {
-                    try write(self, record)
+                    try write(directory)
                     if rewrite { update { $0.planPending = true } }
                 } catch { problem = unreadable }
             }

@@ -22,7 +22,6 @@ final class EnrollmentTests: XCTestCase {
         choices.allowCommandShell = false
         choices.allowBackgroundSubagents = false
         choices.noAgentTools = true
-        choices.allowFreeModels = true
         choices.allowOpencodeProvider = true
         choices.workspaceRoots = " /home/me/my projects \n\n/srv/o'brien"
         choices.allowFileWrite = false
@@ -30,13 +29,15 @@ final class EnrollmentTests: XCTestCase {
         choices.noDefaultFileDeny = true
         XCTAssertEqual(choices.flags, [
             "--engine goose", "--max-terminals 2", "--allow-project-config", "--no-command-shell",
-            "--no-background-subagents", "--no-agent-tools", "--allow-free-models", "--allow-opencode-provider",
+            "--no-background-subagents", "--no-agent-tools",
             "--workspace-root '/home/me/my projects'", "--workspace-root '/srv/o'\"'\"'brien'", "--no-file-write",
             "--file-deny '*.secret'", "--no-default-file-deny",
         ])
         XCTAssertTrue(choices.command(server: "https://c.example").hasPrefix(
             "curl -fsSL 'https://c.example/galopin/install.sh' | sh -s -- --engine goose &&\n"))
-        XCTAssertEqual(choices.advancedChanged, 12)
+        XCTAssertEqual(choices.advancedChanged, 10)
+        choices.engine = .opencode
+        XCTAssertTrue(choices.flags.contains("--allow-opencode-provider"))
     }
 
     func testVibesSearchIsDisabledOnlyWithItsOwnProviders() {
@@ -49,6 +50,10 @@ final class EnrollmentTests: XCTestCase {
         XCTAssertEqual(choices.advancedChanged, 3)
         choices.engine = .opencode
         XCTAssertEqual(choices.flags, ["--default-group", "--allow-opencode-provider"])
+        // Ticked before the engine was changed: goose has no providers of its own.
+        choices.engine = .goose
+        XCTAssertEqual(choices.flags, ["--engine goose", "--default-group"])
+        XCTAssertEqual(choices.advancedChanged, 1)
     }
 
     func testOffSwitchesTheirDependents() {
