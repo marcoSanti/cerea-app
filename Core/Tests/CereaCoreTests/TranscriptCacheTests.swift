@@ -138,5 +138,42 @@ final class TranscriptCacheTests: XCTestCase {
 
         XCTAssertFalse(cache.built.isEmpty)
     }
+
+    /// A reply being written below a chat of pictures builds neither them nor what follows them.
+    func testAMessageWithPicturesIsBuiltAgainOnlyWhenItsThumbnailsChange() throws {
+        builder.conversationID = "c"
+        var shown = reply("a1", [artifact("<p>\u{2018}one\u{2019}</p>")])
+        shown.files = [try decode(#"{"fileId":"f","versionId":"v","name":"a.png","mime":"image/png"}"#)]
+        messages = [user("u1", "Draw"), shown, user("u2", "Change it"), reply("a2", [artifact("", update: [("'one'", "two")])])]
+        var thumbnails: [String: Data] = [:]
+        func builds(_ step: String) -> [String] {
+            builder.thumbnail = { [thumbnails] in thumbnails[$0] }
+            let before = cache.built.count
+            check(step)
+            return Array(cache.built.dropFirst(before))
+        }
+        XCTAssertEqual(builds("at first"), ["u1", "a1", "u2", "a2"])
+        XCTAssertEqual(builds("again"), [])
+        thumbnails["v"] = Data([1])
+        XCTAssertEqual(builds("the thumbnail came"), ["a1"])
+        XCTAssertEqual(builds("still there"), [])
+        thumbnails = [:]
+        XCTAssertEqual(builds("let go"), ["a1"])
+    }
+
+    func testAnUpdateDecodedBeforeSaysWhatItSays() throws {
+        var update: ReplyUpdate = try decode(#"""
+            {"type":"tool","subtype":"call","id":"u1","afterPart":0,"tool":{"uuid":"t1","call":{"name":"search"}}}
+            """#)
+        let copy = update
+        XCTAssertEqual(update.tool?.uuid, "t1")
+        XCTAssertEqual(copy.tool?.uuid, "t1")
+        XCTAssertNil(update.plan)
+        // Comparing says nothing of what was decoded.
+        XCTAssertEqual(update, ReplyUpdate(type: "tool", subtype: "call", id: "u1", afterPart: 0, payload: update.payload))
+        update.payload = .object(["uuid": .string("t2")])
+        XCTAssertEqual(update.tool?.uuid, "t2")
+        XCTAssertEqual(copy.tool?.uuid, "t1")
+    }
 }
 #endif

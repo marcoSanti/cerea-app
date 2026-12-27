@@ -8,6 +8,8 @@ final class TranscriptCache {
         /// What the chat held before this message and after it.
         var before: ChatItems, after: ChatItems
         var live: LiveMessage
+        /// The thumbnails asked for while it was built, with what there was then.
+        var thumbnails: [(id: String, data: Data?)] = []
     }
     fileprivate var entries: [String: Entry] = [:]
     fileprivate var names: [String: String] = [:]
@@ -53,6 +55,9 @@ struct TranscriptBuilder {
     var drafts: [String: [ReplyDraft]] = [:]
     /// Thumbnails by the id of the file shown.
     var thumbnail: (String) -> Data? = { _ in nil }
+    /// Set while a message is built for the cache: what it asked `thumbnail` for.
+    fileprivate var asked: Asked?
+    fileprivate final class Asked { var thumbnails: [(id: String, data: Data?)] = [] }
     var conversationID = ""
     /// Tools' pages are shown.
     var apps = false
@@ -88,21 +93,27 @@ struct TranscriptBuilder {
             // Only what nothing outside the message can still change.
             let settled = !message.isUnfinished && placed[message.id] == nil && unsent[message.id] == nil
             var live: LiveMessage
-            if settled, let held = cache?.entries[message.id], held.message == message, held.before == items {
+            // A picture's thumbnail comes later, and can be let go again: it is as built only while
+            // the thumbnails are what they were.
+            if settled, let held = cache?.entries[message.id], held.message == message, held.before == items,
+               held.thumbnails.allSatisfy({ thumbnail($0.id) == $0.data }) {
                 live = held.live
+                // The same values as these: comparing them next time is cheap.
+                cache?.entries[message.id]?.before = items
                 items = held.after
                 // The same message as this one: comparing them next time is cheap.
                 cache?.entries[message.id]?.message = message
             } else {
                 let before = items
-                live = build(message, asks: placed[message.id] ?? [], items: &items)
+                var builder = self
+                builder.asked = Asked()
+                live = builder.build(message, asks: placed[message.id] ?? [], items: &items)
                 #if DEBUG
                 cache?.note(message.id)
                 #endif
-                // A picture's thumbnail comes later, and can be let go again.
-                let pictures = live.blocks.contains { if case .images = $0 { true } else { false } }
-                cache?.entries[message.id] = settled && !pictures
-                    ? .init(message: message, before: before, after: items, live: live) : nil
+                cache?.entries[message.id] = settled
+                    ? .init(message: message, before: before, after: items, live: live,
+                            thumbnails: builder.asked?.thumbnails ?? []) : nil
             }
             if let position = tree.position(of: message.id), position.count > 1 {
                 (live.branchIndex, live.branchCount) = (position.index, position.count)
@@ -208,7 +219,10 @@ struct TranscriptBuilder {
         live.withheld = withheld
         if let fileID, let versionID, !gone, !withheld {
             live.ref = FileVersionRef(conversationID: conversationID, fileID: fileID, versionID: versionID)
-            if mime.hasPrefix("image/") { live.thumbnail = thumbnail(id) }
+            if mime.hasPrefix("image/") {
+                live.thumbnail = thumbnail(id)
+                asked?.thumbnails.append((id, live.thumbnail))
+            }
         }
         return live
     }

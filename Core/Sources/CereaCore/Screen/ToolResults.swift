@@ -128,13 +128,15 @@ public enum Citations {
 
     /// `growing`: the text is still written, and a marker cut short is held back.
     public static func replaced(in text: String, growing: Bool = false) -> String {
-        guard text.contains("【") else { return text }
+        // By scalar, not `contains("【")`: that is a locale's search through the whole text, at every update.
+        let mark: Unicode.Scalar = "【"
+        guard text.unicodeScalars.contains(mark) else { return text }
         var out: [String] = []
         var code = false
         let lines = text.components(separatedBy: "\n")
         for (number, line) in lines.enumerated() {
             if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") { code.toggle(); out.append(line); continue }
-            if code || !line.contains("【") { out.append(line); continue }
+            if code || !line.unicodeScalars.contains(mark) { out.append(line); continue }
             var rest = Substring(line), made = ""
             while let open = rest.firstIndex(of: "【") {
                 made += rest[..<open]

@@ -83,6 +83,8 @@ public struct ArtifactEditResult: Equatable, Sendable {
 
 public enum ArtifactText {
     private static func plainTypography(_ text: String) -> String {
+        // All that is replaced begins with this byte in UTF-8: most texts have none of it.
+        guard text.utf8.contains(0xE2) else { return text }
         var out = String.UnicodeScalarView()
         for scalar in text.unicodeScalars {
             switch scalar.value {
