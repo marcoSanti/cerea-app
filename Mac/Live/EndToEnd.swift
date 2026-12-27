@@ -1086,9 +1086,11 @@ extension Walk {
         let clip = scroll.contentView
         let before = clip.bounds.origin.y
         let hovers = SelectableWhenPointed.hovers
+        // What a scroll by hand says, so that the app takes this for one and does not go back to the end.
+        NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+        defer { NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: scroll) }
         clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: before + (document.isFlipped ? -distance : distance)))
         scroll.reflectScrolledClipView(clip)
-        // What a scroll by hand says, so that the app takes this for one.
         NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroll)
         try check("selecting text: the transcript scrolled", abs(abs(clip.bounds.origin.y - before) - distance) < 1)
         await pause(0.3)
