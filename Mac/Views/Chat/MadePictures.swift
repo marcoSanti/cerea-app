@@ -46,13 +46,12 @@ private struct MadePicture: View {
             }
             if let prompt = image.prompt, !prompt.isEmpty {
                 Group {
-                    Text(L("Prompt: \(prompt)"))
+                    Text(L("Prompt: \(prompt)")).selectableWhenPointed()
                     if let revised = image.revisedPrompt, !revised.isEmpty, revised != prompt {
-                        Text(L("The model drew it from: \(revised)"))
+                        Text(L("The model drew it from: \(revised)")).selectableWhenPointed()
                     }
                 }
                 .textFont(11).foregroundStyle(Color.inkFaint)
-                .textSelection(.enabled)
                 .lineLimit(6)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: 440, alignment: .leading)

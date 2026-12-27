@@ -292,7 +292,7 @@ private struct McpAppBody: View {
                     .textFont(11).foregroundStyle(Color.inkFaint).fixedSize(horizontal: false, vertical: true)
                 ScrollView {
                     Text(verbatim: session.diagnosticsText).textFont(11, design: .monospaced)
-                        .foregroundStyle(Color.inkMuted).textSelection(.enabled)
+                        .foregroundStyle(Color.inkMuted).selectableWhenPointed()
                         .frame(maxWidth: .infinity, alignment: .leading).padding(8)
                 }
                 .frame(maxHeight: 130)
@@ -326,7 +326,7 @@ private struct McpAppApproval: View {
 
     private var arguments: some View {
         ScrollView {
-            Text(verbatim: ask.arguments).textFont(11, design: .monospaced).textSelection(.enabled)
+            Text(verbatim: ask.arguments).textFont(11, design: .monospaced).selectableWhenPointed()
                 .frame(maxWidth: .infinity, alignment: .leading).padding(8)
                 .onGeometryChange(for: Bool.self, of: { (proxy: GeometryProxy) -> Bool in proxy.size.height > argumentsHeight },
                                   action: { (more: Bool) in tall = more })

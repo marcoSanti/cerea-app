@@ -126,7 +126,7 @@ struct CodeBlockView: View {
             Divider()
             SidewaysScroll(behind: .sunken) {
                 FindableText(text: plain ? AttributedString(code) : highlighted).textFont(12, design: .monospaced).lineSpacing(3)
-                    .textSelection(.enabled)
+                    .selectableWhenPointed()
                     .fixedSize()
                     .padding(12)
             }
@@ -222,7 +222,7 @@ struct TableView: View {
         Capped(cap: 280 * scale) {
             FindableText(text: InlineMarkdown.attributed(text, codeSize: ((size - 2) * scale).rounded()), place: place)
                 .textFont(size - 1, head ? .semibold : .regular)
-                .textSelection(.enabled)
+                .selectableWhenPointed()
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 12).padding(.vertical, 7)

@@ -69,7 +69,7 @@ struct MessageView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     FindableText(text: AttributedString(text)).textFont(14).lineSpacing(4)
                         .environment(\.findPlace, message.id + "/text")
-                        .textSelection(.enabled)
+                        .selectableWhenPointed()
                         .lineLimit(long && !unfolded && !holdsFound ? 12 : nil)
                         .fixedSize(horizontal: false, vertical: true)
                     if long {

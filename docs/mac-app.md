@@ -121,6 +121,14 @@ rectangles and hit testing. So a code block, table or formula gets a scroll view
 than the room (`SidewaysScroll`, by `ViewThatFits`), and all have one while words are searched for, so that the
 find has one place to scroll to.
 
+A selectable text is such a view too, so a transcript's text is selectable only where the user is about to
+select (`.selectableWhenPointed()`, `PointedSelection`): the one the pointer is over, and the one pressed
+last, which keeps its selection until a press elsewhere (not on a scroller). What a scroll moves under a still
+pointer waits until the pointer moves or 0.15 s have passed without scrolling. A selection can't cross texts
+in SwiftUI, so nothing is lost by it. With VoiceOver on, and outside transcripts, texts are selectable all the
+time. In a debug build, `CEREA_ALWAYS_SELECTABLE` in the environment (`SelectableWhenPointed.alwaysSelectable`)
+brings that back everywhere, to measure against.
+
 Opening a chat that is kept in memory shows it in one commit. One that is not there yet shows an empty pane
 with the message box for 150 ms, and only then says that it is loading, the box still there
 (`Screen/ChatOpening.swift`): what comes within that moment does not flash. No other chat's messages are ever

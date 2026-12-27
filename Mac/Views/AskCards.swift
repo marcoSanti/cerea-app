@@ -28,9 +28,9 @@ private struct AskFrame<Content: View, Details: View>: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: plain(title)).textFont(14, .semibold)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
+                        .selectableWhenPointed()
+                        .fixedSize(horizontal: false, vertical: true)
                     if let askedBy = written(askedBy) {
                         Text(verbatim: plain(askedBy)).textFont(11, .medium).foregroundStyle(Color.warn)
                             .padding(.horizontal, 7).padding(.vertical, 2)
@@ -113,7 +113,7 @@ private struct LinkText: View {
     let url: String
     var body: some View {
         Text(verbatim: plain(url)).textFont(12, design: .monospaced)
-            .textSelection(.enabled)
+            .selectableWhenPointed()
             .fixedSize(horizontal: false, vertical: true)
             .environment(\.layoutDirection, .leftToRight)
     }
@@ -133,13 +133,13 @@ private struct AskDetails: View {
     var body: some View {
         ForEach(notes, id: \.self) { note in
             Label {
-                Text(verbatim: plain(note)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: plain(note)).selectableWhenPointed().fixedSize(horizontal: false, vertical: true)
             } icon: { Image(systemName: "info.circle") }
             .textFont(12).foregroundStyle(Color.inkMuted)
         }
         if let message = written(message) {
             Text(verbatim: plain(message)).textFont(13).lineSpacing(3)
-                .textSelection(.enabled)
+                .selectableWhenPointed()
                 .fixedSize(horizontal: false, vertical: true)
                 .directed(by: message)
         }
@@ -149,7 +149,7 @@ private struct AskDetails: View {
                     GridRow {
                         Text(verbatim: plain(fact.label)).textFont(12).foregroundStyle(Color.inkFaint)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text(verbatim: plain(fact.value)).textFont(12).textSelection(.enabled)
+                        Text(verbatim: plain(fact.value)).textFont(12).selectableWhenPointed()
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }

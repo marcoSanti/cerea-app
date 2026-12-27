@@ -194,6 +194,7 @@ struct TranscriptView: View {
                                            onResized: { proxy.scrollTo(Self.end, anchor: .bottom) }) { offersJump = $0 })
             }
             .environment(\.findMarks, marks)
+            .environment(\.selectsWhenPointed, true)
             .onChange(of: store.find.jumps) { _, _ in if finding { showFound(proxy) } }
             .onChange(of: target, initial: true) { _, found in
                 guard let found else { return }

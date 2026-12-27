@@ -191,7 +191,7 @@ struct SubAgentView: View {
             if let answer = agent.answer, !answer.isEmpty { MarkdownText(text: answer, size: 13) }
             else if let failure = agent.failure {
                 Text(verbatim: failure).textFont(12, design: .monospaced).foregroundStyle(Color.warn)
-                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    .selectableWhenPointed().fixedSize(horizontal: false, vertical: true)
             } else if let report = agent.report {
                 MarkdownText(text: report, size: 13)
             } else if phase == .working {
@@ -224,7 +224,7 @@ struct SubAgentView: View {
     private func fact(_ label: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(label).textFont(11).foregroundStyle(Color.inkFaint)
-            Text(verbatim: value).textFont(12).textSelection(.enabled).lineLimit(3)
+            Text(verbatim: value).textFont(12).selectableWhenPointed().lineLimit(3)
         }
     }
 

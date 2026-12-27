@@ -182,7 +182,7 @@ private struct SearchHits: View {
                     Text(verbatim: hit.url.host() ?? hit.url.absoluteString).textFont(10).foregroundStyle(Color.inkFaint)
                     if !hit.snippet.isEmpty {
                         Text(verbatim: hit.snippet).textFont(11).foregroundStyle(Color.inkMuted)
-                            .lineLimit(3).textSelection(.enabled)
+                            .lineLimit(3).selectableWhenPointed()
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -203,7 +203,7 @@ private struct Passages: View {
                     Text(verbatim: passage.base).textFont(11).foregroundStyle(Color.inkFaint).lineLimit(1)
                 } content: {
                     Text(verbatim: passage.text).textFont(12).foregroundStyle(Color.inkMuted)
-                        .textSelection(.enabled)
+                        .selectableWhenPointed()
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.leading, 12)
                         .overlay(alignment: .leading) { Capsule().fill(Color.line).frame(width: 2) }

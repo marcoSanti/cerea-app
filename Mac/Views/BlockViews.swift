@@ -156,7 +156,7 @@ struct MonoBox: View {
             .padding(.leading, 10).padding(.trailing, 4).padding(.top, 2)
             FindableText(text: AttributedString(short ?? text))
                 .textFont(11, design: .monospaced).lineSpacing(2)
-                .textSelection(.enabled)
+                .selectableWhenPointed()
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10).padding(.bottom, 8)
@@ -455,7 +455,7 @@ struct FailureView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(failure.title ?? L("The reply failed")).textFont(13, .semibold)
                 Text(verbatim: failure.reason).textFont(12).foregroundStyle(Color.inkMuted)
-                    .textSelection(.enabled)
+                    .selectableWhenPointed()
                     .fixedSize(horizontal: false, vertical: true)
                 if failure.canRetry {
                     Button(L("Try Again"), action: retry).buttonStyle(AppButtonStyle()).padding(.top, 6)
