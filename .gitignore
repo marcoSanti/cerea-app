@@ -19,3 +19,4 @@ xcuserdata/
 .DS_Store
 .swiftpm/
 .build/
+node_modules/
