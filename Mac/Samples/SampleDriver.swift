@@ -54,7 +54,9 @@ final class SampleDriver {
         store.renaming = nil
         store.editing = nil
         store.answers = [:]
+        store.projectsOpen = false
         store.openProjects = []
+        store.visits = VisitHistory(.chat(nil))
         store.hint = nil
         store.columns = .automatic
         store.hovered = nil

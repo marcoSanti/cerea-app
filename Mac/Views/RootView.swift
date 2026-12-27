@@ -82,6 +82,12 @@ private struct MainWindow: View {
         .modifier(PaletteSheet(store: store))
         .modifier(ComputerLeftoversQuestion(store: store))
         .toolbar {
+            ToolbarItemGroup(placement: .navigation) {
+                Button { store.goBack() } label: { Label(L("Back"), systemImage: "chevron.left") }
+                    .help(L("Back (⌘[)")).disabled(!store.visits.canGoBack)
+                Button { store.goForward() } label: { Label(L("Forward"), systemImage: "chevron.right") }
+                    .help(L("Forward (⌘])")).disabled(!store.visits.canGoForward)
+            }
             ToolbarItem(placement: .navigation) {
                 Button { store.newChat() } label: { Label(L("New Chat"), systemImage: "square.and.pencil") }
                     .help(L("New Chat (⌘N)"))

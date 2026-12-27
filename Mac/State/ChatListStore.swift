@@ -24,6 +24,7 @@ extension MacStore {
             switch await pages.newChat(in: id, key: UUID().uuidString) {
             case .success(let chat):
                 select(chat)
+                projectsOpen = true
                 openProjects.insert(id)
                 focusComposer += 1
             case .failure(let problem): hint = LiveMapping.words(problem)
@@ -37,6 +38,7 @@ extension MacStore {
             page = .project(id)
         } else {
             columns = .all
+            projectsOpen = true
             openProjects.insert(id)
         }
     }

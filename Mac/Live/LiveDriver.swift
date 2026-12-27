@@ -53,6 +53,7 @@ final class LiveDriver {
         environment.chatMade = { was, id in
             store.drafts.moved(was, to: id)
             store.renamedChats[id] = store.renamedChats[was] ?? was
+            store.visits.rename(.chat(was), to: .chat(id))
         }
         engine = ChatEngine(environment: environment)
 
@@ -203,7 +204,10 @@ final class LiveDriver {
         actions.move = { engine.move($0, to: $1) }
         actions.delete = { [weak self] id, sessions in
             // Its draft goes with it, not before: a delete that fails gives the chat back.
-            engine.delete(id, sessions: sessions) { self?.store.drafts.remove(id) }
+            engine.delete(id, sessions: sessions) {
+                self?.store.drafts.remove(id)
+                self?.store.visits.forget(.chat(id))
+            }
         }
         actions.reload = { engine.reload() }
         actions.loadMoreChats = { engine.loadMoreChats() }
@@ -213,7 +217,10 @@ final class LiveDriver {
         actions.act = { [weak self] action, ids, sessions, done in
             Task { @MainActor in
                 let failed = await engine.act(action, on: ids, sessions: sessions)
-                if action == .delete { for id in ids where !failed.contains(id) { self?.store.drafts.remove(id) } }
+                if action == .delete { for id in ids where !failed.contains(id) {
+                    self?.store.drafts.remove(id)
+                    self?.store.visits.forget(.chat(id))
+                } }
                 done(failed)
             }
         }

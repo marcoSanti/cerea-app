@@ -512,6 +512,7 @@ private struct Walk {
 
         try await wait("the project is listed") { store.sidebar.projects.contains { $0.id == project } }
         store.actions.move(spare[0], project)
+        store.projectsOpen = true
         store.openProjects.insert(project)
         try await wait("moved to the project") { row(spare[0])?.projectID == project }
         await pause(1.5)
@@ -1853,6 +1854,25 @@ extension Walk {
         store.openSession(ref)
         try await agentsWait("back in the session, as it was") {
             session?.ref == ref && session?.transcript.phase == .ready && sessionTexts(.user) == said
+        }
+
+        // From the folder to a session, and back the way the user came.
+        let folder = AppPage.folder(computer: computer, folder: workspace)
+        store.page = .agentsStart
+        store.page = folder
+        await pause(1)
+        try picture("87-folder")
+        store.openSession(ref)
+        try await agentsWait("the session again") { session?.ref == ref && session?.transcript.phase == .ready }
+        press(33, "[", .command)
+        try await agentsWait("Command-[ goes back to the folder") { store.page == folder && session == nil }
+        press(33, "[", .command)
+        try await agentsWait("and to the computers") { store.page == .agentsStart }
+        press(30, "]", .command)
+        try await agentsWait("Command-] goes forward to the folder") { store.page == folder }
+        press(30, "]", .command)
+        try await agentsWait("Command-] goes to the session again") {
+            store.page == nil && session?.ref == ref && session?.transcript.phase == .ready
         }
 
         store.startRename(session: ref)

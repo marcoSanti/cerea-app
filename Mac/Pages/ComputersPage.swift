@@ -246,6 +246,7 @@ struct ComputersPage: View {
     private func folderHeader(_ folder: AgentFolder, of computer: AgentComputer) -> some View {
         let screen = AppPage.folder(computer: computer.id, folder: folder.id)
         return HStack(spacing: 8) {
+            // The same row as a session's, with a sign that it opens.
             Button { store.page = screen } label: {
                 HStack(spacing: 6) {
                     Image(systemName: folder.worktreeOf == nil ? "folder" : "arrow.triangle.branch").textFont(12)
@@ -255,20 +256,25 @@ struct ComputersPage: View {
                         Text(verbatim: branch).textFont(11).foregroundStyle(Color.inkFaint).lineLimit(1)
                             .accessibilityLabel(L("Branch \(branch)"))
                     }
+                    Spacer(minLength: 4)
+                    if store.can(screen) {
+                        Image(systemName: "chevron.right").textFont(10, .semibold).foregroundStyle(Color.inkFaint)
+                            .accessibilityHidden(true)
+                    }
                 }
-                .contentShape(Rectangle())
+                .padding(.horizontal, 8).padding(.vertical, 5)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(RowButtonStyle(selected: false))
             .disabled(!store.can(screen))
             .accessibilityHint(L("Opens the folder"))
-            Spacer(minLength: 4)
             if computer.status == .online {
                 Button(L("New Session")) { store.startSession(computer: computer.id, folder: folder.id) }
                     .controlSize(.small).fixedSize()
                     .accessibilityLabel(L("New session in \(folder.name)"))
             }
         }
-        .padding(.horizontal, 2).frame(minHeight: 26)
+        // The row's fill stands out a little, so that its icon is under the computer's.
+        .padding(.leading, -6).padding(.trailing, 2).frame(minHeight: 26)
         .contentShape(Rectangle())
         .help(folder.path)
         .contextMenu { FolderMenu(store: store, computer: computer, folder: folder) }

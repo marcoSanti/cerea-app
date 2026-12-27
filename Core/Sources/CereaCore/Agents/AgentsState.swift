@@ -66,6 +66,11 @@ public struct AgentFolder: Identifiable, Equatable, Sendable {
         self.id = id; self.name = name; self.path = path; self.isGitRepo = isGitRepo; self.branch = branch
         self.worktreeOf = worktreeOf
     }
+
+    /// A folder that is named by its path goes by the last part of it, as on the web.
+    static func label(_ name: String) -> String {
+        name.split { $0 == "/" || $0 == "\\" }.last.map(String.init) ?? name
+    }
 }
 
 /// What can be done with a computer's folders: galopin's own abilities and what its owner allows.

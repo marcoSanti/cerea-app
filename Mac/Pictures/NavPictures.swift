@@ -62,6 +62,8 @@ extension PictureRunner {
             store.select("launch-1")
             store.sidebar.chats.insert(ChatRowState(id: "new-unread", title: "Nightly report", projectID: "p-infra",
                                                     updated: Date(), unread: true), at: 0)
+            store.projectsOpen = true
+            if let first = store.sidebar.projects.first { store.openProjects = [first.id] }
         },
         Shot(name: "140-sidebar-several", both: false) { store in
             store.select("markdown")

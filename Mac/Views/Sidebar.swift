@@ -68,12 +68,14 @@ struct SidebarView: View {
                         }
                     } else {
                         PageRows(store: store)
-                        if !store.sidebar.projects.isEmpty {
-                            SectionHeading(title: L("Projects"))
-                            ForEach(store.sidebar.projects) { project($0) }
+                        projects
+                        if store.can(.agentsStart) || !store.agents.hidden {
+                            ComputersSection(store: store) { focusList() }
                         }
+                        let groups = self.groups
                         ForEach(groups, id: \.bucket) { group in
-                            SectionHeading(title: heading(group.bucket))
+                            // The first stands further off: it parts the list from the rows above it.
+                            SectionHeading(title: heading(group.bucket), first: group.bucket == groups.first?.bucket)
                                 .modifier(DropOut(store: store))
                             ForEach(group.items) { entry in
                                 switch entry {
@@ -97,7 +99,6 @@ struct SidebarView: View {
                                 .onAppear { store.actions.loadMoreChats() }
                                 .accessibilityLabel(L("Loading chats…"))
                         }
-                        if !store.agents.hidden { ComputersSection(store: store) { focusList() } }
                     }
                 }
                 .padding(.horizontal, 10).padding(.bottom, 12)
@@ -187,12 +188,67 @@ struct SidebarView: View {
         store.sidebar.projects.first { $0.id == id }?.name
     }
 
+    /// The projects and the chats in them, closed until the user opens it.
+    @ViewBuilder private var projects: some View {
+        let listed = store.sidebar.projects
+        if store.can(.projects) || !listed.isEmpty {
+            BranchRow(title: L("Projects"), symbol: "folder", open: $store.projectsOpen,
+                      selected: store.page == .projects,
+                      show: store.can(.projects) ? { store.page = .projects } : nil) { EmptyView() }
+            if store.projectsOpen {
+                if listed.isEmpty {
+                    Text(L("No projects yet")).textFont(12).foregroundStyle(Color.inkFaint)
+                        .padding(.leading, 30).frame(minHeight: 26)
+                }
+                ForEach(listed) { project($0) }
+            }
+        }
+    }
+
     @ViewBuilder private func project(_ project: ProjectState) -> some View {
         let chats = store.sidebar.chats.filter { $0.projectID == project.id }
         ProjectFolderRow(store: store, project: project, chats: chats)
         if store.openProjects.contains(project.id) {
-            ForEach(chats) { ChatRow(store: store, chat: $0, indent: 22, inFolder: true) { focusList() } }
+            ForEach(chats) { ChatRow(store: store, chat: $0, indent: 32, inFolder: true) { focusList() } }
         }
+    }
+}
+
+/// "Projects" and "Computers": a page as the rows above them, and with the arrow at its end a branch
+/// that opens in place.
+private struct BranchRow<Note: View>: View {
+    let title: String
+    let symbol: String
+    @Binding var open: Bool
+    let selected: Bool
+    /// Opens the page; where there is none, the name opens and closes the branch.
+    let show: (() -> Void)?
+    /// Beside the arrow.
+    @ViewBuilder let note: () -> Note
+    @State private var over = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button { if let show { show() } else { open.toggle() } } label: {
+                Label(title, systemImage: symbol).textFont(13).lineLimit(1).padding(.leading, 8)
+                    .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            note()
+            Button { open.toggle() } label: {
+                Image(systemName: "chevron.right").textFont(9, .semibold).foregroundStyle(Color.inkFaint)
+                    .rotationEffect(.degrees(open ? 90 : 0)).frame(width: 24).frame(minHeight: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(open ? L("Collapse \(title)") : L("Expand \(title)"))
+            .accessibilityLabel(open ? L("Collapse \(title)") : L("Expand \(title)"))
+        }
+        .background(selected ? Color.selectedFill : over ? Color.hoverFill : .clear,
+                    in: RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
+        .onHover { over = $0 }
     }
 }
 
@@ -233,6 +289,7 @@ private struct ProjectFolderRow: View {
             }
             .buttonStyle(.plain)
         }
+        .padding(.leading, 8)
         .modifier(HoverRow(selected: store.page == .project(project.id),
                            add: store.pages == nil ? nil : { store.newChat(inProject: project.id) }))
         .contextMenu {
@@ -312,9 +369,10 @@ private struct PickedBar: View {
 
 private struct SectionHeading: View {
     let title: String
+    var first = false
     var body: some View {
         Text(title).textFont(11, .semibold).foregroundStyle(Color.inkFaint)
-            .padding(.horizontal, 8).padding(.top, 14).padding(.bottom, 4)
+            .padding(.horizontal, 8).padding(.top, first ? 24 : 14).padding(.bottom, 4)
             .accessibilityAddTraits(.isHeader)
     }
 }
@@ -648,7 +706,13 @@ private struct ComputersSection: View {
         VStack(alignment: .leading, spacing: 1) {
             header
             switch agents.phase {
-            case .hidden: EmptyView()
+            case .hidden:
+                if store.computersOpen {
+                    quiet(L("No computers yet"), button: L("Pair a Computer…")) {
+                        store.page = .agentsStart
+                        store.pairingShown = true
+                    }
+                }
             case .loading:
                 if store.computersOpen {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 8)
@@ -664,7 +728,6 @@ private struct ComputersSection: View {
                 quiet(L("Computers couldn't be loaded"), button: L("Try Again")) { store.agentsActions?.reload() }
             case .ready:
                 if store.computersOpen {
-                    action(L("New Session…"), symbol: "plus") { store.startSession() }
                     if !agents.subagents.isEmpty {
                         Toggle(L("Show Subagents"), isOn: $store.showSubagents)
                             .toggleStyle(.checkbox).textFont(12).foregroundStyle(Color.inkMuted)
@@ -677,32 +740,22 @@ private struct ComputersSection: View {
                 }
             }
         }
-        .padding(.top, 14)
     }
 
     private var header: some View {
         let open = store.computersOpen
         let online = String(agents.computers.filter { $0.status == .online }.count)
-        return Button { store.computersOpen.toggle() } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "chevron.right").textFont(9, .semibold)
-                    .rotationEffect(.degrees(open ? 90 : 0)).frame(width: 10)
-                Text(L("Computers")).textFont(11, .semibold)
-                Spacer(minLength: 4)
-                if agents.ready {
-                    // What waits under a closed section is not lost.
-                    if !open, store.knownSessions.contains(where: { $0.mark == .needsYou }) {
-                        SessionMarkView(mark: .needsYou)
-                    }
-                    Text(L("\(online) online")).textFont(11)
+        return BranchRow(title: L("Computers"), symbol: "desktopcomputer", open: $store.computersOpen,
+                         selected: store.page == .agentsStart,
+                         show: store.can(.agentsStart) ? { store.page = .agentsStart } : nil) {
+            if agents.ready, !open {
+                // What waits in a closed branch is not lost.
+                if store.knownSessions.contains(where: { $0.mark == .needsYou }) { SessionMarkView(mark: .needsYou) }
+                if !agents.computers.isEmpty {
+                    Text(L("\(online) online")).textFont(11).foregroundStyle(Color.inkFaint).lineLimit(1).fixedSize()
                 }
             }
-            .foregroundStyle(Color.inkFaint)
-            .padding(.horizontal, 6).frame(minHeight: 24)
         }
-        .buttonStyle(RowButtonStyle(selected: false))
-        .accessibilityValue(open ? L("Expanded") : L("Collapsed"))
-        .accessibilityAddTraits(.isHeader)
     }
 
     private func quiet(_ text: String, button: String, action: @escaping () -> Void) -> some View {
@@ -711,18 +764,6 @@ private struct ComputersSection: View {
             Button(button, action: action).buttonStyle(.link).textFont(12)
         }
         .padding(.horizontal, 8).padding(.vertical, 4)
-    }
-
-    private func action(_ title: String, symbol: String, indent: CGFloat = 0, run: @escaping () -> Void) -> some View {
-        Button(action: run) {
-            HStack(spacing: 6) {
-                Image(systemName: symbol).textFont(12).frame(width: 16)
-                Text(title).textFont(13)
-            }
-            .foregroundStyle(Color.inkMuted)
-            .padding(.leading, 8 + indent).padding(.trailing, 8).frame(minHeight: 28)
-        }
-        .buttonStyle(RowButtonStyle(selected: false))
     }
 
     @ViewBuilder private func computer(_ computer: AgentComputer) -> some View {
@@ -741,7 +782,7 @@ private struct ComputersSection: View {
                         .foregroundStyle(computer.status == .offline ? Color.inkFaint : Color.warn)
                 }
             }
-            .padding(.horizontal, 6).frame(minHeight: 28)
+            .padding(.leading, 12).padding(.trailing, 6).frame(minHeight: 28)
         }
         .buttonStyle(RowButtonStyle(selected: false))
         .help(computer.cloud ? L("A cloud environment. Right-click to start or stop it.") : computer.name)
@@ -772,40 +813,52 @@ private struct ComputersSection: View {
     }
 
     @ViewBuilder private func folder(_ folder: AgentFolder, of computer: AgentComputer) -> some View {
-        HStack(spacing: 6) {
+        let key = computer.id + "/" + folder.id
+        let open = !store.closedComputers.contains(key)
+        let nodes = AgentNesting.folder(folder.id, computer: computer.id, rows: store.knownSessions,
+                                        subagents: agents.ready ? agents.subagents : [],
+                                        showSubagents: store.showSubagents)
+        HStack(spacing: 2) {
+            Button {
+                if open { store.closedComputers.insert(key) } else { store.closedComputers.remove(key) }
+            } label: {
+                Image(systemName: "chevron.right").textFont(9, .semibold).foregroundStyle(Color.inkFaint)
+                    .rotationEffect(.degrees(open ? 90 : 0)).frame(width: 18).frame(minHeight: 26)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(open ? L("Collapse \(folder.name)") : L("Expand \(folder.name)"))
             FolderRowName(store: store, computer: computer.id, folder: folder)
-            Spacer(minLength: 4)
+            if !open, !nodes.isEmpty {
+                Text(verbatim: String(nodes.count)).textFont(11).foregroundStyle(Color.inkFaint)
+                    .accessibilityLabel(L("Sessions: \(String(nodes.count))"))
+            }
             if computer.status == .online {
                 IconButton(symbol: "plus", label: L("New session in \(folder.name)"), size: 10) {
                     store.startSession(computer: computer.id, folder: folder.id)
                 }
             }
         }
-        .padding(.leading, 28).padding(.trailing, 4).frame(minHeight: 26)
+        .padding(.leading, 18).padding(.trailing, 4).frame(minHeight: 26)
         .help(folder.path)
-        .background(store.page == .folder(computer: computer.id, folder: folder.id) ? Color.selectedFill : .clear,
-                    in: RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
+        .modifier(HoverRow(selected: store.page == .folder(computer: computer.id, folder: folder.id), add: nil))
         .contextMenu { FolderMenu(store: store, computer: computer, folder: folder) }
-        ForEach(AgentNesting.folder(folder.id, computer: computer.id, rows: store.knownSessions,
-                                    subagents: agents.ready ? agents.subagents : [],
-                                    showSubagents: store.showSubagents)) { node in
-            nested(node)
-        }
+        if open { ForEach(nodes) { nested($0) } }
     }
 
     /// A session and what stands under it.
     @ViewBuilder private func nested(_ node: AgentNode) -> some View {
-        row(node, indent: 30)
+        row(node, indent: 36)
         let all = store.openSessionChildren.contains(node.id)
         let visible = AgentNesting.visible(node, all: all, current: store.openHead?.ref)
-        ForEach(visible) { row($0, indent: 44) }
+        ForEach(visible) { row($0, indent: 50) }
         if visible.count < node.children.count || (all && node.children.count > AgentNesting.shown) {
             let more = String(node.children.count - visible.count)
             Button(all ? L("Show fewer") : L("+\(more) more")) {
                 if all { store.openSessionChildren.remove(node.id) }
                 else { store.openSessionChildren.insert(node.id) }
             }
-            .buttonStyle(.link).textFont(11).padding(.leading, 52).frame(minHeight: 20)
+            .buttonStyle(.link).textFont(11).padding(.leading, 58).frame(minHeight: 20)
         }
     }
 

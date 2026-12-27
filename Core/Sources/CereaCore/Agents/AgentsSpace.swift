@@ -828,7 +828,7 @@ final class AgentsSpace {
                 let ref = AgentRef(computer: machine.id, agent: record.id)
                 guard linksFailed || linksAsked.contains(ref), !isHidden(ref) else { continue }
                 var row = AgentRow(id: ref, title: record.title, computer: machine.name,
-                                   folder: tree.folder(record.workspaceId)?.name ?? "", folderID: record.workspaceId,
+                                   folder: tree.folder(record.workspaceId).map { AgentFolder.label($0.name) } ?? "", folderID: record.workspaceId,
                                    updated: record.updatedAt?.date, mark: mark(record, ref), chatID: chat(of: ref))
                 row.chatArchived = row.chatID.map(archivedChats.contains) ?? false
                 row.canKeep = ownership && row.chatID != nil
@@ -899,7 +899,7 @@ final class AgentsSpace {
             let tree = trees[machine.id]
             var computer = Self.listed(machine)
             computer.folders = tree?.folders.map {
-                AgentFolder(id: $0.id, name: $0.name, path: $0.path, isGitRepo: $0.isGitRepo != false,
+                AgentFolder(id: $0.id, name: AgentFolder.label($0.name), path: $0.path, isGitRepo: $0.isGitRepo != false,
                             branch: $0.branch, worktreeOf: $0.worktreeOf)
             } ?? []
             computer.reading = computer.status == .online && tree?.loaded != true && tree?.failed != true

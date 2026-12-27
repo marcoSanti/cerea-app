@@ -210,15 +210,18 @@ The screens draw `AgentsState` (Core/Sources/CereaCore/Agents) and call `AgentsA
 is the one place they are filled: `Mac/Live/AgentsMapping.swift` turns a session's messages into the chats' view
 state, so the same transcript, cards and composer draw both. `LiveDriver.startAgents` makes the engine and sets
 `store.agentsActions` and `store.actions.signInAgain`.
-- The sidebar has one list of chats and the sessions the user started (30 days after their last activity), and
-  "Computers" below, closed at first.
+- The sidebar follows the web's: All Chats, Tools and Resources, then "Projects" and "Computers", which are pages
+  and open in place with the arrow at their end (closed at first; what is open is kept), then one list by date of
+  the chats and the sessions the user started (30 days after their last activity).
+- Back and Forward (toolbar, ⌘[ and ⌘]) go through the chats, sessions and pages the window showed
+  (`Mac/State/Visits.swift`, `Core/Sources/CereaCore/Screen/VisitHistory.swift`).
 - A session takes the window; its Changes, or a session followed beside a chat, take a panel on the right (`SidePanel`), which covers the pane where there is no room for both.
 - A chat's session card names the session and not its computer: it offers "Follow Here" and "Open Session"
   when the listed sessions name exactly one that fits.
 - A sub-agent's card opens the session with the card's id on the same computer.
 - Agent sessions that are absent (`hidden`) show nothing anywhere.
 
-The "Computers" page (API revision 2 and newer; its sidebar row is between "Projects" and "Tools") lists the
+The "Computers" page (API revision 2 and newer; its sidebar row is also a branch) lists the
 computers waiting for approval, the sessions that wait for the user on any online computer, and then each
 computer: whether it is online or when it was last seen, its folders with their git branch, and under each the
 5 latest sessions ("Show All" opens the folder). Online computers come first and offline ones last

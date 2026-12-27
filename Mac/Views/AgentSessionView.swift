@@ -126,8 +126,7 @@ struct AgentSessionView: View {
                         .padding(.horizontal, 8).padding(.vertical, 4)
                 }
                 .buttonStyle(QuietButtonStyle())
-                .keyboardShortcut("[", modifiers: .command)
-                .help(L("Back to the session (⌘[)"))
+                .help(L("Back to the session"))
                 Text(L("Sub-agent: it is read, not written to.")).textFont(12).foregroundStyle(Color.inkMuted)
                 Spacer(minLength: 0)
             }

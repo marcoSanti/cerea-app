@@ -18,6 +18,7 @@ struct FolderRowName: View {
                     Text(verbatim: branch).textFont(10).foregroundStyle(Color.inkFaint).lineLimit(1)
                 }
             }
+            .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

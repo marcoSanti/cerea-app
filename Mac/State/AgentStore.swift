@@ -43,7 +43,8 @@ extension MacStore {
     /// The window shows this session.
     func openSession(_ ref: AgentRef) {
         if !mayLeaveFile({ [weak self] in self?.openSession(ref) }) { return }
-        page = nil
+        goes(to: .session(ref))
+        putPageAway()
         editing = nil
         hint = nil
         panel = nil
@@ -139,6 +140,7 @@ extension MacStore {
         if inComputers, search.isEmpty {
             computersOpen = true
             closedComputers.remove(ref.computer)
+            if let folder = agents.row(ref)?.folderID { closedComputers.remove(ref.computer + "/" + folder) }
         }
         keyboard.wentElsewhere()
         renamingSession = SessionRename(ref: ref, inComputers: inComputers && search.isEmpty)
@@ -155,6 +157,7 @@ extension MacStore {
         var drafts = self.drafts
         drafts.remove(ref.draftKey)
         self.drafts = drafts
+        visits.forget(.session(ref))
         agentsDo { $0.delete(ref) }
     }
 
@@ -195,6 +198,8 @@ extension MacStore {
 
     func openSessionChanged(_ old: SessionHead?) {
         guard old?.ref != openHead?.ref else { return }
+        // One the engine opened, as a session just started.
+        if let ref = openHead?.ref, page == nil, !retracing { visits.visit(.session(ref)) }
         find.close()
         panel = nil
         editing = nil

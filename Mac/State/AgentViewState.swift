@@ -225,6 +225,7 @@ enum AgentSidebar {
         computers.flatMap { computer -> [AgentRef] in
             guard !closed.contains(computer.id) else { return [] }
             return computer.folders.flatMap { folder -> [AgentRef] in
+                guard !closed.contains(computer.id + "/" + folder.id) else { return [] }
                 // Sub-agents are not stepped over: the list's selection is their session.
                 AgentNesting.folder(folder.id, computer: computer.id, rows: all, subagents: [], showSubagents: false)
                     .flatMap { node in
@@ -245,10 +246,10 @@ enum AgentSidebar {
         // A project's chats are in the list too: what its folder shows is stepped over there.
         let groups = DayBucket.group(entries(chats: chats, sessions: sessions, now: now), date: \.updated,
                                      now: now, calendar: calendar)
-        var out: [SidebarKey] = groups.flatMap { $0.items.map(\.id) }
-        var seen = Set(out)
-        for ref in tree where seen.insert(.session(ref)).inserted { out.append(.session(ref)) }
-        return out
+        let listed: [SidebarKey] = groups.flatMap { $0.items.map(\.id) }
+        var seen = Set(listed)
+        // "Computers" stands above the list.
+        return tree.map(SidebarKey.session).filter { seen.insert($0).inserted } + listed
     }
 
     /// The one `by` places further, stopping at the ends; from nowhere, the first or the last.

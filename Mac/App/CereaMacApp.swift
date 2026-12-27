@@ -299,6 +299,10 @@ struct MacCommands: Commands {
             .keyboardShortcut("c", modifiers: [.command, .shift])
             .disabled(store.page != nil || store.openHead == nil && !store.lastReplyHasText)
             Divider()
+            Button(L("Back")) { show { store.goBack() } }
+                .keyboardShortcut("[").disabled(!signedIn || !store.visits.canGoBack)
+            Button(L("Forward")) { show { store.goForward() } }
+                .keyboardShortcut("]").disabled(!signedIn || !store.visits.canGoForward)
             Button(L("Previous Chat")) { show { store.step(-1) } }
                 .keyboardShortcut(.upArrow, modifiers: [.command, .option]).disabled(!signedIn)
             Button(L("Next Chat")) { show { store.step(1) } }

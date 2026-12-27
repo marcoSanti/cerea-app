@@ -120,9 +120,7 @@ final class MacStore {
     }
     var connection: Connection = .online
     var account = AccountState(name: "", server: "")
-    var sidebar = SidebarState() {
-        didSet { if oldValue.chats != sidebar.chats { revealSelection() } }
-    }
+    var sidebar = SidebarState()
     var transcript = TranscriptState() {
         didSet {
             summarize()
@@ -235,11 +233,23 @@ final class MacStore {
         set {
             guard newValue != shownPage else { return }
             if newValue != nil, !mayLeaveFile({ [weak self] in self?.page = newValue }) { return }
+            // Without a page the chat under it is there again.
+            goes(to: newValue.map(VisitedPlace.page) ?? .chat(selection))
             shownPage = newValue
             pairingShown = false
             if newValue != nil { pageOpened() }
         }
     }
+    /// The page makes room for a chat or session, which is where the window goes.
+    func putPageAway() {
+        guard shownPage != nil else { return }
+        shownPage = nil
+        pairingShown = false
+    }
+    /// Where the window has been, for Back and Forward.
+    var visits = VisitHistory(VisitedPlace.chat(nil))
+    /// Back or Forward is what moves the window.
+    @ObservationIgnored var retracing = false
     private var shownPage: AppPage? = nil
     @ObservationIgnored var pendingLink: URL?
     /// What the pages work with; another one for each sign-in.
@@ -247,6 +257,7 @@ final class MacStore {
         didSet {
             guard pages !== oldValue else { return }
             page = nil
+            visits = VisitHistory(.chat(selection))
             waitingShown = false
             resourceView.forget()
             computerAgentsForm = nil
@@ -304,7 +315,10 @@ final class MacStore {
     var computersOpen = false {
         didSet { if persists, computersOpen != oldValue { AppDefaults.current.set(computersOpen, forKey: "computersOpen") } }
     }
-    var closedComputers: Set<String> = []
+    /// Those closed in it, each open at first: a computer's id, or its id, "/" and a folder's.
+    var closedComputers: Set<String> = [] {
+        didSet { if persists, closedComputers != oldValue { AppDefaults.current.set(closedComputers.sorted(), forKey: "closedComputers") } }
+    }
     /// Sessions whose nested rows are all shown.
     var openSessionChildren: Set<AgentRef> = []
     /// Sub-agents are listed under their sessions unless the user hides them.
@@ -338,9 +352,7 @@ final class MacStore {
                 panelArchivedShown = false
                 autoOpen = AutoOpen()
                 hint = nil
-                revealedProject = nil
                 MainActor.assumeIsolated { madeApps?.closeAll() }
-                revealSelection()
                 summarizeActivity()
                 if persists { AppDefaults.current.set(selection, forKey: "selectedChat") }
             }
@@ -382,8 +394,13 @@ final class MacStore {
     var editText = ""
     var answers: [String: AnswerDraft] = [:]
     var folds = Folds()
-    var openProjects: Set<String> = []
-    @ObservationIgnored private var revealedProject: String?
+    /// The "Projects" branch of the sidebar and the projects in it: closed until the user opens them.
+    var projectsOpen = false {
+        didSet { if persists, projectsOpen != oldValue { AppDefaults.current.set(projectsOpen, forKey: "projectsOpen") } }
+    }
+    var openProjects: Set<String> = [] {
+        didSet { if persists, openProjects != oldValue { AppDefaults.current.set(openProjects.sorted(), forKey: "openProjects") } }
+    }
     var columns = NavigationSplitViewVisibility.automatic
 
     /// Kept apart from the transcript, so that the menu bar does not follow every word of a reply.
@@ -459,6 +476,9 @@ final class MacStore {
         }
         let last = AppDefaults.current.string(forKey: "selectedChat")
         computersOpen = AppDefaults.current.bool(forKey: "computersOpen")
+        closedComputers = Set(AppDefaults.current.stringArray(forKey: "closedComputers") ?? [])
+        projectsOpen = AppDefaults.current.bool(forKey: "projectsOpen")
+        openProjects = Set(AppDefaults.current.stringArray(forKey: "openProjects") ?? [])
         showSubagents = !AppDefaults.current.bool(forKey: "hideSubagents")
         persists = true
         drafts.recover()
@@ -471,7 +491,8 @@ final class MacStore {
 
     func select(_ id: String?) {
         if id != selection, !mayLeaveFile({ [weak self] in self?.select(id) }) { return }
-        page = nil
+        goes(to: .chat(id))
+        putPageAway()
         picked.clear()
         leaveSession()
         // The panel belongs to the chat that started its session.
@@ -484,13 +505,6 @@ final class MacStore {
         if selection != nil, !mayLeaveFile({ [weak self] in self?.newChat() }) { return }
         select(nil)
         focusComposer += 1
-    }
-
-    /// The chat on screen is listed: its project is opened once, and can be closed again.
-    private func revealSelection() {
-        guard let project = selectedRow?.projectID, project != revealedProject else { return }
-        revealedProject = project
-        openProjects.insert(project)
     }
 
     /// The server's answer to the search, or the chats listed here until it comes.
