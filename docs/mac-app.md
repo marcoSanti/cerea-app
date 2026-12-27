@@ -118,8 +118,8 @@ a step is about 4,000 characters, so that there are fewer of them.
 
 Scrolling what is laid out costs by the number of AppKit views: each turn walks them for tracking areas, cursor
 rectangles and hit testing. So a code block, table or formula gets a scroll view of its own only when it is wider
-than the room (`SidewaysScroll`, by `ViewThatFits`), and all have one while words are searched for, so that the
-find has one place to scroll to.
+than the room (`SidewaysScroll`, which compares the two). Not with `ViewThatFits`: the content it shows does not
+follow when its texts become selectable.
 
 A selectable text is such a view too, so a transcript's text is selectable only where the user is about to
 select. A message is divided into parts (`.selectablePart()`): each of its cards, every few blocks of a text
