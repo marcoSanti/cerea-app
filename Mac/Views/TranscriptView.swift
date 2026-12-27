@@ -281,6 +281,7 @@ struct TranscriptView: View {
         else if place == nil, state.instructions != nil { InstructionsPill(store: store) }
         ForEach(state.messages[from...]) { message in
             MessageView(message: message, isLast: message.id == state.messages.last?.id, store: store)
+                .followsPointerForItsParts()
                 .background { if railed && message.role == .user { RailAnchor(id: message.id, tracker: rail) } }
                 .id(message.id)
         }

@@ -41,8 +41,8 @@ extension View {
     func selectableWhenPointed() -> some View { modifier(SelectableWhenPointed()) }
 
     /// In a transcript, a part whose texts become selectable together (`PointedSelection`): small enough
-    /// that turning them is not felt, and few enough that following the pointer over them costs a scroll
-    /// nothing. One inside another is none. `enabled` is false where the content has parts of its own.
+    /// that turning them is not felt. Needs `followsPointerForItsParts()` around it.
+    /// One inside another is none. `enabled` is false where the content has parts of its own.
     func selectablePart(enabled: Bool = true) -> some View { modifier(FollowsPointer(enabled: enabled)) }
 }
 
@@ -70,10 +70,61 @@ struct SelectableWhenPointed: ViewModifier {
     }
 }
 
+/// The parts of one message, and where they are in it. Each scroll asks every view that follows the
+/// pointer if it came over it, so only the message follows it; its parts say where they are once the
+/// pointer rests there.
+@MainActor @Observable
+final class MessageParts {
+    fileprivate var measured = false
+    @ObservationIgnored fileprivate var frames: [Namespace.ID: CGRect] = [:]
+    @ObservationIgnored fileprivate var turn: [Namespace.ID: (Bool) -> Void] = [:]
+    /// Where the pointer is in it.
+    @ObservationIgnored fileprivate var pointer: CGPoint?
+
+    fileprivate var pointed: Namespace.ID? {
+        pointer.flatMap { at in frames.first { $0.value.contains(at) }?.key }
+    }
+}
+
+private struct MessagePartsKey: EnvironmentKey { static let defaultValue: MessageParts? = nil }
+
+extension EnvironmentValues {
+    fileprivate var messageParts: MessageParts? {
+        get { self[MessagePartsKey.self] }
+        set { self[MessagePartsKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// On each message of a transcript that `selectsWhenPointed`, around its parts.
+    func followsPointerForItsParts() -> some View { modifier(MessageFollowsPointer()) }
+}
+
+private let messageSpace = "message"
+
+private struct MessageFollowsPointer: ViewModifier {
+    @State private var parts = MessageParts()
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.messageParts, parts)
+            .coordinateSpace(.named(messageSpace))
+            .contentShape(Rectangle())
+            .onContinuousHover(coordinateSpace: .local) { phase in
+                switch phase {
+                case .active(let at): SelectionPointer.shared.over(parts, at: at)
+                case .ended: SelectionPointer.shared.left(parts)
+                }
+            }
+            .onDisappear { SelectionPointer.shared.left(parts) }
+    }
+}
+
 private struct FollowsPointer: ViewModifier {
     let enabled: Bool
     @Environment(\.selectsWhenPointed) private var pointed
     @Environment(\.inSelectablePart) private var within
+    @Environment(\.messageParts) private var message
     /// VoiceOver reads and selects without a pointer.
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var on = false
@@ -83,18 +134,23 @@ private struct FollowsPointer: ViewModifier {
         #if DEBUG
         if SelectableWhenPointed.alwaysSelectable { return false }
         #endif
-        return pointed && !within
+        return pointed && !within && message != nil
     }
 
     func body(content: Content) -> some View {
-        if follows {
+        if follows, let message {
             // Turned on or off, nothing here changes what the content is.
             content
                 .environment(\.selectablePart, enabled ? SelectablePart(id: id, on: on || voiceOver) : nil)
                 .environment(\.inSelectablePart, enabled)
-                .contentShape(Rectangle())
-                .onHover { over in
-                    if enabled { SelectionPointer.shared.hover(id, over) { on = $0 } }
+                .background {
+                    if enabled && message.measured {
+                        Color.clear
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(messageSpace)) } action: {
+                                SelectionPointer.shared.placed(id, at: $0, in: message) { on = $0 }
+                            }
+                            .onDisappear { message.frames[id] = nil }
+                    }
                 }
                 .onChange(of: enabled) { if !enabled { SelectionPointer.shared.gone(id) } }
                 .onDisappear { SelectionPointer.shared.gone(id) }
@@ -116,6 +172,10 @@ private final class SelectionPointer {
     /// The parts that have text, and those whose texts were last built selectable.
     private var withText: Set<Namespace.ID> = []
     private var builtOn: Set<Namespace.ID> = []
+    /// The message under the pointer, and the one whose parts say where they are.
+    private weak var message: MessageParts?
+    private weak var measured: MessageParts?
+    private var settling: DispatchWorkItem?
     /// The window of the part under the pointer.
     private weak var underWindow: NSWindow?
     /// Nothing is turned while a button is down on a text that could not be turned in time.
@@ -128,20 +188,64 @@ private final class SelectionPointer {
     /// The hand that scrolls may move the pointer a little, seconds.
     private static let still = 0.15
 
-    func hover(_ id: Namespace.ID, _ over: Bool, set: @escaping (Bool) -> Void) {
+    /// The pointer is over a message: it moved there, or the message moved under it.
+    func over(_ parts: MessageParts, at point: CGPoint) {
         watch()
+        parts.pointer = point
+        if message !== parts {
+            message?.pointer = nil
+            message = parts
+            underWindow = NSApp.window(withWindowNumber: NSWindow.windowNumber(at: NSEvent.mouseLocation,
+                                                                             belowWindowWithWindowNumber: 0))
+        }
+        // While it scrolls, nothing but where the pointer is: `settled` does the rest.
+        guard !state.scrolling else { return }
+        measure()
+        find()
+    }
+
+    func left(_ parts: MessageParts) {
+        parts.pointer = nil
+        guard message === parts else { return }
+        message = nil
+        find()
+    }
+
+    /// Where a part is in its message, once that is measured and each time it changes.
+    func placed(_ id: Namespace.ID, at frame: CGRect, in parts: MessageParts, set: @escaping (Bool) -> Void) {
+        parts.frames[id] = frame
+        parts.turn[id] = set
+        if message === parts { find() }
+    }
+
+    /// The message under the pointer says where its parts are, and the one before it no longer does.
+    private func measure() {
+        guard let message, measured !== message else { return }
+        measured?.measured = false
+        message.measured = true
+        measured = message
+    }
+
+    /// Which part the pointer is over now.
+    private func find() {
+        let id = message?.pointed
+        guard id != state.under else { return }
         #if DEBUG
         SelectableWhenPointed.hovers += 1
         #endif
-        if over {
-            turn[id] = set
-            underWindow = NSApp.window(withWindowNumber: NSWindow.windowNumber(at: NSEvent.mouseLocation,
-                                                                             belowWindowWithWindowNumber: 0))
+        if let id {
+            turn[id] = message?.turn[id]
             state.entered(id)
-        } else {
-            state.left(id)
+        } else if let under = state.under {
+            state.left(under)
         }
         applyAtRest()
+    }
+
+    /// A scroll is over: the part that came under the pointer is known by the next press.
+    private func settled() {
+        measure()
+        find()
     }
 
     /// Said by each text as it is built.
@@ -257,6 +361,8 @@ private final class SelectionPointer {
             // The button's release went elsewhere, as to a menu.
             if untilUp { untilUp = false; apply() }
             guard state.scrolling || state.pointed != state.under, -lastScroll.timeIntervalSinceNow > Self.still else { return }
+            measure()
+            find()
             state.moved()
             return applyAtRest()
         case .leftMouseDown, .rightMouseDown:
@@ -264,9 +370,13 @@ private final class SelectionPointer {
             if event.window?.contentView?.hitTest(event.locationInWindow) is NSScroller { return }
             // A sheet or a popover over the text: what is under the pointer there is not this text.
             if state.under != nil, let underWindow, event.window !== underWindow { return }
-            untilUp = false
+            // A press so soon after a scroll that the parts under it are not known yet: it goes to the
+            // plain text, which nothing may replace under the button.
+            untilUp = measured !== message
+            measure()
+            find()
             state.pressed()
-            return applyBeforeDispatch(of: event)
+            return untilUp ? () : applyBeforeDispatch(of: event)
         case .scrollWheel:
             return scrolled()
         case .keyDown:
@@ -282,5 +392,19 @@ private final class SelectionPointer {
     private func scrolled() {
         lastScroll = Date()
         state.scrolled()
+        settle(after: Self.still)
+    }
+
+    /// One wait at a time: a scroll says so many times a second.
+    private func settle(after wait: TimeInterval) {
+        guard settling == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            settling = nil
+            let left = Self.still + lastScroll.timeIntervalSinceNow
+            if left > 0.001 { settle(after: left) } else { settled() }
+        }
+        settling = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: work)
     }
 }
