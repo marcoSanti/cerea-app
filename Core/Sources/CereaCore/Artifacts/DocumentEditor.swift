@@ -31,6 +31,11 @@ public final class DocumentEditor {
     /// Takes into `text` what is still being typed somewhere else, such as a table's cell. While
     /// it is set there is something unsaved.
     public var pending: (@MainActor () -> Void)?
+    /// Takes into `text` what a view that answers later still holds, such as the formatted editor's
+    /// page. It gives up after a while, so that nothing waits for ever.
+    @ObservationIgnored public var collect: (@MainActor () async -> Void)?
+    /// Such a view holds typed words that are not in `text` yet.
+    public var holding = false
     /// The table that is edited as a grid, while one is.
     public private(set) var grid: TableEditing?
     /// A picture that is in the chat and not yet in the text.
@@ -77,7 +82,13 @@ public final class DocumentEditor {
     }
 
     public var dirty: Bool {
-        pending != nil || text != saved || grid?.changed == true || adding > 0 || !arrived.isEmpty
+        pending != nil || holding || text != saved || grid?.changed == true || adding > 0 || !arrived.isEmpty
+    }
+
+    /// Waits for what a view still holds, then takes all that is not in `text` yet.
+    public func collectPending() async {
+        await collect?()
+        takePending()
     }
 
     /// Takes into `text` all that is not there yet. While the assistant holds the document, an open
@@ -175,6 +186,18 @@ public final class DocumentEditor {
         }
     }
 
+    /// As `addPicture`, for a view that puts the reference into its own text: `place` is given the
+    /// answer, and until it returns the edit counts as unsaved and a save waits.
+    public func uploadPicture(file: URL, name: String,
+                              place: @MainActor (Result<String, LiveProblem>) async -> Void) async {
+        pictureProblem = nil
+        adding += 1
+        defer { adding -= 1 }
+        let result = await addPicture(file: file, name: name) ?? .failure(.other)
+        if case .failure(let problem) = result { pictureProblem = problem }
+        await place(ended ? .failure(.other) : result)
+    }
+
     public func beat() async {
         guard let context, !context.closed else { return }
         let client = context.client, conversation = conversation, identifier = identifier, key = key
@@ -204,7 +227,7 @@ public final class DocumentEditor {
         guard version.number > base, version.complete, !version.deleted, !version.partial else { return }
         if state == .saving {
             later = (version, leaf)
-        } else if text == version.content || (text == saved && pending == nil && grid?.changed != true) {
+        } else if !holding && (text == version.content || (text == saved && pending == nil && grid?.changed != true)) {
             text = version.content; saved = version.content
             move(to: version, leaf: leaf)
             if state == .conflict { state = .editing }
@@ -236,6 +259,7 @@ public final class DocumentEditor {
     public func save(beforeAssistant: Bool = false) async -> Bool {
         // One save at a time. A picture on its way is waited for as well, but not before the
         // assistant's turn: that does not wait. Each wait lets others in, so both are asked again.
+        var collected = false
         while true {
             if let running = sending {
                 await withTaskCancellationHandler { _ = await running.value } onCancel: { running.cancel() }
@@ -246,6 +270,10 @@ public final class DocumentEditor {
             } else if adding > 0, !beforeAssistant {
                 if Task.isCancelled { return false }
                 try? await Task.sleep(for: .milliseconds(30))
+            } else if !collected, let collect {
+                // What the formatted editor holds. Others got in meanwhile: all is asked again.
+                await collect()
+                collected = true
             } else {
                 break
             }
@@ -317,6 +345,8 @@ public final class DocumentEditor {
         if saving, !(await save()) { return false }
         pause()
         pending = nil
+        collect = nil
+        holding = false
         grid = nil
         arrived = []
         ended = true

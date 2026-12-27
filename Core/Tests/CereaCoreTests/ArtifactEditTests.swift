@@ -435,6 +435,68 @@ final class ArtifactEditTests: APITestCase {
         XCTAssertFalse(editor.dirty)
     }
 
+    /// As the formatted editor does: what it holds comes only when it is asked, and takes a moment.
+    func testASaveAsksTheViewForWhatItHolds() async {
+        let versions = Versions()
+        let (editor, _) = editor(versions)
+        editor.holding = true
+        editor.collect = { [weak editor] in
+            try? await Task.sleep(for: .milliseconds(20))
+            editor?.text = "from the page"
+            editor?.holding = false
+        }
+        XCTAssertTrue(editor.dirty)
+        async let first = editor.save()
+        async let second = editor.save()
+        let both = await [first, second]
+        XCTAssertEqual(both, [true, true])
+        XCTAssertEqual(versions.all, ["one", "from the page"])
+        XCTAssertFalse(editor.dirty)
+    }
+
+    /// Typed words that never arrived keep the edit unsaved, and the assistant's version doesn't replace them.
+    func testWordsAViewStillHoldsKeepTheEditUnsaved() async {
+        let versions = Versions()
+        let (editor, _) = editor(versions)
+        editor.collect = {}
+        editor.holding = true
+        let saved = await editor.save()
+        XCTAssertFalse(saved)
+        editor.follow(version(3, "theirs"))
+        XCTAssertEqual(editor.state, .conflict)
+        XCTAssertEqual(editor.text, "one")
+        _ = await editor.close(saving: false)
+        XCTAssertNil(editor.collect)
+        XCTAssertFalse(editor.dirty)
+    }
+
+    func testLeavingWaitsForWhatTheViewHolds() async {
+        let versions = Versions()
+        let (editor, _) = editor(versions)
+        let edits = UnsavedEdits()
+        editor.collect = { [weak editor] in
+            try? await Task.sleep(for: .milliseconds(20))
+            editor?.text = "typed"
+        }
+        let left = await edits.leave(editor).value
+        XCTAssertTrue(left)
+        XCTAssertEqual(versions.all, ["one", "typed"])
+    }
+
+    func testAPictureForAViewIsStoredAndHandedToIt() async throws {
+        let versions = Versions()
+        let (editor, _) = editor(versions)
+        servePictures(versions)
+        var placed: Result<String, LiveProblem>?
+        await editor.uploadPicture(file: try picture(), name: "shot.png") { result in
+            XCTAssertTrue(editor.dirty, "unsaved until it is in the text")
+            placed = result
+        }
+        XCTAssertEqual(placed, .success("cerea-file:abc"))
+        XCTAssertEqual(editor.adding, 0)
+        XCTAssertTrue(editor.arrived.isEmpty)
+    }
+
     func testAnEditThatCouldNotBeSavedIsKept() async {
         let versions = Versions()
         versions.failing = true
