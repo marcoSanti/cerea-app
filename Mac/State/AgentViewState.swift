@@ -227,7 +227,7 @@ enum AgentSidebar {
             return computer.folders.flatMap { folder -> [AgentRef] in
                 guard !closed.contains(computer.id + "/" + folder.id) else { return [] }
                 // Sub-agents are not stepped over: the list's selection is their session.
-                AgentNesting.folder(folder.id, computer: computer.id, rows: all, subagents: [], showSubagents: false)
+                return AgentNesting.folder(folder.id, computer: computer.id, rows: all, subagents: [], showSubagents: false)
                     .flatMap { node in
                         [node.id] + AgentNesting.visible(node, all: opened.contains(node.id), current: nil).map(\.id)
                     }
