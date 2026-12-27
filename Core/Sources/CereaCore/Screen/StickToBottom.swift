@@ -66,6 +66,12 @@ public struct StickToBottom: Equatable, Sendable {
     /// Stay where the view is (earlier messages are being added above).
     public mutating func hold() { following = false }
 
+    /// The scrolls to a message are done. It may be the last one: then the view follows from here, also
+    /// when a line or so has been written since.
+    public mutating func arrived(offset: Double, content: Double, viewport: Double) {
+        following = max(0, content - viewport) - offset <= slack
+    }
+
     /// Something that needs the user, `top` down the content and `height` tall. One taller than the
     /// view shows its top first: returns where to scroll, or nil to leave the view as it is.
     public mutating func reveal(top: Double, height: Double, content: Double, viewport: Double) -> Double? {

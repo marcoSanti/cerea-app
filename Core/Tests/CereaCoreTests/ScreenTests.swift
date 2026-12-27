@@ -56,8 +56,13 @@ final class StickToBottomTests: XCTestCase {
         // The message was the last one: it follows again once there.
         XCTAssertNil(s.observe(offset: 700, content: 1200, viewport: 500, going: true))
         XCTAssertFalse(s.following)
-        XCTAssertNil(s.observe(offset: 700, content: 1200, viewport: 500))
+        // A line was written meanwhile.
+        s.arrived(offset: 700, content: 1220, viewport: 500)
         XCTAssertTrue(s.following)
+        XCTAssertEqual(s.observe(offset: 700, content: 1220, viewport: 500), 720)
+        // A long last message, gone to at its top, is not the end.
+        s.arrived(offset: 300, content: 1220, viewport: 500)
+        XCTAssertFalse(s.following)
     }
 
     func testScrollingUpStopsFollowing() {

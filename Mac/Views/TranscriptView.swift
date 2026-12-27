@@ -198,13 +198,15 @@ struct TranscriptView: View {
             .onChange(of: store.find.jumps) { _, _ in if finding { showFound(proxy) } }
             .onChange(of: target, initial: true) { _, found in
                 guard let found else { return }
-                holds += 1
+                let way = holds + 1
+                holds = way
                 // A message of the rail can arrive long after it was asked for.
                 if railed { jumpTarget = found; jumpingUntil = Date().addingTimeInterval(0.8) }
                 // After the list, which starts at its end, has settled; and once more when rows above are measured.
                 for delay in [0.1, 0.5] {
                     DispatchQueue.main.asyncAfter(deadline: .now() + delay) { proxy.scrollTo(found, anchor: .top) }
                 }
+                arrives(way, after: 0.5)
                 store.scrollTarget = nil
             }
             .onChange(of: listing, initial: true) { _, now in if let now { listed = now } }
@@ -241,7 +243,8 @@ struct TranscriptView: View {
     private func showFound(_ proxy: ScrollViewProxy) {
         guard let hit = store.find.state.hit else { return }
         for fold in hit.opens { store.folds[fold, otherwise: false] = true }
-        holds += 1
+        let way = holds + 1
+        holds = way
         // The message first: a long chat has no rows far from the view. Then the words in it, at the
         // same height in the view as in their text, so that they are on screen however long it is.
         proxy.scrollTo(hit.message, anchor: .top)
@@ -249,6 +252,14 @@ struct TranscriptView: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
                 if store.find.state.hit == hit { proxy.scrollTo(hit.place, anchor: UnitPoint(x: 0, y: hit.fraction)) }
             }
+        }
+        arrives(way, after: 0.3)
+    }
+
+    /// The last scroll to a message comes after `delay`: once it has happened, the view may follow again.
+    private func arrives(_ way: Int, after delay: Double) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { scroller.view?.arrived(way) }
         }
     }
 

@@ -98,7 +98,6 @@ struct ScrollFollower: NSViewRepresentable {
         private var size = CGSize.zero
         /// On the way to a message, from when it was asked for until the scrolls to it are done.
         private var going = false
-        private var goingNumber = 0
         private var revealed: Set<String> = []
         var earlier: String?
         var ahead = true
@@ -223,21 +222,26 @@ struct ScrollFollower: NSViewRepresentable {
         /// Layout takes a moment: what grows in it is followed.
         func expectGrowth(_ seconds: Double = 1) { growsUntil = max(growsUntil, Date().addingTimeInterval(seconds)) }
 
-        /// The view goes to a message: the scrolls to it come in the next half second.
+        /// The view goes to a message: the scrolls to it come next, and then `arrived`.
         func hold() {
             place = nil
             growsUntil = .distantPast
             stick.hold()
             going = true
-            goingNumber += 1
-            let number = goingNumber
-            // Ended by a timer, not by the clock: a long layout holds the scrolls back too.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
-                guard let self, going, goingNumber == number else { return }
-                going = false
-                // The message may be the last one: then it follows again.
-                moved()
-            }
+            // In case the scrolls never come.
+            let number = holds
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.arrived(number) }
+        }
+
+        /// The last scroll of the way that `number` (`holds`) began has been asked for, and has had a
+        /// moment to happen. Said by who scrolls, not timed from the start: a long layout holds the
+        /// scrolls back.
+        func arrived(_ number: Int) {
+            guard going, holds == number, let now = measure() else { return }
+            going = false
+            stick.arrived(offset: now.offset, content: now.content, viewport: now.viewport)
+            if stick.following { expectGrowth() }
+            moved()
         }
 
         private func watch() {
