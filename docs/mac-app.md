@@ -134,8 +134,10 @@ The page is built from `Editor/` into `Mac/Resources/Editor`, which is committed
 `Editor/web/` holds Cerea's editor files unchanged, at the commit in `Editor/web/CEREA_COMMIT`, and
 `Editor/package.json` pins Cerea's versions. Where the app needs something else, `Editor/build.mjs` changes the text
 while building and stops when the file no longer has it: the editor's own "Markdown updated" is listened to only
-when asked for, the drawn cursor is off, and all pictures of a paste are handed to the app before the first is
-waited for. After a change run `scripts/build-editor.sh` (`--from <cerea checkout>`
+when asked for, the drawn cursor is off, all pictures of a paste are handed to the app before the first is
+waited for, and each goes where it was pasted or dropped, whatever is selected by the time it arrives
+(`Editor/src/picture-place.ts`: a selection in the text goes at the moment of pasting, a selected picture or formula
+stays, and a paste in a table cell goes behind the table). After a change run `scripts/build-editor.sh` (`--from <cerea checkout>`
 copies the web's files again) and `npm test` in `Editor/`, which tries the built page in Chromium under the app's
 policy and guard scripts: untouched documents come back byte for byte, an edit changes its block only, no request
 leaves, what a field still holds or an answer that comes late arrives, and a long document of lists and tables opens
@@ -154,7 +156,8 @@ page's folder lists the packages; the build stops at a licence that is not an op
   it for what it holds (`DocumentEditor.collect`), which also takes a caption or a formula still being typed. After
   3 s without an answer the edit counts as unsaved (`holding`) and says so; the view stays formatted until the words
   arrive, or the user chooses "Go On Without Them". Words that can't arrive any more (the page ended, the text was
-  replaced or typed in the Markdown meanwhile) are said to be missing. A document nothing was done to stays exactly
+  replaced or typed in the Markdown meanwhile) are said to be missing; when that happens under a save, Done, closing
+  the panel or quitting, the save reports failure once, so that it is read before the editor goes. A document nothing was done to stays exactly
   as it was.
 - A picture that arrives when its view has gone, or while the document is locked, waits and is put at the end of the
   text, or where the Markdown view's cursor is. One the page did not clearly answer for is added only if the text

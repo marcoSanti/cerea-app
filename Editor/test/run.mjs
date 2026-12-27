@@ -358,6 +358,120 @@ console.log("ok: caption and formula, late answers, a picture placed elsewhere, 
 }
 console.log("ok: several pictures at once, a caption on locking, typing in a formula");
 
+// A picture arrives after its upload: it goes where it was pasted, and takes nothing away.
+{
+	const page = await openPage();
+	const ref = (n) => `cerea-file:${String(n).repeat(64)}`;
+	const paste = (names) => page.evaluate(({ png, names }) => {
+		const data = new DataTransfer();
+		for (const name of names) data.items.add(new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], name, { type: "image/png" }));
+		(document.activeElement ?? document.body).dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+	}, { png: PNG.toString("base64"), names });
+	/** Shows `markdown`, puts the cursor at the end of the line with `at`, and pastes `count` pictures. */
+	const pasteAt = async (markdown, at, count = 1, before = async () => {}) => {
+		await page.waitForTimeout(400);
+		await open(page, markdown);
+		await page.locator(".ProseMirror").getByText(at).first().click();
+		await page.keyboard.press("End");
+		await before();
+		const had = (await messages(page, "picture")).length;
+		await paste(Array.from({ length: count }, (_, i) => `${i}.png`));
+		await flush(page);
+		return (await messages(page, "picture")).slice(had).map((m) => m.id);
+	};
+	const arrive = async (ids) => {
+		for (const [i, id] of ids.entries()) {
+			assert.equal(await page.evaluate(({ id, r }) => window.cerea.pictureAdded(id, r), { id, r: ref(i + 1) }), true);
+		}
+		return (await flush(page)).markdown;
+	};
+	const image = (n) => `![${n - 1}](${ref(n)})`;
+	const selectBack = async (count) => {
+		for (let i = 0; i < count; i++) await page.keyboard.press("Shift+ArrowLeft");
+	};
+
+	// A word that is double-clicked while the picture is on its way.
+	let ids = await pasteAt("First line.\n\nSecond words here.\n", "First line.");
+	await page.locator(".ProseMirror").getByText("Second words here.").dblclick();
+	assert.equal(await arrive(ids), `First line.\n\n${image(1)}\n\nSecond words here.\n`, "a word selected");
+
+	// Everything selected, and typing afterwards at the end.
+	ids = await pasteAt("First line.\n\nLast.\n", "First line.");
+	await page.keyboard.press("Control+a");
+	assert.equal(await arrive(ids), `First line.\n\n${image(1)}\n\nLast.\n`, "everything selected");
+
+	// A formula being edited: it keeps what was typed, and the keys.
+	await page.waitForTimeout(400);
+	await open(page, "First line.\n\nSum $a$ here.\n");
+	await page.locator(".ProseMirror").getByText("First line.").click();
+	await page.keyboard.press("End");
+	await paste(["0.png"]);
+	await flush(page);
+	const formulaId = (await messages(page, "picture")).at(-1).id;
+	await page.locator(".ProseMirror [data-type=math_inline]").click();
+	await page.locator(".milkdown-latex-inline-edit .ProseMirror").click();
+	await page.keyboard.press("End");
+	await page.keyboard.type("+b");
+	assert.equal(await page.evaluate(({ id, r }) => window.cerea.pictureAdded(id, r), { id: formulaId, r: ref(1) }), true);
+	await page.waitForTimeout(400);
+	await page.keyboard.type("+c");
+	assert.equal((await flush(page)).markdown, `First line.\n\n${image(1)}\n\nSum $a+b+c$ here.\n`, "a formula being edited");
+
+	// What was selected at the paste is replaced then, not later.
+	ids = await pasteAt("Take this word\n", "Take this word", 1, () => selectBack(5));
+	assert.match((await flush(page)).markdown, /^Take this ?\n$/, "deleted at the paste");
+	assert.match(await arrive(ids), /^Take this ?\n\n!\[0\]\([^)]*\)\n$/, "selected at the paste");
+
+	// Typing goes on where the picture was pasted: it lands before what was typed on a new line.
+	ids = await pasteAt("Start.\n\nEnd.\n", "Start.");
+	await page.keyboard.press("Enter");
+	await page.keyboard.type("Typed meanwhile.");
+	assert.equal(await arrive(ids), `Start.\n\n${image(1)}\n\nTyped meanwhile.\n\nEnd.\n`, "typing meanwhile");
+	await page.keyboard.type(" on");
+	assert.equal((await flush(page)).markdown, `Start.\n\n${image(1)}\n\nTyped meanwhile. on\n\nEnd.\n`, "the cursor stays");
+
+	// Two pictures in a list item stay in it.
+	ids = await pasteAt("- one\n- two\n", "one", 2);
+	const list = await arrive(ids);
+	assert.match(list, new RegExp(`^- one\\n\\n  !\\[0\\]\\(${ref(1)}\\)\\n\\n  !\\[1\\]\\(${ref(2)}\\)\\n(\\n)?- two\\n$`), `a list item: ${JSON.stringify(list)}`);
+
+	await page.keyboard.type("x");
+	const typed = (await flush(page)).markdown;
+	assert.match(typed, /!\[1\]\([^)]*\)\n\n  x\n(\n)?- two\n$/, `typing behind them: ${JSON.stringify(typed)}`);
+
+	// A table is not split.
+	const table = "| a   | b   |\n| --- | --- |\n| cc  | d   |\n";
+	ids = await pasteAt(`${table}\nAfter.\n`, "cc", 2);
+	assert.equal(await arrive(ids), `${table}\n${image(1)}\n\n${image(2)}\n\nAfter.\n`, "a table cell");
+
+	// A selected picture stays, and the new one goes after it.
+	await page.waitForTimeout(400);
+	await open(page, `![old](${ref(9)})\n\nText.\n`);
+	await page.locator(".milkdown-image-block img").click();
+	await paste(["0.png"]);
+	await flush(page);
+	const after = await arrive([(await messages(page, "picture")).at(-1).id]);
+	assert.match(after, new RegExp(`^!\\[old\\][^\\n]*\\n\\n!\\[0\\]\\(${ref(1)}\\)\\n\\nText\\.\\n$`), `after a selected picture: ${JSON.stringify(after)}`);
+
+	// A dropped picture lands where it was let go.
+	await page.waitForTimeout(400);
+	await open(page, "Above.\n\nBelow.\n");
+	await page.locator(".ProseMirror").getByText("Below.").click();
+	await page.keyboard.press("End");
+	await page.keyboard.press("Shift+Home");
+	const box = await page.locator(".ProseMirror p").first().boundingBox();
+	await page.evaluate(({ png, x, y }) => {
+		const data = new DataTransfer();
+		data.items.add(new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], "0.png", { type: "image/png" }));
+		document.querySelector(".ProseMirror p").dispatchEvent(new DragEvent("drop", { dataTransfer: data, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+	}, { png: PNG.toString("base64"), x: box.x + box.width - 2, y: box.y + box.height / 2 });
+	await flush(page);
+	assert.equal(await arrive([(await messages(page, "picture")).at(-1).id]), `Above.\n\n${image(1)}\n\nBelow.\n`, "a drop");
+	for (const m of await messages(page, "violation")) violations.push(m.what);
+	await page.context().close();
+}
+console.log("ok: a picture goes where it was pasted, past selections, lists and tables, and replaces nothing");
+
 // The longest document the app gives the editor (`EditorPage.longest`), a quarter over, with lists
 // and tables: it opens and hands its text back within the app's waits.
 {

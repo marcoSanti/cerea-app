@@ -57,19 +57,57 @@ const CHANGES = [
 `, `		featureConfigs: {
 			[Crepe.Feature.Cursor]: { virtual: false },
 `],
-	// A picture that was put in stays selected, and the next one would take its place: the cursor
-	// goes on behind it.
+	// A picture arrives once it is stored: it goes where it was pasted or dropped, whatever is
+	// selected by then (`src/picture-place.ts`).
 	[
 		`				view.dispatch(view.state.tr.replaceSelectionWith(node).scrollIntoView());
 `,
-		`				const tr = view.state.tr.replaceSelectionWith(node);
-				if (tr.selection instanceof NodeSelection) {
-					const after = tr.selection.to;
-					if (!tr.doc.nodeAt(after)?.isTextblock) tr.insert(after, view.state.schema.nodes.paragraph.create());
-					tr.setSelection(TextSelection.create(tr.doc, after + 1));
-				}
-				view.dispatch(tr.scrollIntoView());
+		`				place.put(view, node);
 `,
+	],
+	[
+		`import type { Ctx } from "@milkdown/kit/ctx";
+`,
+		`import type { Ctx } from "@milkdown/kit/ctx";
+import { picturePlaces, takePlace, type Place } from "../src/picture-place";
+`,
+	],
+	[
+		`	await builder.create();
+`,
+		`	builder.editor.use($prose(picturePlaces));
+	await builder.create();
+`,
+	],
+	[
+		`	const insertPictures = async (files: File[]) => {
+`,
+		`	const insertPictures = async (files: File[], place: Place) => {
+`,
+	],
+	[
+		`		event.preventDefault();
+		event.stopPropagation();
+		void insertPictures(files);
+	};
+	const onDragOver`,
+		`		event.preventDefault();
+		event.stopPropagation();
+		void insertPictures(files, takePlace(builder.editor));
+	};
+	const onDragOver`,
+	],
+	[
+		`		event.preventDefault();
+		event.stopPropagation();
+		void insertPictures(files);
+	};
+	const focusEditor`,
+		`		event.preventDefault();
+		event.stopPropagation();
+		void insertPictures(files, takePlace(builder.editor, event));
+	};
+	const focusEditor`,
 	],
 	// All pictures of a paste or a drop are handed over before the first one is waited for, so that
 	// leaving the document loses none; they are still placed in their order.
@@ -94,6 +132,17 @@ const CHANGES = [
 			} catch {
 				continue;
 			}
+`,
+	],
+	[
+		`				place.put(view, node);
+			});
+		}
+`,
+		`				place.put(view, node);
+			});
+		}
+		place.done();
 `,
 	],
 ];
