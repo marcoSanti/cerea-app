@@ -1,5 +1,6 @@
 import AppKit
 import CereaCore
+import LocalAuthentication
 import Security
 import ServiceManagement
 
@@ -28,19 +29,26 @@ enum ComputerHosting {
         environment.mistralSignIn = { ComputerHosting.mistralSignIn() }
     }
 
-    /// Whether Vibe's sign-in is in the keychain: an API key, or the account sign-in. Only the
-    /// item's attributes are asked for, never the secret, and no dialog is shown.
+    /// Whether Vibe's Mistral API key is in the keychain, under its name or the older one, which
+    /// Vibe moves over when it reads it. Only the item's attributes are asked for, never the
+    /// secret, and no dialog is shown: a keychain that would need one can't be read.
+    ///
+    /// The account sign-in (`ai.mistral.vibe.oidc`) is left out: Vibe 3.1.3, which galopin
+    /// installs, uses it only with an environment variable galopin strips. It counts once galopin
+    /// installs Vibe 3.2.9 or later.
     private nonisolated static func mistralSignIn() -> MistralSignIn {
+        let context = LAContext()
+        context.interactionNotAllowed = true
         var unknown = false
-        for (service, account) in [("ai.mistral.vibe", "MISTRAL_API_KEY"), ("ai.mistral.vibe.oidc", "")] {
-            var query: [String: Any] = [
+        for service in ["ai.mistral.vibe", "vibe"] {
+            let query: [String: Any] = [
                 kSecClass as String: kSecClassGenericPassword,
                 kSecAttrService as String: service,
+                kSecAttrAccount as String: "MISTRAL_API_KEY",
                 kSecReturnAttributes as String: true,
                 kSecMatchLimit as String: kSecMatchLimitOne,
-                kSecUseAuthenticationUI as String: kSecUseAuthenticationUISkip,
+                kSecUseAuthenticationContext as String: context,
             ]
-            if !account.isEmpty { query[kSecAttrAccount as String] = account }
             var found: CFTypeRef?
             let status = SecItemCopyMatching(query as CFDictionary, &found)
             if status == errSecSuccess { return .found }

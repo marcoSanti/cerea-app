@@ -9,6 +9,7 @@ extension ComputerEngine {
         out.changeable = connected.map { !$0.takenOver } ?? false
         out.shimDirectory = shimsDirectory
         out.signInFirst = browserCheck
+        out.planIncomplete = coding.ownPlan != nil && record?.planPending == true && link.refreshSkipped
         out.confirmationURL = account.map { $0.client.session.server.appendingPathComponent("code") }
         return out
     }
@@ -47,7 +48,7 @@ extension ComputerEngine {
         coding.options = AgentPolicy.options(directory: record.directory, fallbackEngine: fallback)
         let vibe = codingAgents && Pairing.Credentials.read(record.directory + "/credentials.json")?.engine == "vibe"
         coding.ownPlan = vibe ? coding.options.ownProviders && coding.options.freeModels : nil
-        coding.canSignIn = FileManager.default.isExecutableFile(atPath: vibeProgram)
+        coding.canSignIn = hasVibeSignIn
         if coding.ownPlan != true { coding.restartForSignIn = false }
         if !codingAgents {
             coding.confirmation = .unknown
@@ -207,6 +208,8 @@ extension ComputerEngine {
         // The same computer to the server, so that what was set up for it stays.
         if options == nil { try? PairingBackup.restore("machine-id", in: directory) }
         choices.accounts[account]?.switching = nil
+        // The enrolment wrote the engine's config.
+        choices.accounts[account]?.planPending = false
         choices.accounts[account]?.proving = options == nil ? "off" : "on"
         save()
         coding.switching = .finishing
@@ -242,7 +245,10 @@ extension ComputerEngine {
 
     // MARK: The user's own Mistral plan
 
-    /// Written into the policy, which galopin reads at every start: no sign-in, the same computer.
+    static let planHeld = ComputerState.Problem.agents("Another app runs this connection. Stop it first, then change this.")
+
+    /// Written into the policy: no sign-in, the same computer. galopin reads it at every start, but
+    /// rewrites Vibe's config from it only when the server's models can be fetched then.
     public func setOwnPlan(_ on: Bool) {
         guard let record = connected, codingAgents, coding.ownPlan == !on, !changingPlan, coding.switching == nil else {
             return
@@ -250,6 +256,11 @@ extension ComputerEngine {
         // A policy from before an unproven change may still be put back.
         if record.proving != nil || record.switching != nil {
             problem = .agents("Your server hasn't confirmed the last change yet. Try again when this Mac is connected.")
+            return changed()
+        }
+        // The other process keeps the settings it started with, whatever is written.
+        if case .heldByAnother = run {
+            problem = Self.planHeld
             return changed()
         }
         let unreadable = ComputerState.Problem.agents("The connection's settings on this Mac can't be read, so nothing was changed.")
@@ -266,12 +277,42 @@ extension ComputerEngine {
             let directory = record.directory
             await halt()
             guard mine == epoch else { return }
+            let held = await heldElsewhere(directory)
+            guard mine == epoch else { return }
             changingPlan = false
             guard connected?.directory == directory else { return }
-            do { try AgentPolicy.setOwnPlan(directory: directory, on: on) } catch { problem = unreadable }
+            link.reset()
+            if held {
+                problem = Self.planHeld
+            } else {
+                do {
+                    try AgentPolicy.setOwnPlan(directory: directory, on: on)
+                    update { $0.planPending = true }
+                } catch { problem = unreadable }
+            }
             readCoding()
             await resumeConnection()
         }
+    }
+
+    /// Another galopin than this app's holds the pairing, ours having been stopped. One this app
+    /// left running is ended.
+    private func heldElsewhere(_ directory: String) async -> Bool {
+        let file = directory + "/credentials.json"
+        guard InstanceLock.holder(credentialsFile: file) != nil else { return false }
+        let (processes, app, isMac) = (env.processes, env.appExecutable, env.isMac)
+        let galopin = env.supportDirectory + "/bin/galopin"
+        await orphans?.value
+        let ended = await offMain {
+            Self.endOwnOrphan(credentials: file, galopin: galopin, app: app, isMac: isMac, processes: processes)
+        }
+        return !ended && InstanceLock.holder(credentialsFile: file) != nil
+    }
+
+    /// A start that connected after fetching the models has written the plan.
+    func settlePlan() {
+        guard record?.planPending == true, link.isUp, !link.refreshSkipped else { return }
+        update { $0.planPending = false }
     }
 
     public func restartConnection() {
@@ -305,7 +346,13 @@ extension ComputerEngine {
         watch()
     }
 
-    var vibeProgram: String { env.supportDirectory + "/bin/galopin-vibe/venv/bin/vibe" }
+    var vibeVenv: String { env.supportDirectory + "/bin/galopin-vibe/venv" }
+
+    /// The app's copy of Vibe can be started for its sign-in.
+    var hasVibeSignIn: Bool {
+        FileManager.default.isExecutableFile(atPath: vibeVenv + "/bin/python")
+            && FileManager.default.fileExists(atPath: vibeVenv + "/bin/vibe-app-server")
+    }
 
     /// Only while the plan is on; only the keychain item's presence.
     func lookForSignIn() async {
@@ -317,7 +364,7 @@ extension ComputerEngine {
         let found = await offMain { look() }
         guard mine == epoch else { return }
         coding.mistral = found
-        coding.canSignIn = FileManager.default.isExecutableFile(atPath: vibeProgram)
+        coding.canSignIn = hasVibeSignIn
         // Vibe remembers a missing sign-in until it is started again.
         if case .running = run, signInMissingAtStart, found == .found { coding.restartForSignIn = true }
         changed()

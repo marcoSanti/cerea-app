@@ -105,6 +105,7 @@ extension ComputerEngine {
     }
 
     public func stopEngineInstall() {
+        engineStops += 1
         endInstall()
         changed()
     }

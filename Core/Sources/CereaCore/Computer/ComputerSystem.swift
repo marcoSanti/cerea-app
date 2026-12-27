@@ -115,6 +115,8 @@ struct ComputerChoices: Codable, Equatable {
         /// A pairing made again was not this account's: the user is asked about the browser before
         /// the next one.
         var askBrowser = false
+        /// The user's own plan was switched, and no start has rewritten Vibe's config since.
+        var planPending = false
         var server: Server
 
         init(directory: String, takenOver: Bool = false, server: Server) {
@@ -135,6 +137,7 @@ struct ComputerChoices: Codable, Equatable {
             switching = try c.decodeIfPresent(String.self, forKey: .switching)
             proving = try c.decodeIfPresent(String.self, forKey: .proving)
             askBrowser = try c.decodeIfPresent(Bool.self, forKey: .askBrowser) ?? false
+            planPending = try c.decodeIfPresent(Bool.self, forKey: .planPending) ?? false
             server = try c.decodeIfPresent(Server.self, forKey: .server)
                 ?? Server(Pairing.Server(address: "", origin: "", identityProvider: ""))
         }

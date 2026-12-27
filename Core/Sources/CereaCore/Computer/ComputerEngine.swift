@@ -60,6 +60,8 @@ public final class ComputerEngine: ComputerActions {
     var browserChecked = false
     /// The engine install under way, apart from the connection so that it can be stopped alone.
     var engineInstall: GalopinClient?
+    /// Counts the installs the user stopped from the list of engines.
+    var engineStops = 0
     /// A take-over is asked for or under way, and the engine it installs first.
     var takingOver = false
     var takeOverInstall: ComputerState.TakeOverInstall?
@@ -107,7 +109,12 @@ public final class ComputerEngine: ComputerActions {
     public init(environment: ComputerEnvironment) {
         env = environment
         choices = ComputerChoices.read(environment.supportDirectory)
-        log = ComputerLog { [weak self] in Task { @MainActor [weak self] in self?.changed() } }
+        log = ComputerLog { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.settlePlan()
+                self?.changed()
+            }
+        }
         endOrphans()
     }
 
@@ -231,6 +238,7 @@ public final class ComputerEngine: ComputerActions {
         retire()
         endInstall(); engineInstall = nil
         takingOver = false; takeOverInstall = nil; changingPlan = false; signInMissingAtStart = false
+        link.reset()
         coding = ComputerCoding(); accountName = ""; accountEmail = nil; browserChecked = false; unprovenSince = nil; leftovers = nil
         tail = nil
         refreshQueued = false
@@ -588,7 +596,9 @@ public final class ComputerEngine: ComputerActions {
         // The one in use is the one the user means.
         let one = mineOnly.first { $0.2 } ?? mineOnly.first
         existing = one.map {
-            ($0.0, .init(codingAgents: $0.1, inUse: $0.2, engine: $0.1 ? missingEngine($0.4) : nil))
+            let opencode = $0.1 && ($0.4 ?? "opencode") == "opencode" && findProgram("opencode") == nil
+            return ($0.0, .init(codingAgents: $0.1, inUse: $0.2, engine: $0.1 ? missingEngine($0.4) : nil,
+                                opencodeMissing: opencode))
         }
     }
 
@@ -1199,6 +1209,7 @@ public final class ComputerEngine: ComputerActions {
             return false
         }
         let mine = epoch
+        let stopped = engineStops
         readEngines()
         takeOverInstall = .init(engine: engine, line: "")
         changed()
@@ -1211,8 +1222,9 @@ public final class ComputerEngine: ComputerActions {
             problem = .engine(failure)
             return false
         }
-        // Stopped from the list of engines.
-        return ownCopy(engine) != nil
+        if ownCopy(engine) != nil { return true }
+        if stopped == engineStops { problem = .engine("\(ComputerCoding.name(engine)) could not be installed.") }
+        return false
     }
 
     public func disconnect() {

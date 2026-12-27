@@ -21,8 +21,8 @@ extension ComputerEngineTests {
     private var installed: [Int32] { read(dir + "/installs").split(separator: "\n").compactMap { Int32($0) } }
 
     private func ownVibe(sign: Bool = false) throws {
-        try write("x", to: support + "/bin/galopin-vibe/venv/bin/python")
-        if sign { try write("#!/bin/sh\n", to: support + "/bin/galopin-vibe/venv/bin/vibe", mode: 0o700) }
+        try write("x", to: support + "/bin/galopin-vibe/venv/bin/python", mode: sign ? 0o700 : 0o600)
+        if sign { try write("x", to: support + "/bin/galopin-vibe/venv/bin/vibe-app-server") }
     }
 
     /// Another app's pairing with coding agents, its galopin running.
@@ -134,6 +134,128 @@ extension ComputerEngineTests {
         XCTAssertEqual(policy(defaultDirectory)["allowFreeModels"] as? Bool, false)
         XCTAssertEqual(policy(defaultDirectory)["maxTerminals"] as? Int, 3)
         XCTAssertEqual(enrolls, [])
+    }
+
+    func testQuittingDuringTheInstallLeavesTheOtherAppsConnection() async throws {
+        let running = try await otherAgents("goose")
+        try write("", to: dir + "/slowengine")
+        let e = engine()
+        await until("offered") { e.state.phase == offeredWith("goose") && !e.state.busy }
+        e.takeOver(stopOther: true)
+        await until("installing") { e.state.takeOverInstall?.line.hasPrefix("Installing goose") == true }
+        await e.shutdownInBackground()
+        await until("ended") { installed.allSatisfy(ended) }
+        XCTAssertTrue(running.isRunning)
+        XCTAssertEqual(records, [:])
+    }
+
+    func testAnInstallThatLeavesNoCopyIsSaidAndNothingIsTakenOver() async throws {
+        let running = try await otherAgents("goose")
+        try write("", to: dir + "/noinstall")
+        let e = engine()
+        await until("offered") { e.state.phase == offeredWith("goose") && !e.state.busy }
+        e.takeOver(stopOther: true)
+        await until("said") { e.state.problem != nil && !e.state.busy }
+        XCTAssertEqual(e.state.problem, .engine("goose could not be installed."))
+        assertLeftAlone(e, running, "goose")
+    }
+
+    /// Stopped from the list of engines: nothing to say.
+    func testStoppingTheInstallBeforeATakeOverSaysNothing() async throws {
+        let running = try await otherAgents("goose")
+        try write("", to: dir + "/slowengine")
+        let e = engine()
+        await until("offered") { e.state.phase == offeredWith("goose") && !e.state.busy }
+        e.takeOver(stopOther: true)
+        await until("installing") { e.state.takeOverInstall?.line.hasPrefix("Installing goose") == true }
+        e.stopEngineInstall()
+        await until("stopped") { !e.state.busy && installed.allSatisfy(ended) }
+        XCTAssertNil(e.state.problem)
+        assertLeftAlone(e, running, "goose")
+    }
+
+    func testAPairingAlreadyTakenOverAndHeldInstallsBeforeStoppingTheOther() async throws {
+        let running = try await otherAgents("goose")
+        try write("x", to: support + "/bin/galopin-goose/goose")
+        let e = engine()
+        await until("offered") { e.state.phase == offeredWith(nil) && !e.state.busy }
+        e.takeOver(stopOther: false)
+        await until("held") { e.state.phase == held(running) && !e.state.busy }
+        try FileManager.default.removeItem(atPath: support + "/bin/galopin-goose")
+        try write("", to: dir + "/slowengine")
+        e.takeOver(stopOther: true)
+        await until("installing") { e.state.takeOverInstall?.line.hasPrefix("Installing goose") == true }
+        XCTAssertTrue(running.isRunning)
+        XCTAssertEqual(e.state.phase, held(running))
+        try FileManager.default.removeItem(atPath: dir + "/slowengine")
+        await until("online") { e.state.phase == online && !e.state.busy }
+        XCTAssertFalse(running.isRunning)
+        XCTAssertNil(e.state.problem)
+    }
+
+    private func held(_ process: Process) -> ComputerState.Phase {
+        .connected(.heldByAnother(pid: process.processIdentifier))
+    }
+
+    func testThePlanIsNotChangedWhileAnotherHoldsThePairing() async throws {
+        let running = try await otherAgents("vibe")
+        try write(plan, to: defaultDirectory + "/policy.json")
+        try ownVibe()
+        let before = read(defaultDirectory + "/policy.json")
+        let e = engine()
+        await until("offered") { e.state.phase == offeredWith(nil) && !e.state.busy }
+        e.takeOver(stopOther: false)
+        await until("held") { e.state.phase == held(running) && !e.state.busy }
+        let refused = ComputerState.Problem.agents("Another app runs this connection. Stop it first, then change this.")
+        e.setOwnPlan(false)
+        XCTAssertEqual(e.state.problem, refused)
+        XCTAssertEqual(e.state.coding.ownPlan, true)
+        XCTAssertEqual(read(defaultDirectory + "/policy.json"), before)
+        // Switched off here, the screen no longer says it is held: the lock still tells.
+        e.stop()
+        e.dismissProblem()
+        e.setOwnPlan(false)
+        await until("refused") { e.state.problem == refused && !e.state.busy }
+        XCTAssertEqual(e.state.coding.ownPlan, true)
+        XCTAssertEqual(read(defaultDirectory + "/policy.json"), before)
+        XCTAssertTrue(running.isRunning)
+    }
+
+    func testAPlanTheRestartCouldNotWriteIsSaidUntilARestartDoes() async throws {
+        let e = try await vibeAgents()
+        XCTAssertFalse(e.state.coding.planIncomplete)
+        try write("", to: dir + "/norefresh")
+        e.setOwnPlan(true)
+        await until("said") { e.state.coding.planIncomplete && e.state.phase == online && !e.state.busy }
+        XCTAssertEqual(records["s\nu1"]?.planPending, true)
+        try FileManager.default.removeItem(atPath: dir + "/norefresh")
+        e.restartConnection()
+        await until("written") { !e.state.coding.planIncomplete && records["s\nu1"]?.planPending == false
+            && e.state.phase == online && !e.state.busy }
+        // A later start without the models has nothing left to write.
+        try write("", to: dir + "/norefresh")
+        let ran = runs.count
+        e.restartConnection()
+        await until("restarted") { runs.count > ran && e.state.phase == online && !e.state.busy }
+        XCTAssertFalse(e.state.coding.planIncomplete)
+    }
+
+    func testAPairingThatUsesAMissingOpencodeSaysSoBeforeTheTakeOver() async throws {
+        _ = try await otherAgents("opencode")
+        var env = environment()
+        env.toolDirectories = []
+        env.processEnvironment["PATH"] = dir + "/tools:/bin"
+        let e = engine(env)
+        let missing = ComputerState.Phase.notConnected(existing: .init(codingAgents: true, inUse: true, opencodeMissing: true))
+        await until("warned") { e.state.phase == missing && !e.state.busy }
+        try write("#!/bin/sh\n", to: dir + "/tools/opencode", mode: 0o700)
+        e.refresh()
+        await until("found") { e.state.phase == offeredWith(nil) && !e.state.busy }
+        try FileManager.default.removeItem(atPath: dir + "/tools/opencode")
+        e.refresh()
+        await until("warned again") { e.state.phase == missing && !e.state.busy }
+        e.takeOver(stopOther: true)
+        await until("online") { e.state.phase == online && !e.state.busy }
     }
 
     func testConnectingOnItsOwnLeavesTheOtherAppsPairing() async throws {
@@ -321,7 +443,8 @@ extension ComputerEngineTests {
         e.signInToMistral()
         XCTAssertNil(e.state.problem)
         let script = read(try XCTUnwrap(scripts.first).path)
-        XCTAssertTrue(script.contains("exec '\(support)/bin/galopin-vibe/venv/bin/vibe' --setup"), script)
+        XCTAssertTrue(script.contains("exec '\(support)/bin/galopin-vibe/venv/bin/python' -I -c 'import sys;"), script)
+        XCTAssertTrue(script.contains("sys.prefix + \"/bin/vibe-app-server\"])' --setup\n"), script)
         keychain.value = .found
         e.refresh()
         await until("asks") { e.state.coding.restartForSignIn && !e.state.busy }

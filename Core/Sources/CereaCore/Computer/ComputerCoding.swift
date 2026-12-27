@@ -134,6 +134,8 @@ public struct ComputerCoding: Equatable, Sendable {
     public var tools: [Tool] = []
     /// Whether this pairing's Vibe uses the user's own Mistral plan; nil for another engine.
     public var ownPlan: Bool?
+    /// The plan was switched, but the connection started without rewriting Vibe's config.
+    public var planIncomplete = false
     /// Looked at only while the plan is on.
     public var mistral = MistralSignIn.unknown
     /// The app's copy of Vibe is there to sign in with.

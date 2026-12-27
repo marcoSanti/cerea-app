@@ -214,6 +214,7 @@ final class ComputerEngineTests: APITestCase {
           while [ -f $D/slowengine ]; do sleep 0.05; done
           [ -f $D/nouv ] && { echo "error: Mistral Vibe needs uv, which was not found"; exit 1; }
           own=$(dirname "$0")
+          [ -f $D/noinstall ] && exit 0
           if [ "$3" = goose ]; then mkdir -p "$own/galopin-goose"; echo x > "$own/galopin-goose/goose"
           else mkdir -p "$own/galopin-vibe/venv/bin"; echo x > "$own/galopin-vibe/venv/bin/python"; fi
           echo "Installed $3 1.0." ;;
@@ -244,6 +245,7 @@ final class ComputerEngineTests: APITestCase {
           echo $$ > "$creds.running"
           echo $$ >> $D/runs
           echo "paired as \(Self.machine) token=abc123"
+          [ -f $D/norefresh ] && echo "galopin: warning: model refresh skipped: discovery failed"
           [ -f $D/nolink ] || echo "link: connected (device c1, status active)"
           trap 'exit 0' TERM
           while :; do
@@ -458,7 +460,10 @@ final class ComputerEngineTests: APITestCase {
         try write(Self.machine, to: defaultDirectory + "/machine-id")
         let running = try await other(defaultDirectory)
         let e = engine()
-        await until { e.state.phase == .notConnected(existing: .init(codingAgents: true, inUse: true)) }
+        await until {
+            guard case .notConnected(let found?) = e.state.phase else { return false }
+            return found.codingAgents && found.inUse
+        }
         XCTAssertEqual(alive.count, 1, "nothing is touched before the user's yes")
         e.takeOver(stopOther: false)
         await until { e.state.phase == .connected(.heldByAnother(pid: running.processIdentifier)) && !e.state.busy }

@@ -176,6 +176,11 @@ struct ComputerCodingSections: View {
         }
     }
 
+    private var heldElsewhere: Bool {
+        if case .connected(.heldByAnother) = computer.phase { return true }
+        return false
+    }
+
     /// Switches the plan, or restarts when `plan` is nil; asked first while the connection runs.
     private func ask(_ plan: Bool?) {
         planAsked = plan
@@ -190,9 +195,19 @@ struct ComputerCodingSections: View {
         Toggle(isOn: Binding(get: { on }, set: { ask($0) })) {
             Text(L("Use my own Mistral plan")).textFont(13)
         }
-        .disabled(computer.busy && !computer.confirming)
+        .disabled(computer.busy && !computer.confirming || heldElsewhere)
         note(ComputerWords.ownPlan)
-        note(L("Changing this restarts the connection, which interrupts agent sessions running on this Mac."))
+        if heldElsewhere {
+            note(L("Another app runs this connection. Stop it first, then change this."))
+        } else {
+            note(L("Changing this restarts the connection, which interrupts agent sessions running on this Mac."))
+        }
+        if coding.planIncomplete && runningNow {
+            status(L("The change isn't complete"), symbol: "exclamationmark.circle.fill", color: .warn)
+            note(on ? L("The server's models couldn't be fetched when the connection restarted, so Vibe still has its old settings. Press Restart when your server answers.")
+                    : L("The server's models couldn't be fetched when the connection restarted, so Vibe still has its old settings and may still spend on your Mistral account. Press Restart when your server answers."))
+            restartButton
+        }
         if on { mistralSignIn }
     }
 
@@ -206,11 +221,12 @@ struct ComputerCodingSections: View {
         case .unknown:
             note(L("Cerea can't tell whether Vibe is signed in to Mistral. To sign in, press Sign In to Mistral…, finish in Terminal, then restart the connection."))
             signInButton
-            if runningNow { restartButton }
+            // One Restart button: an incomplete change has its own.
+            if runningNow && !coding.planIncomplete && !coding.restartForSignIn { restartButton }
         }
         if coding.restartForSignIn {
             note(L("Restart the connection so that Vibe sees the new sign-in."))
-            restartButton
+            if !coding.planIncomplete { restartButton }
         }
     }
 
@@ -402,7 +418,7 @@ struct ComputerAgentsSheet: View {
             case "opencode":
                 Toggle(L("Keep opencode's own providers"), isOn: value(\.ownProviders))
                     .disabled(options.projectConfig)
-                note(L("opencode's built-in providers stay available beside your server's models. Not together with a project's own opencode setup."))
+                note(L("opencode's built-in providers stay available beside your server's models. Cerea lists their models only with Allow free models. Not together with a project's own opencode setup."))
                 freeModels
             default:
                 freeModels

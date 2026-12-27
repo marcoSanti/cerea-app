@@ -71,13 +71,20 @@ extension ComputerEngine {
         return URL(fileURLWithPath: path)
     }
 
+    /// What `venv/bin/vibe` does, without its scripts' interpreter lines: with an older uv they
+    /// name the folder the environment was built in, which is gone. The app server is told apart.
+    static let vibeStart = "import sys; from vibe.cli.launcher import exec_rust_cli; "
+        + "exec_rust_cli(sys.argv[1:], app_server_cmd=[sys.executable, \"-I\", sys.prefix + \"/bin/vibe-app-server\"])"
+
     /// Vibe's own sign-in, with the app's copy: galopin has none.
     public func signInToMistral() {
-        guard connected != nil, coding.ownPlan == true, FileManager.default.isExecutableFile(atPath: vibeProgram) else {
+        guard connected != nil, coding.ownPlan == true, hasVibeSignIn else {
             return
         }
         problem = nil
-        let script = try? terminalScript("mistral-sign-in", "exec \(Self.quoted(vibeProgram)) --setup")
+        // -I: nothing in the terminal's folder or environment is imported in Vibe's place.
+        let script = try? terminalScript("mistral-sign-in",
+                                         "exec \(Self.quoted(vibeVenv + "/bin/python")) -I -c \(Self.quoted(Self.vibeStart)) --setup")
         if let script, env.openTerminal?(script) == true {
             // Said by the terminal that opened.
         } else {

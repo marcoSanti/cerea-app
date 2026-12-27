@@ -142,6 +142,10 @@ struct ComputerSettingsView: View {
                 if existing.inUse { explanation(L("That app is connected now.")) }
                 if existing.codingAgents { explanation(L("It also runs coding agents, which keep working.")) }
                 if let engine = existing.engine { explanation(installFirst(engine)) }
+                if existing.opencodeMissing {
+                    explanation(L("Its coding agents use opencode, which isn't installed on this Mac for this app to use. You can still press Use It, but agents won't work until opencode is installed."))
+                    Link(L("How to Install It"), destination: ComputerLinks.opencode).textFont(12)
+                }
                 Flow(spacing: 8) {
                     Button(L("Use It")) {
                         if existing.inUse { confirmingTakeOver = true } else { actions?.takeOver(stopOther: false) }

@@ -46,8 +46,11 @@ public struct ComputerState: Equatable, Sendable {
         /// `goose` or `vibe`, when its coding agents need an engine this app has no copy of yet:
         /// installed first when the pairing is taken over.
         public var engine: String?
-        public init(codingAgents: Bool, inUse: Bool, engine: String? = nil) {
+        /// Its coding agents use opencode, which this app can't find on this Mac.
+        public var opencodeMissing: Bool
+        public init(codingAgents: Bool, inUse: Bool, engine: String? = nil, opencodeMissing: Bool = false) {
             self.codingAgents = codingAgents; self.inUse = inUse; self.engine = engine
+            self.opencodeMissing = opencodeMissing
         }
     }
 

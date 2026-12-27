@@ -46,7 +46,8 @@ chat.computer = computer                        // who is signed in, and the fee
 - A taken-over pairing whose coding agents use goose or Vibe needs this app's own copy. It is
   installed first, while the other app's galopin keeps running, and only then is that one stopped.
   A failed or cancelled install, a sign-out or a quit leaves everything as it was: no record, the
-  offer still shown.
+  offer still shown. An install that ends without the copy says so. One that uses opencode, while
+  opencode isn't found on this Mac, is warned about before "Use It", which stays possible.
 - Beside "Use It", "Connect This Mac on Its Own" makes an ordinary connectors-only pairing in the
   app's folder and leaves the other one alone. The server then lists this Mac twice.
 - Another galopin that holds the pairing is ended only with the user's yes: the process named by the
@@ -114,14 +115,28 @@ chat.computer = computer                        // who is signed in, and the fee
   providers together with a project's own setup, so the form and the arguments take only one.
 - galopin keeps free models allowed when the flag is left out, so the choices are also written into
   `policy.json` before the enrolment.
+- For Vibe the plan also turns on its web search, which is billed to the user's Mistral account even
+  when a session uses the server's models. For opencode, keeping its providers shows nothing new by
+  itself: Cerea lists their models only with "Allow free models".
 - For a Vibe pairing, taken over or not, the plan is switched in "Coding agents": the two fields of
   `policy.json` are written (every other field stays) and the connection is restarted, which
   interrupts agent sessions. No sign-in; a stopped connection stays stopped. A policy that is
   missing or can't be read is left as it is.
-- Mistral sign-in is Vibe's own (`vibe --setup`, opened in Terminal with the app's copy). The app
-  looks for the keychain items `ai.mistral.vibe` (account `MISTRAL_API_KEY`) and
-  `ai.mistral.vibe.oidc`, asking for attributes only. Vibe remembers a missing sign-in, so when one
-  appears after the connection started, the screen offers to restart it.
+- While another galopin holds the pairing, the plan is not switched and nothing is written: that
+  process keeps the settings it started with.
+- galopin reads `policy.json` at every start, but rewrites Vibe's config only when the server's
+  model list can be fetched then; otherwise it logs "model refresh skipped" and Vibe keeps the old
+  settings, web search included. When that line follows a plan change, the screen says the change
+  isn't complete and offers Restart. The record's `planPending` keeps this until a start connects
+  without the line.
+- Mistral sign-in is Vibe's own (`--setup`, opened in Terminal with the app's copy, started through
+  `venv/bin/python`, as an older uv leaves stale interpreter lines in the environment's scripts). The
+  app looks for the keychain items `ai.mistral.vibe` and the older `vibe` (account
+  `MISTRAL_API_KEY`), asking for attributes only; a keychain that can't be read is "unknown". The
+  account sign-in (`ai.mistral.vibe.oidc`) is not counted: Vibe 3.1.3, which galopin installs, uses
+  it only with an environment variable galopin strips. It counts once galopin installs Vibe 3.2.9 or
+  later. Vibe remembers a missing sign-in, so when one appears after the connection started, the
+  screen offers to restart it.
 
 ## Engines and coding tools
 
