@@ -52,11 +52,12 @@ version=$(jq -r .version "$src/package.json")
 # This app's choices for Vibe follow the galopin of 0.102.0 (docs/this-computer.md): an older one
 # refuses --no-vibe-search and lists a Mistral plan's models only with the free models too.
 need=0.102.0
-IFS=. read -r major minor _ <<<"$version"
-if ((10#$major == 0 && 10#$minor < 102)); then
+if [ "$(printf '%s\n' "$need" "$version" | sort -V | head -n 1)" != "$need" ]; then
   [ "${CEREA_PIN_OLD:-}" = 1 ] ||
     die "scripts/cerea-pin holds Cerea $version, and the app needs $need or newer: move the pin (CEREA_PIN_OLD=1 builds anyway)"
   echo "bundle-deps: warning: Cerea $version is older than $need, taken because CEREA_PIN_OLD=1" >&2
+elif [ "${CEREA_PIN_OLD:-}" = 1 ]; then
+  die "Cerea $version is new enough: take CEREA_PIN_OLD out, so that an older one is refused again"
 fi
 rm -rf "$out/Helpers" "$out/Resources"
 mkdir -p "$out/Helpers" "$out/Resources/licenses"

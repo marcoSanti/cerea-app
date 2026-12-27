@@ -1071,20 +1071,29 @@ extension Walk {
         await pause(0.8)
         let clip = scroll.contentView
         let before = clip.bounds.origin.y
+        let hovers = SelectableWhenPointed.hovers
         clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: before + (document.isFlipped ? -distance : distance)))
         scroll.reflectScrolledClipView(clip)
         // What a scroll by hand says, so that the app takes this for one.
-        NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroll)
+        let scrolling = { NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroll) }
+        scrolling()
         try check("selecting text: the transcript scrolled", abs(abs(clip.bounds.origin.y - before) - distance) < 1)
-        // Within the 0.15 s for which the app takes the view to be scrolling.
-        await pause(0.08)
-        let late = SelectableWhenPointed.lateTurns
+        // The scroll goes on until the press, or a slow Mac would settle first.
+        for _ in 0..<4 {
+            await pause(0.03)
+            scrolling()
+        }
+        let late = SelectableWhenPointed.lateTurns, prompt = SelectableWhenPointed.promptTurns
         drag(under, NSPoint(x: under.x + text.width - 2, y: under.y))
         await pause(0.8)
         let got = copied()
         try check("selecting text: a press right after a scroll selects (copied \(got ?? "nothing"), "
-                  + "\(SelectableWhenPointed.lateTurns - late) turns too late for the press)",
+                  + "\(SelectableWhenPointed.lateTurns - late) turns too late for the press, "
+                  + "\(SelectableWhenPointed.hovers - hovers) hovers since the scroll)",
                   got?.contains("marmalade") == true)
+        // Else the text was selectable before the press, and this showed nothing.
+        try check("selecting text: it was the press that made it selectable",
+                  SelectableWhenPointed.promptTurns == prompt + 1)
         try picture("15-selected-text")
         pointer(margin)
         await pause(0.3)

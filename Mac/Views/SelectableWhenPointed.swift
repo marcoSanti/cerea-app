@@ -1,5 +1,6 @@
 import AppKit
 import CereaCore
+import QuartzCore
 import SwiftUI
 
 private struct SelectsWhenPointedKey: EnvironmentKey { static let defaultValue = false }
@@ -24,9 +25,10 @@ struct SelectableWhenPointed: ViewModifier {
     /// Every text selectable all the time, as before: for measuring one against the other.
     static var alwaysSelectable = ProcessInfo.processInfo.environment["CEREA_ALWAYS_SELECTABLE"] != nil
     /// For the walk: how often the pointer came to a text or left it, how often one was turned on or
-    /// off, and how often a press could not wait for that.
+    /// off, and how often a press had it done in time and too late.
     static var hovers = 0
     static var turns = 0
+    static var promptTurns = 0
     static var lateTurns = 0
     #endif
 
@@ -54,6 +56,8 @@ struct SelectableWhenPointed: ViewModifier {
             }
             .contentShape(Rectangle())
             .onHover { over in SelectionPointer.shared.hover(id, over) { on = $0 } }
+            // A row that comes back may keep its build.
+            .onAppear { SelectionPointer.shared.built(id, on) }
             .onDisappear { SelectionPointer.shared.gone(id) }
         }
     }
@@ -130,8 +134,9 @@ private final class SelectionPointer {
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) { apply() }
-        let new = on.subtracting(before)
-        guard !new.isEmpty, let root = event.window?.contentView else { return }
+        // Also a text that the pointer turned on just before, and that has not been built since.
+        guard let id = state.under, on.contains(id), !builtOn.contains(id),
+              let root = event.window?.contentView else { return }
         var view = root.hitTest(event.locationInWindow)
         while let each = view {
             each.needsLayout = true
@@ -139,15 +144,21 @@ private final class SelectionPointer {
         }
         root.layoutSubtreeIfNeeded()
         CATransaction.flush()
-        guard !new.isSubset(of: builtOn) else { return }
+        guard !builtOn.contains(id) else {
+            #if DEBUG
+            SelectableWhenPointed.promptTurns += 1
+            #endif
+            return
+        }
         #if DEBUG
         SelectableWhenPointed.lateTurns += 1
         #endif
+        let back = before.subtracting([id])
         withTransaction(transaction) {
-            for id in on.subtracting(before) { turn[id]?(false) }
-            for id in before.subtracting(on) { turn[id]?(true) }
+            for id in on.subtracting(back) { turn[id]?(false) }
+            for id in back.subtracting(on) { turn[id]?(true) }
         }
-        on = before
+        on = back
         untilUp = true
     }
 
