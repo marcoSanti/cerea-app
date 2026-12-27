@@ -7,6 +7,9 @@ import SwiftUI
 struct ComputerCodingSections: View {
     @Bindable var store: MacStore
     @State private var confirmingOff = false
+    /// The plan to switch to, or nil for a restart alone, while its question is open.
+    @State private var planAsked: Bool?
+    @State private var confirmingRestart = false
 
     private var computer: ComputerState { store.computer }
     private var coding: ComputerCoding { store.computer.coding }
@@ -157,6 +160,72 @@ struct ComputerCodingSections: View {
         } message: {
             Text(L("Cerea connects this Mac again without coding agents. You sign in once in your browser. Folders and connectors stay as they are. Agent sessions can't be continued until you turn coding agents on again."))
         }
+        .confirmationDialog(L("Restart this Mac's connection?"), isPresented: $confirmingRestart) {
+            Button(L("Restart")) { restartConfirmed() }
+        } message: {
+            Text(L("Agent sessions running on this Mac are interrupted."))
+        }
+    }
+
+    // MARK: The user's own Mistral plan
+
+    private var runningNow: Bool {
+        switch computer.phase {
+        case .connected(.running), .connected(.starting): true
+        default: false
+        }
+    }
+
+    /// Switches the plan, or restarts when `plan` is nil; asked first while the connection runs.
+    private func ask(_ plan: Bool?) {
+        planAsked = plan
+        if runningNow { confirmingRestart = true } else { restartConfirmed() }
+    }
+
+    private func restartConfirmed() {
+        if let plan = planAsked { actions?.setOwnPlan(plan) } else { actions?.restartConnection() }
+    }
+
+    @ViewBuilder private func ownPlan(_ on: Bool) -> some View {
+        Toggle(isOn: Binding(get: { on }, set: { ask($0) })) {
+            Text(L("Use my own Mistral plan")).textFont(13)
+        }
+        .disabled(computer.busy && !computer.confirming)
+        note(ComputerWords.ownPlan)
+        note(L("Changing this restarts the connection, which interrupts agent sessions running on this Mac."))
+        if on { mistralSignIn }
+    }
+
+    @ViewBuilder private var mistralSignIn: some View {
+        switch coding.mistral {
+        case .found:
+            status(L("Vibe is signed in to Mistral on this Mac."), symbol: "checkmark.circle.fill", color: .ok)
+        case .notFound:
+            status(L("Vibe isn't signed in to Mistral on this Mac."), symbol: "exclamationmark.circle.fill", color: .warn)
+            signInButton
+        case .unknown:
+            note(L("Cerea can't tell whether Vibe is signed in to Mistral. To sign in, press Sign In to Mistral…, finish in Terminal, then restart the connection."))
+            signInButton
+            if runningNow { restartButton }
+        }
+        if coding.restartForSignIn {
+            note(L("Restart the connection so that Vibe sees the new sign-in."))
+            restartButton
+        }
+    }
+
+    @ViewBuilder private var signInButton: some View {
+        if coding.canSignIn {
+            Button(L("Sign In to Mistral…")) { actions?.signInToMistral() }.buttonStyle(AppButtonStyle())
+        } else {
+            note(L("Install Vibe under Coding engines to sign in."))
+        }
+    }
+
+    private var restartButton: some View {
+        Button(L("Restart")) { ask(nil) }.buttonStyle(AppButtonStyle())
+            .accessibilityLabel(L("Restart this Mac's connection"))
+            .disabled(computer.busy && !computer.confirming)
     }
 
     private var installing: Bool { coding.engines.contains { $0.working != nil } }
@@ -170,6 +239,7 @@ struct ComputerCodingSections: View {
             progress(switching)
         } else if computer.codingAgents {
             confirmation
+            if let plan = coding.ownPlan { ownPlan(plan) }
             if coding.changeable {
                 Button(L("Turn Off…")) { confirmingOff = true }.buttonStyle(AppButtonStyle())
                     .disabled(computer.busy && !computer.confirming || coding.signInFirst != nil)
@@ -272,6 +342,7 @@ struct ComputerAgentsSheet: View {
         VStack(spacing: 0) {
             Form {
                 engine
+                providers
                 billing
                 permissions
                 folders
@@ -298,7 +369,8 @@ struct ComputerAgentsSheet: View {
 
     private var engine: some View {
         Section {
-            Picker(L("Engine"), selection: value(\.engine)) {
+            Picker(L("Engine"), selection: Binding(get: { options.engine },
+                                                   set: { store.computerAgentsForm?.choose(engine: $0) })) {
                 ForEach(ComputerCoding.engineIDs, id: \.self) { Text(verbatim: ComputerCoding.name($0)).tag($0) }
             }
             if engineMissing {
@@ -313,6 +385,36 @@ struct ComputerAgentsSheet: View {
         } footer: {
             Text(L("The program that does the coding."))
         }
+    }
+
+    /// Vibe has one switch for its own plan; goose has no providers of its own to keep.
+    private var providers: some View {
+        Section {
+            switch options.engine {
+            case "vibe":
+                Toggle(L("Use my own Mistral plan"), isOn: Binding(
+                    get: { options.ownProviders && options.freeModels },
+                    set: {
+                        store.computerAgentsForm?.ownProviders = $0
+                        store.computerAgentsForm?.freeModels = $0
+                    }))
+                note(ComputerWords.ownPlan)
+            case "opencode":
+                Toggle(L("Keep opencode's own providers"), isOn: value(\.ownProviders))
+                    .disabled(options.projectConfig)
+                note(L("opencode's built-in providers stay available beside your server's models. Not together with a project's own opencode setup."))
+                freeModels
+            default:
+                freeModels
+            }
+        } header: {
+            Text(L("Models"))
+        }
+    }
+
+    @ViewBuilder private var freeModels: some View {
+        Toggle(L("Allow free models"), isOn: value(\.freeModels))
+        note(L("Models from providers other than your server's can be used, so spending may fall outside the account this Mac is connected with."))
     }
 
     private var billing: some View {
@@ -337,7 +439,7 @@ struct ComputerAgentsSheet: View {
             Toggle(L("Save files from the file browser"), isOn: value(\.saveFiles))
                 .disabled(!options.files)
             Toggle(L("Use a project's own opencode setup, which can run programs"), isOn: value(\.projectConfig))
-                .disabled(options.engine != "opencode")
+                .disabled(options.engine != "opencode" || options.ownProviders)
         }
     }
 

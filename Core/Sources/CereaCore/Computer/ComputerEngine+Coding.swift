@@ -45,6 +45,10 @@ extension ComputerEngine {
         guard let record = connected else { return }
         let fallback = coding.engines.first { $0.installed }?.id ?? "opencode"
         coding.options = AgentPolicy.options(directory: record.directory, fallbackEngine: fallback)
+        let vibe = codingAgents && Pairing.Credentials.read(record.directory + "/credentials.json")?.engine == "vibe"
+        coding.ownPlan = vibe ? coding.options.ownProviders && coding.options.freeModels : nil
+        coding.canSignIn = FileManager.default.isExecutableFile(atPath: vibeProgram)
+        if coding.ownPlan != true { coding.restartForSignIn = false }
         if !codingAgents {
             coding.confirmation = .unknown
             // Left when the app quit between a confirmed switch off and their removal.
@@ -56,7 +60,7 @@ extension ComputerEngine {
 
     public func enableAgents(_ options: ComputerCoding.Options) {
         guard options.isComplete, coding.allowed == true else { return }
-        switchAgents(options)
+        switchAgents(options.fitted)
     }
 
     public func disableAgents() { switchAgents(nil) }
@@ -231,7 +235,92 @@ extension ComputerEngine {
         out.saveFiles = o.files && o.saveFiles
         out.allowProjectConfig = o.projectConfig
         out.workspaceRoots = o.anyFolder ? [] : o.folders
+        out.allowEngineProviders = o.ownProviders
+        out.allowFreeModels = o.freeModels
         return out
+    }
+
+    // MARK: The user's own Mistral plan
+
+    /// Written into the policy, which galopin reads at every start: no sign-in, the same computer.
+    public func setOwnPlan(_ on: Bool) {
+        guard let record = connected, codingAgents, coding.ownPlan == !on, !changingPlan, coding.switching == nil else {
+            return
+        }
+        // A policy from before an unproven change may still be put back.
+        if record.proving != nil || record.switching != nil {
+            problem = .agents("Your server hasn't confirmed the last change yet. Try again when this Mac is connected.")
+            return changed()
+        }
+        let unreadable = ComputerState.Problem.agents("The connection's settings on this Mac can't be read, so nothing was changed.")
+        guard AgentPolicy.readable(directory: record.directory) else {
+            problem = unreadable
+            return changed()
+        }
+        problem = nil
+        changingPlan = true
+        coding.ownPlan = on
+        enqueue { [weak self] in
+            guard let self else { return }
+            let mine = epoch
+            let directory = record.directory
+            await halt()
+            guard mine == epoch else { return }
+            changingPlan = false
+            guard connected?.directory == directory else { return }
+            do { try AgentPolicy.setOwnPlan(directory: directory, on: on) } catch { problem = unreadable }
+            readCoding()
+            await resumeConnection()
+        }
+    }
+
+    public func restartConnection() {
+        guard connected != nil else { return }
+        problem = nil
+        coding.restartForSignIn = false
+        enqueue { [weak self] in
+            guard let self else { return }
+            let mine = epoch
+            await halt()
+            guard mine == epoch else { return }
+            await resumeConnection()
+        }
+    }
+
+    private func halt() async {
+        poll?.cancel()
+        retire()
+        run = .off
+        changed()
+        await stopped()
+    }
+
+    /// One the user stopped stays stopped.
+    private func resumeConnection() async {
+        let mine = epoch
+        await startIfWanted()
+        guard mine == epoch else { return }
+        await lookForSignIn()
+        await readServer()
+        watch()
+    }
+
+    var vibeProgram: String { env.supportDirectory + "/bin/galopin-vibe/venv/bin/vibe" }
+
+    /// Only while the plan is on; only the keychain item's presence.
+    func lookForSignIn() async {
+        guard coding.ownPlan == true, let look = env.mistralSignIn else {
+            coding.mistral = .unknown
+            return
+        }
+        let mine = epoch
+        let found = await offMain { look() }
+        guard mine == epoch else { return }
+        coding.mistral = found
+        coding.canSignIn = FileManager.default.isExecutableFile(atPath: vibeProgram)
+        // Vibe remembers a missing sign-in until it is started again.
+        if case .running = run, signInMissingAtStart, found == .found { coding.restartForSignIn = true }
+        changed()
     }
 
     static let notPutBack = ComputerState.Problem.agents("The earlier connection could not be put back.")

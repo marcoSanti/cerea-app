@@ -23,6 +23,9 @@ public struct ComputerEnvironment: Sendable {
     public var findServer: @Sendable (String) -> Pairing.Server? = { ServerProbe.find($0) }
     /// Blocks: who the credentials in that file are signed in as; nil when it can't be told.
     var signedInEmail: @Sendable (String) -> String? = { SignedInAccount.email(credentialsFile: $0) }
+    /// Blocks: whether Vibe's Mistral sign-in is in the keychain, asking for no secret and showing
+    /// no dialog. Nil: this system can't tell.
+    public var mistralSignIn: (@Sendable () -> MistralSignIn)?
     /// Blocks: the processes of this computer.
     public var processes: @Sendable () -> [ProcessScan.Row] = { ComputerEnvironment.ps() }
     /// How long a sign-in to a connector is waited for.

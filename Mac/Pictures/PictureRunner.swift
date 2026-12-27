@@ -774,6 +774,23 @@ enum PictureRunner {
                     await pause(0.5)
                     try capture(settings, to: folder, name: "250-engines-\(name)-\(look)")
                 }
+                for (name, state) in Samples.planStates {
+                    store.computer = state
+                    await pause(0.8)
+                    scroll(settings, to: 1)
+                    await pause(0.5)
+                    try capture(settings, to: folder, name: "251-plan-\(name)-\(look)")
+                }
+                store.computer = Samples.codingStates[0].1
+                var vibe = store.computer.coding.options
+                vibe.choose(engine: "vibe")
+                vibe.ownProviders = true
+                vibe.freeModels = true
+                store.computerAgentsForm = vibe
+                await pause(1.2)
+                if let sheet = settings.attachedSheet { try capture(sheet, to: folder, name: "249-agents-choices-vibe-\(look)") }
+                store.computerAgentsForm = nil
+                await pause(0.8)
                 for (name, state) in Samples.toolStates {
                     store.computer = state
                     await pause(0.8)

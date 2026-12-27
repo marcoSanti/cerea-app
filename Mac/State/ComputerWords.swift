@@ -58,6 +58,11 @@ enum ComputerWords {
         return out + text[done...]
     }
 
+    /// What Vibe's own Mistral plan means, on the switch for it.
+    static var ownPlan: String {
+        L("Mistral's models appear next to your server's. They are billed to your own Mistral account, and your server doesn't track them. For your personal use: don't share the account.")
+    }
+
     /// The question about what an earlier setup left, asked once.
     static func leftovers(_ found: ComputerState.Leftovers) -> (title: String, detail: String) {
         if found.connector {

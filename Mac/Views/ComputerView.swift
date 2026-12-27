@@ -39,6 +39,8 @@ struct ComputerSettingsView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     if needsSignIn {
                         explanation(L("Sign in to Cerea first, then connect this Mac."))
+                    } else if let install = computer.takeOverInstall {
+                        installing(install)
                     } else {
                         header
                     }
@@ -139,14 +141,17 @@ struct ComputerSettingsView: View {
                 explanation(L("Another app, such as the Cerea desktop app or the command line, connected this Mac to your server. Cerea can use that connection, so your Mac is not listed twice."))
                 if existing.inUse { explanation(L("That app is connected now.")) }
                 if existing.codingAgents { explanation(L("It also runs coding agents, which keep working.")) }
-                HStack(spacing: 8) {
+                if let engine = existing.engine { explanation(installFirst(engine)) }
+                Flow(spacing: 8) {
                     Button(L("Use It")) {
                         if existing.inUse { confirmingTakeOver = true } else { actions?.takeOver(stopOther: false) }
                     }
                     .buttonStyle(AppButtonStyle(kind: .primary))
+                    Button(L("Connect This Mac on Its Own")) { actions?.connect() }.buttonStyle(AppButtonStyle())
                     spinner
                 }
                 .disabled(computer.busy)
+                explanation(L("With a connection of its own, this Mac is listed twice on your server, and the other app's connection stays as it is."))
             } else {
                 title(L("This Mac is not connected"), symbol: "laptopcomputer")
                 explanation(L("Connecting lets your chats use the folders and connectors you choose on this Mac. You sign in once in your browser."))
@@ -164,6 +169,21 @@ struct ComputerSettingsView: View {
         case .connected(let run):
             running(run)
         }
+    }
+
+    private func installFirst(_ engine: String) -> String {
+        engine == "vibe"
+            ? L("Its coding agents use Vibe, so Use It installs Vibe first. This can take a few minutes, and Vibe needs the program uv. The other app's connection keeps working until then.")
+            : L("Its coding agents use \(ComputerCoding.name(engine)), so Use It installs \(ComputerCoding.name(engine)) first. This can take a few minutes. The other app's connection keeps working until then.")
+    }
+
+    /// The engine installed before the other app's connection is stopped.
+    @ViewBuilder private func installing(_ install: ComputerState.TakeOverInstall) -> some View {
+        waiting(L("Installing \(ComputerCoding.name(install.engine))…"))
+        if !install.line.isEmpty { explanation(ComputerWords.plain(install.line)) }
+        explanation(L("The other app's connection keeps working meanwhile."))
+        Button(L("Cancel")) { actions?.cancelConnect() }.buttonStyle(AppButtonStyle())
+            .keyboardShortcut(.cancelAction)
     }
 
     @ViewBuilder private func running(_ run: ComputerState.Run) -> some View {

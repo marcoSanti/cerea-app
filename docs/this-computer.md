@@ -43,6 +43,12 @@ chat.computer = computer                        // who is signed in, and the fee
   the server lists its computer for this account (not while the server can't be asked), and used
   only after "take over", where it is. A taken-over pairing that three answers, at least 60 seconds
   apart, do not list is let go and left where it is; an answer that lists it starts the count again.
+- A taken-over pairing whose coding agents use goose or Vibe needs this app's own copy. It is
+  installed first, while the other app's galopin keeps running, and only then is that one stopped.
+  A failed or cancelled install, a sign-out or a quit leaves everything as it was: no record, the
+  offer still shown.
+- Beside "Use It", "Connect This Mac on Its Own" makes an ordinary connectors-only pairing in the
+  app's folder and leaves the other one alone. The server then lists this Mac twice.
 - Another galopin that holds the pairing is ended only with the user's yes: the process named by the
   pairing's lock file, still the same `galopin run` of this user at the signal. This app's own
   galopin, left running by an earlier launch, is ended without asking, at launch for every recorded
@@ -81,7 +87,7 @@ chat.computer = computer                        // who is signed in, and the fee
 - The user confirms the computer on the web (the server refuses apps). The screen says it waits and
   opens the page; the confirmation is read from `GET /computers`.
 - Switching off makes a connectors-only pairing and keeps the same computer. Options are changed by
-  switching off and on.
+  switching off and on; only Vibe's own plan is also changed in place (below).
 - Only the app's own pairing is switched: one taken over from another program is left as it is.
 - While a pairing made again is not proven, no folder is added or given write access and it is not
   switched again. In both directions `files.json` is held in `before-switch/` until then, so the new
@@ -99,6 +105,23 @@ chat.computer = computer                        // who is signed in, and the fee
 - Coding agents are not switched on while an engine is being installed.
 - Before a switch the pairing is copied to `before-switch/`. A failure, a cancel, a quit or a crash
   puts it back, so connectors and shared folders are not lost.
+
+## The user's own providers
+
+- The form that turns coding agents on has one switch for Vibe, "Use my own Mistral plan"
+  (`--allow-opencode-provider` and `--allow-free-models`); "Keep opencode's own providers" and
+  "Allow free models" for opencode; "Allow free models" for goose. galopin refuses opencode's own
+  providers together with a project's own setup, so the form and the arguments take only one.
+- galopin keeps free models allowed when the flag is left out, so the choices are also written into
+  `policy.json` before the enrolment.
+- For a Vibe pairing, taken over or not, the plan is switched in "Coding agents": the two fields of
+  `policy.json` are written (every other field stays) and the connection is restarted, which
+  interrupts agent sessions. No sign-in; a stopped connection stays stopped. A policy that is
+  missing or can't be read is left as it is.
+- Mistral sign-in is Vibe's own (`vibe --setup`, opened in Terminal with the app's copy). The app
+  looks for the keychain items `ai.mistral.vibe` (account `MISTRAL_API_KEY`) and
+  `ai.mistral.vibe.oidc`, asking for attributes only. Vibe remembers a missing sign-in, so when one
+  appears after the connection started, the screen offers to restart it.
 
 ## Engines and coding tools
 

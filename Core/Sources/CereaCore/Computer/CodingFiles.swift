@@ -58,7 +58,13 @@ enum AgentPolicy {
                 out.billing = .group(group)
             }
         }
-        guard let policy = object(file(directory)) else { return out }
+        let policy = object(file(directory))
+        out.ownProviders = out.engine == "vibe" ? policy?["allowEngineProviders"] as? Bool == true
+            : out.engine == "opencode" && opencodeKeepsProviders(directory)
+        // On a Vibe's policy they belong to its plan: not another engine's choice.
+        out.freeModels = policy?["allowFreeModels"] as? Bool == true
+            && (out.engine == "vibe" || policy?["allowEngineProviders"] as? Bool != true)
+        guard let policy else { return out }
         out.terminals = policy["terminal"] as? String == "allowed"
         out.files = policy["files"] as? String != "off"
         out.saveFiles = policy["fileWrite"] as? String == "allowed"
@@ -76,9 +82,42 @@ enum AgentPolicy {
         policy["files"] = options.files ? "read" : "off"
         policy["projectConfig"] = options.projectConfig ? "allowed" : "denied"
         if options.anyFolder { policy["workspaceRoots"] = [String]() }
+        // galopin keeps free models allowed when the flag is not given.
+        policy["allowEngineProviders"] = options.ownProviders
+        policy["allowFreeModels"] = options.freeModels
+        try write(policy, to: path)
+    }
+
+    /// opencode keeps that choice in its own config: no list of enabled providers beside the
+    /// server's one.
+    private static func opencodeKeepsProviders(_ directory: String) -> Bool {
+        guard let credentials = object(directory + "/credentials.json"),
+              let path = credentials["opencode_config"] as? String, let config = object(path),
+              (config["provider"] as? [String: Any])?["pystino"] != nil else { return false }
+        return config["enabled_providers"] == nil
+    }
+
+    /// Whether there is a policy that can be changed.
+    static func readable(directory: String) -> Bool { object(file(directory)) != nil }
+
+    /// Vibe's own Mistral plan, which galopin reads at every start. Every other field stays.
+    /// Without a policy that can be read nothing is written: a new one would not be galopin's.
+    static func setOwnPlan(directory: String, on: Bool) throws {
+        let path = file(directory)
+        guard var policy = object(path) else { throw CocoaError(.fileReadCorruptFile) }
+        policy["allowEngineProviders"] = on
+        policy["allowFreeModels"] = on
+        try write(policy, to: path)
+    }
+
+    private static func write(_ policy: [String: Any], to path: String) throws {
         let data = try JSONSerialization.data(withJSONObject: policy, options: [.prettyPrinted, .sortedKeys])
-        try data.write(to: URL(fileURLWithPath: path), options: .atomic)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
+        let temporary = path + "." + UUID().uuidString
+        guard FileManager.default.createFile(atPath: temporary, contents: data, attributes: [.posixPermissions: 0o600]),
+              rename(temporary, path) == 0 else {
+            try? FileManager.default.removeItem(atPath: temporary)
+            throw CocoaError(.fileWriteUnknown)
+        }
     }
 }
 

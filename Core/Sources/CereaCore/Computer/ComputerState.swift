@@ -43,7 +43,19 @@ public struct ComputerState: Equatable, Sendable {
         public var codingAgents: Bool
         /// Its galopin runs now, so it has to be stopped first.
         public var inUse: Bool
-        public init(codingAgents: Bool, inUse: Bool) { self.codingAgents = codingAgents; self.inUse = inUse }
+        /// `goose` or `vibe`, when its coding agents need an engine this app has no copy of yet:
+        /// installed first when the pairing is taken over.
+        public var engine: String?
+        public init(codingAgents: Bool, inUse: Bool, engine: String? = nil) {
+            self.codingAgents = codingAgents; self.inUse = inUse; self.engine = engine
+        }
+    }
+
+    /// The engine being installed before a pairing is taken over, and the last line of the install.
+    public struct TakeOverInstall: Equatable, Sendable {
+        public var engine: String
+        public var line: String
+        public init(engine: String, line: String) { self.engine = engine; self.line = line }
     }
 
     public struct Folder: Equatable, Sendable, Identifiable {
@@ -112,6 +124,7 @@ public struct ComputerState: Equatable, Sendable {
     /// This pairing also runs coding agents.
     public var codingAgents = false
     public var coding = ComputerCoding()
+    public var takeOverInstall: TakeOverInstall? = nil
     public var version = ""
     /// Left by an earlier way of running this computer, and not yet asked about.
     public var leftovers: Leftovers? = nil
@@ -133,6 +146,7 @@ public protocol ComputerActions: AnyObject {
     func refresh()
     /// Pairs this computer: the browser opens for the sign-in.
     func connect()
+    /// Stops waiting for the browser, or the install before a take-over.
     func cancelConnect()
     /// Uses the pairing another app made here. `stopOther`: the user agreed to stop its galopin.
     func takeOver(stopOther: Bool)
@@ -162,6 +176,12 @@ public protocol ComputerActions: AnyObject {
     func cancelAgents()
     func installEngine(_ id: String)
     func stopEngineInstall()
+    /// Vibe's own Mistral plan beside the server's models. Restarts the connection.
+    func setOwnPlan(_ on: Bool)
+    /// Stops the connection and starts it again; one the user stopped stays stopped.
+    func restartConnection()
+    /// Opens Terminal with Vibe's own sign-in.
+    func signInToMistral()
     /// Opens Terminal in `folder` with the tool, set up to use Cerea.
     func launchTool(_ id: String, folder: String)
     /// Whether typing the tool's name uses Cerea.

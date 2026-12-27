@@ -92,6 +92,20 @@ extension Samples {
         return [("installing", installing), ("failed", failed)]
     }
 
+    /// Vibe's own Mistral plan in the section, and the form's choices for it.
+    static var planStates: [(String, ComputerState)] {
+        var signedIn = codingStates[5].1
+        signedIn.coding.engines = []
+        signedIn.coding.ownPlan = true
+        signedIn.coding.canSignIn = true
+        signedIn.coding.mistral = .found
+        var signedOut = signedIn
+        signedOut.coding.mistral = .notFound
+        var restart = signedIn
+        restart.coding.restartForSignIn = true
+        return [("signed-in", signedIn), ("signed-out", signedOut), ("restart", restart)]
+    }
+
     /// The coding tools, one of them set up to always use Cerea.
     static var toolStates: [(String, ComputerState)] {
         var plain = codingStates[5].1
@@ -125,7 +139,16 @@ extension Samples {
         foldersOff.foldersOn = false
         var connectorSigningIn = computerState(.connected(.running(online: true)))
         connectorSigningIn.connectors[1].status = .signingIn
+        var installFirst = computerState(.notConnected(existing: ComputerState.ExistingPairing(codingAgents: true, inUse: true,
+                                                                                                engine: "vibe")))
+        installFirst.busy = false
+        var installingFirst = installFirst
+        installingFirst.busy = true
+        installingFirst.takeOverInstall = ComputerState.TakeOverInstall(
+            engine: "vibe", line: "Installing Mistral Vibe 2.3.0 (this can take a few minutes)…")
         return [
+            ("existing-needs-engine", installFirst),
+            ("existing-installing", installingFirst),
             ("checking", computerState(.checking)),
             ("checking-offline", computerState(.checking, problem: .offline)),
             ("unavailable", computerState(.unavailable)),
@@ -203,6 +226,9 @@ extension SampleDriver: ComputerActions {
         if let i = store.computer.coding.engines.firstIndex(where: { $0.id == id }) { store.computer.coding.engines[i].installed = true }
     }
     func launchTool(_ id: String, folder: String) {}
+    func setOwnPlan(_ on: Bool) { store.computer.coding.ownPlan = on }
+    func restartConnection() { store.computer.coding.restartForSignIn = false }
+    func signInToMistral() {}
     func answerLeftovers(remove: Bool) { store.computer.leftovers = nil }
     func setToolDefault(_ id: String, _ on: Bool) {
         if let i = store.computer.coding.tools.firstIndex(where: { $0.id == id }) { store.computer.coding.tools[i].byDefault = on }

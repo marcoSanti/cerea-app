@@ -1,5 +1,6 @@
 import AppKit
 import CereaCore
+import Security
 import ServiceManagement
 
 /// What the app asks of the engine behind "This Computer", beside what the screens ask.
@@ -24,6 +25,28 @@ enum ComputerHosting {
         environment.openTerminal = { NSWorkspace.shared.open($0) }
         environment.trash = { (try? FileManager.default.trashItem(at: $0, resultingItemURL: nil)) != nil }
         environment.applicationDirectories = ["/Applications", environment.homeDirectory + "/Applications"]
+        environment.mistralSignIn = { ComputerHosting.mistralSignIn() }
+    }
+
+    /// Whether Vibe's sign-in is in the keychain: an API key, or the account sign-in. Only the
+    /// item's attributes are asked for, never the secret, and no dialog is shown.
+    private nonisolated static func mistralSignIn() -> MistralSignIn {
+        var unknown = false
+        for (service, account) in [("ai.mistral.vibe", "MISTRAL_API_KEY"), ("ai.mistral.vibe.oidc", "")] {
+            var query: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: service,
+                kSecReturnAttributes as String: true,
+                kSecMatchLimit as String: kSecMatchLimitOne,
+                kSecUseAuthenticationUI as String: kSecUseAuthenticationUISkip,
+            ]
+            if !account.isEmpty { query[kSecAttrAccount as String] = account }
+            var found: CFTypeRef?
+            let status = SecItemCopyMatching(query as CFDictionary, &found)
+            if status == errSecSuccess { return .found }
+            if status != errSecItemNotFound { unknown = true }
+        }
+        return unknown ? .unknown : .notFound
     }
 }
 

@@ -78,6 +78,7 @@ extension ComputerEngine {
         coding.engines[i].working = line
         coding.engines[i].note = nil
         if case .installing = coding.switching { coding.switching = .installing(engine: engine, line: line) }
+        if takeOverInstall != nil { takeOverInstall = .init(engine: engine, line: line) }
         changed()
     }
 

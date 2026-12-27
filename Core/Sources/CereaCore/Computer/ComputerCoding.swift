@@ -1,5 +1,10 @@
 import Foundation
 
+/// Whether Vibe's Mistral sign-in is in the login keychain.
+public enum MistralSignIn: Equatable, Sendable {
+    case found, notFound, unknown
+}
+
 /// What the "This computer" screens show about coding agents, engines and coding tools.
 public struct ComputerCoding: Equatable, Sendable {
     /// What this Mac lets coding agents do, chosen when they are switched on.
@@ -21,8 +26,39 @@ public struct ComputerCoding: Equatable, Sendable {
         public var anyFolder = false
         /// The folders agents may open, when not any.
         public var folders: [String] = []
+        /// The engine's own providers beside the server's (opencode, Vibe).
+        public var ownProviders = false
+        /// Models from providers other than the server's are listed and accepted.
+        public var freeModels = false
 
         public init() {}
+
+        /// Another engine: no choice it does not show comes with it.
+        public mutating func choose(engine new: String) {
+            if new == engine { return }
+            engine = new
+            ownProviders = false
+            freeModels = false
+            if new != "opencode" { projectConfig = false }
+        }
+
+        /// The choices as the engine takes them. Vibe has one switch for both, and only a
+        /// project's setup or opencode's own providers can be kept, not both.
+        public var fitted: Options {
+            var out = self
+            switch engine {
+            case "vibe":
+                out.ownProviders = ownProviders && freeModels
+                out.freeModels = out.ownProviders
+                out.projectConfig = false
+            case "goose":
+                out.ownProviders = false
+                out.projectConfig = false
+            default:
+                if projectConfig { out.ownProviders = false }
+            }
+            return out
+        }
 
         /// A choice that can be made: a folder unless any is allowed, a group name when one is billed.
         public var isComplete: Bool {
@@ -96,6 +132,14 @@ public struct ComputerCoding: Equatable, Sendable {
     public var options = Options()
     public var engines: [Engine] = []
     public var tools: [Tool] = []
+    /// Whether this pairing's Vibe uses the user's own Mistral plan; nil for another engine.
+    public var ownPlan: Bool?
+    /// Looked at only while the plan is on.
+    public var mistral = MistralSignIn.unknown
+    /// The app's copy of Vibe is there to sign in with.
+    public var canSignIn = false
+    /// The sign-in was found after the connection started without one.
+    public var restartForSignIn = false
     /// The folder to put first on PATH for the tools set up.
     public var shimDirectory = ""
     /// The page where a computer with coding agents is confirmed.
