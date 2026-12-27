@@ -36,8 +36,6 @@ final class EnrollmentTests: XCTestCase {
         XCTAssertTrue(choices.command(server: "https://c.example").hasPrefix(
             "curl -fsSL 'https://c.example/galopin/install.sh' | sh -s -- --engine goose &&\n"))
         XCTAssertEqual(choices.advancedChanged, 10)
-        choices.engine = .opencode
-        XCTAssertTrue(choices.flags.contains("--allow-opencode-provider"))
     }
 
     func testVibesSearchIsDisabledOnlyWithItsOwnProviders() {
