@@ -120,6 +120,8 @@ struct ComputerChoices: Codable, Equatable {
         var askBrowser = false
         /// The user's own plan was switched, and no start has rewritten Vibe's config since.
         var planPending = false
+        /// A Vibe's `allowFreeModels` that is the user's own choice: switching the plan off keeps it.
+        var ownFreeModels = false
         /// The pairing as this app last took it, without its tokens (a hash): a change made elsewhere,
         /// by `galopin enroll` in Terminal, is checked before it is run.
         var seen: String?
@@ -150,6 +152,7 @@ struct ComputerChoices: Codable, Equatable {
             proving = try c.decodeIfPresent(String.self, forKey: .proving)
             askBrowser = try c.decodeIfPresent(Bool.self, forKey: .askBrowser) ?? false
             planPending = try c.decodeIfPresent(Bool.self, forKey: .planPending) ?? false
+            ownFreeModels = try c.decodeIfPresent(Bool.self, forKey: .ownFreeModels) ?? false
             seen = try c.decodeIfPresent(String.self, forKey: .seen)
             keptBoth = try c.decodeIfPresent(String.self, forKey: .keptBoth)
             replacing = try c.decodeIfPresent(String.self, forKey: .replacing)

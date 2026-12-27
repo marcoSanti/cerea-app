@@ -201,6 +201,8 @@ public protocol ComputerActions: AnyObject {
     func stopEngineInstall()
     /// Vibe's own Mistral plan beside the server's models. Restarts the connection.
     func setOwnPlan(_ on: Bool)
+    /// Vibe's web search, with its own plan. Restarts the connection.
+    func setVibeSearch(_ on: Bool)
     /// Stops the connection and starts it again; one the user stopped stays stopped.
     func restartConnection()
     /// Opens Terminal with Vibe's own sign-in.

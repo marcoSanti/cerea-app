@@ -60,7 +60,7 @@ enum ComputerWords {
 
     /// What Vibe's own Mistral plan means, on the switch for it.
     static var ownPlan: String {
-        L("Mistral's models appear next to your server's. They are billed to your own Mistral account, and your server doesn't track them. Vibe's web search is turned on too, and is billed to your Mistral account even when a session uses your server's models. For your personal use: don't share the account.")
+        L("Mistral's models appear next to your server's. They are billed to your own Mistral account, and your server doesn't track them. Vibe can also search the web when it is signed in to Mistral, unless you disable that: searches are billed to your Mistral account even when a session uses your server's models. For your personal use: don't share the account.")
     }
 
     /// The question about what an earlier setup left, asked once.

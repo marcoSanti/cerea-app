@@ -7,8 +7,10 @@ import SwiftUI
 struct ComputerCodingSections: View {
     @Bindable var store: MacStore
     @State private var confirmingOff = false
-    /// The plan to switch to, or nil for a restart alone, while its question is open.
-    @State private var planAsked: Bool?
+    private enum Change { case plan(Bool), search(Bool), restart }
+
+    /// What is being asked about.
+    @State private var asked = Change.restart
     @State private var confirmingRestart = false
 
     private var computer: ComputerState { store.computer }
@@ -181,22 +183,30 @@ struct ComputerCodingSections: View {
         return false
     }
 
-    /// Switches the plan, or restarts when `plan` is nil; asked first while the connection runs.
-    private func ask(_ plan: Bool?) {
-        planAsked = plan
+    /// Makes a change that restarts the connection; asked first while it runs.
+    private func ask(_ change: Change) {
+        asked = change
         if runningNow { confirmingRestart = true } else { restartConfirmed() }
     }
 
     private func restartConfirmed() {
-        if let plan = planAsked { actions?.setOwnPlan(plan) } else { actions?.restartConnection() }
+        switch asked {
+        case .plan(let on): actions?.setOwnPlan(on)
+        case .search(let on): actions?.setVibeSearch(on)
+        case .restart: actions?.restartConnection()
+        }
     }
 
     @ViewBuilder private func ownPlan(_ on: Bool) -> some View {
-        Toggle(isOn: Binding(get: { on }, set: { ask($0) })) {
+        Toggle(isOn: Binding(get: { on }, set: { ask(.plan($0)) })) {
             Text(L("Use my own Mistral plan")).textFont(13)
         }
         .disabled(computer.busy && !computer.confirming || heldElsewhere)
         note(ComputerWords.ownPlan)
+        if on {
+            noSearch(Binding(get: { coding.options.noVibeSearch }, set: { ask(.search(!$0)) }))
+                .disabled(computer.busy && !computer.confirming || heldElsewhere)
+        }
         if heldElsewhere {
             note(L("Another app runs this connection. Stop it first, then change this."))
         } else {
@@ -239,7 +249,7 @@ struct ComputerCodingSections: View {
     }
 
     private var restartButton: some View {
-        Button(L("Restart")) { ask(nil) }.buttonStyle(AppButtonStyle())
+        Button(L("Restart")) { ask(.restart) }.buttonStyle(AppButtonStyle())
             .accessibilityLabel(L("Restart this Mac's connection"))
             .disabled(computer.busy && !computer.confirming)
     }
@@ -408,17 +418,13 @@ struct ComputerAgentsSheet: View {
         Section {
             switch options.engine {
             case "vibe":
-                Toggle(L("Use my own Mistral plan"), isOn: Binding(
-                    get: { options.ownProviders && options.freeModels },
-                    set: {
-                        store.computerAgentsForm?.ownProviders = $0
-                        store.computerAgentsForm?.freeModels = $0
-                    }))
+                Toggle(L("Use my own Mistral plan"), isOn: value(\.ownProviders))
                 note(ComputerWords.ownPlan)
+                if options.ownProviders { noSearch(value(\.noVibeSearch)) }
             case "opencode":
                 Toggle(L("Keep opencode's own providers"), isOn: value(\.ownProviders))
                     .disabled(options.projectConfig)
-                note(L("opencode's built-in providers stay available beside your server's models. Cerea lists their models only with Allow free models. Not together with a project's own opencode setup."))
+                note(L("opencode's built-in providers stay available beside your server's models, and their models are listed too. Your server doesn't bill or track them. Not together with a project's own opencode setup."))
                 freeModels
             default:
                 freeModels
@@ -512,6 +518,14 @@ struct ComputerAgentsSheet: View {
         if let window = NSApp.keyWindow { panel.beginSheetModal(for: window, completionHandler: done) }
         else { panel.begin(completionHandler: done) }
     }
+}
+
+/// Under "Use my own Mistral plan", as in the web's pairing dialog.
+@MainActor
+private func noSearch(_ off: Binding<Bool>) -> some View {
+    Toggle(isOn: off) { Text(L("Disable Vibe's web search")).textFont(12) }
+        .toggleStyle(.checkbox)
+        .padding(.leading, 20)
 }
 
 // An engine and a tool of the same name are two rows of one form. With the same identity for both,

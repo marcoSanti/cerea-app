@@ -249,6 +249,7 @@ final class ComputerEngineTests: APITestCase {
             own=""
             case "$*" in *--allow-opencode-provider*) own="$own,\\"allowEngineProviders\\":true" ;; esac
             case "$*" in *--allow-free-models*) own="$own,\\"allowFreeModels\\":true" ;; esac
+            case "$*" in *--no-vibe-search*) own="$own,\\"noVibeSearch\\":true" ;; esac
             echo "{\\"terminal\\":\\"allowed\\",\\"files\\":\\"read\\",\\"fileWrite\\":\\"denied\\",\\"workspaceRoots\\":[\\"/agreed\\"]$own}" > "$at/policy.json" ;;
           esac
           while [ -f $D/linger ]; do sleep 0.05; done ;;
