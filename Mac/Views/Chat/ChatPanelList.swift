@@ -97,7 +97,7 @@ struct ChatPanelList: View {
         let lists = self.lists
         let schedules = self.schedules
         let made = !items.order.isEmpty || !items.dashboards.isEmpty
-        let phase: ListPhase? = model?.phase
+        let phase: CereaCore.ListPhase? = model?.phase
         let failed = isFailed(phase)
         if !made && lists.isEmpty && schedules.isEmpty && !failed {
             if phase == .loading {
@@ -128,7 +128,7 @@ struct ChatPanelList: View {
         }
     }
 
-    private func isFailed(_ phase: ListPhase?) -> Bool {
+    private func isFailed(_ phase: CereaCore.ListPhase?) -> Bool {
         if case .failed? = phase { return true }
         return false
     }
