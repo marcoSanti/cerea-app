@@ -126,8 +126,9 @@ struct ScrollFollower: NSViewRepresentable {
         /// The step just asked for is in: the next one after the run loop has had its turn.
         func stepSoon() {
             let pause = EarlierMessages.pause(moving: userMoves)
-            nextStep = Date().addingTimeInterval(pause)
-            checkTop(after: pause + 0.005)
+            // A longer wait that is running, as after a click, stays.
+            nextStep = max(nextStep, Date().addingTimeInterval(pause))
+            checkTop(after: nextStep.timeIntervalSinceNow + 0.005)
         }
 
         private func checkTopAfterHand() {

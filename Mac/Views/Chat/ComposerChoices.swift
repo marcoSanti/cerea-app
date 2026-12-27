@@ -27,7 +27,9 @@ struct AddMenu: View {
             }
             if let search = choices.webSearch {
                 Divider()
+                // The chat's own choice: not before the chosen chat is read.
                 Toggle(L("Web Search"), isOn: Binding(get: { search }, set: { store.chatActions.setWebSearch($0) }))
+                    .disabled(store.opening)
             }
             if !browsers.isEmpty {
                 Divider()
@@ -109,7 +111,7 @@ struct KnowledgeButton: View {
         .help(L("Knowledge bases"))
         .accessibilityLabel(L("Knowledge bases, \(chosen.count) on"))
         .popover(isPresented: $shown, arrowEdge: .top) {
-            KnowledgeList(all: all, chosen: chosen, failed: failed, canChange: store.composer.choices.knowledgeOffered) {
+            KnowledgeList(all: all, chosen: chosen, failed: failed, canChange: store.composer.choices.knowledgeOffered && !store.opening) {
                 store.chatActions.setKnowledge($0)
             }
             .task {

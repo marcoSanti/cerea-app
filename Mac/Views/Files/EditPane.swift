@@ -118,7 +118,9 @@ struct EditPane: View {
         }
         if editor.holding, editor.overLong {
             PanelNote(text: L("The document is too long to take from the formatted editor, so what you typed last is not saved. Make it shorter."),
-                      symbol: "exclamationmark.triangle")
+                      symbol: "exclamationmark.triangle") {
+                Button(L("Go On Without Them")) { editor.goOnWithoutHeld() }.controlSize(.small)
+            }
         } else if editor.holding, editor.unread {
             PanelNote(text: L("The words you typed last have not arrived from the formatted editor, so they are not saved. Try again."),
                       symbol: "exclamationmark.triangle") {

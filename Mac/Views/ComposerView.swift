@@ -147,12 +147,14 @@ struct ComposerView: View {
                               else { store.chatActions.defaultEffort?() }
                           },
                           chosen: store.chatActions.defaultEffort == nil ? nil : state.choices.effortChosen)
-                    // A choice made now would not be the chosen chat's.
+                    // A choice made now would not be the chosen chat's: so also for those below.
                     .disabled(store.opening)
             }
-            ApprovalMenu(store: store)
-            if state.choices.knowledgeOffered || !state.choices.knowledge.isEmpty { KnowledgeButton(store: store) }
-            if !state.connectors.isEmpty { connectorMenu }
+            ApprovalMenu(store: store).disabled(store.opening)
+            if state.choices.knowledgeOffered || !state.choices.knowledge.isEmpty {
+                KnowledgeButton(store: store).disabled(store.opening)
+            }
+            if !state.connectors.isEmpty { connectorMenu.disabled(store.opening) }
             Spacer(minLength: 8)
             micButton
             if state.streaming && state.canQueue {
