@@ -76,7 +76,7 @@ enum EndToEnd {
                     }
                     exit(0)
                 } catch {
-                    print("e2e: \(error)")
+                    print("e2e: stopped, not: \(error)")
                     let computer = CommandLine.arguments.contains("--this-computer")
                     let agents = CommandLine.arguments.contains("--agents")
                     let realData = CommandLine.arguments.contains("--real-data")
