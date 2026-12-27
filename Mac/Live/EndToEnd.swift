@@ -177,6 +177,47 @@ private struct Walk {
         try PictureRunner.capture(sheet ? window.attachedSheet ?? window : window, to: folder, name: name)
     }
 
+    /// A document the assistant wrote is edited as it reads (the formatted editor), and saved: what
+    /// was typed is in the new version and the rest is as it was written.
+    private func editedDocument() async throws {
+        try await answer(["content": ["<artifact identifier=\"walk-notes\" type=\"markdown\" title=\"Walk notes\">\n",
+                                      "# Walk notes\n\n* one\n* two\n\nSetext\n------", "\n</artifact>"], "finishReason": "stop"])
+        send("Write notes")
+        var notes: Artifact? { store.transcript.items.artifact("walk-notes") }
+        try await wait("a document") { notes?.latest.complete == true && !store.composer.streaming }
+        guard store.documentCalls, let written = notes?.latest.content else {
+            print("e2e: no document calls, editing not walked")
+            return
+        }
+        store.open(.artifact("walk-notes"))
+        await pause(1)
+        store.startEditing("walk-notes")
+        try await wait("the formatted editor shows the document", 30) {
+            EditorSurface.latest?.webView?.window === window && EditorSurface.latest?.webView?.alphaValue == 1
+        }
+        await pause(1)
+        try picture("10-editing-document")
+        try check("opening it changed nothing", store.editor?.dirty == false && store.editor?.text == written)
+        var typed = false
+        EditorSurface.latest?.webView.callAsyncJavaScript("""
+            const p = Array.from(document.querySelectorAll('.ProseMirror li p')).pop();
+            const range = document.createRange(); range.selectNodeContents(p); range.collapse(false);
+            document.querySelector('.ProseMirror').focus();
+            getSelection().removeAllRanges(); getSelection().addRange(range);
+            return document.execCommand('insertText', false, ' typed');
+            """, arguments: [:], in: nil, in: .page) { result in typed = (try? result.get()) as? Bool == true }
+        try await wait("words are typed in the document", 15) { typed }
+        // At once: the save asks the page for what it holds.
+        let saved = await store.editor?.save()
+        try check("the document is saved", saved == true)
+        let expected = written.replacingOccurrences(of: "* two", with: "* two typed")
+        try check("the typed words are in place and the rest is as written, not: \(store.editor?.text ?? "")",
+                  store.editor?.text == expected)
+        store.endEditing(saving: true)
+        try await wait("the chat has the new version") { notes?.versions.count == 2 && notes?.latest.content == expected }
+        store.closePage()
+    }
+
     /// The page takes the whole pane and gives it back, and is the same page all along.
     private func enlargedPage() async throws {
         guard let page = SealedWebView.latest, let view = page.webView else { throw Failure(description: "no page") }
@@ -881,6 +922,7 @@ private struct Walk {
                 await pause(0.5)
             }
             try check("the page was drawn every time, not: \(blank)", blank.isEmpty)
+            try await editedDocument()
         } else {
             print("e2e: no artifact model, artifact not walked")
         }

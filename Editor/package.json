@@ -1,0 +1,22 @@
+{
+	"name": "cerea-mac-editor",
+	"private": true,
+	"type": "module",
+	"license": "Apache-2.0",
+	"scripts": {
+		"build": "node build.mjs",
+		"test": "node test/run.mjs"
+	},
+	"dependencies": {
+		"@codemirror/language": "6.12.4",
+		"@codemirror/legacy-modes": "6.5.4",
+		"@milkdown/crepe": "7.24.0",
+		"@milkdown/kit": "7.24.0",
+		"katex": "0.16.47",
+		"mermaid": "11.17.2",
+		"tailwindcss": "4.3.3"
+	},
+	"devDependencies": {
+		"esbuild": "0.28.2"
+	}
+}

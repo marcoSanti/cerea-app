@@ -78,21 +78,7 @@ final class SealedWebView: NSObject, WKURLSchemeHandler, WKNavigationDelegate, W
         // Never set a proxy on the default store: it would stay there for the whole app.
         configuration.websiteDataStore = session?.store ?? .nonPersistent()
         configuration.setURLSchemeHandler(view, forURLScheme: SealedPolicy.scheme)
-        configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
-        configuration.preferences.isElementFullscreenEnabled = false
-        configuration.allowsAirPlayForMediaPlayback = false
-        configuration.mediaTypesRequiringUserActionForPlayback = .all
-        configuration.userContentController.add(try await ruleList(policy))
-        // A proxy nothing can connect to (a multicast address refuses TCP), with no way round it.
-        // Connections to this computer's own addresses do not go through it, nor do the declared hosts.
-        var proxy = ProxyConfiguration(httpCONNECTProxy: NWEndpoint.hostPort(host: "224.0.0.1", port: 9))
-        proxy.allowFailover = false
-        proxy.excludedDomains = policy.declaredHosts
-        configuration.websiteDataStore.proxyConfigurations = [proxy]
-        for script in [SealedPolicy.linkGuardScript, SealedPolicy.guardScript] {
-            configuration.userContentController.addUserScript(
-                WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: false))
-        }
+        try await seal(configuration, policy: policy)
         // Its own world: the page can neither call the handler nor see the script.
         let links = WKContentWorld.world(name: "CereaLinks")
         configuration.userContentController.add(view, contentWorld: links, name: PageLink.messageName)
@@ -106,17 +92,6 @@ final class SealedWebView: NSObject, WKURLSchemeHandler, WKNavigationDelegate, W
                 WKUserScript(source: PageProblems.watchScript, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: errors))
             configuration.userContentController.addUserScript(
                 WKUserScript(source: PageProblems.pageScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        }
-        guard let hosts = policy.networkHostAllowList else {
-            throw SetupFailure(description: "the policy's hosts cannot be listed")
-        }
-        if hasHostList {
-            // Private API, reached by key-value coding (which finds `_setAllowedNetworkHosts:`).
-            configuration.setValue(NSSet(array: hosts), forKey: "allowedNetworkHosts")
-        }
-        if hasWebRTCSwitch {
-            // Private API, reached by key-value coding: WebKit has no public switch.
-            configuration.preferences.setValue(false, forKey: "peerConnectionEnabled")
         }
         if app != nil {
             // An app's page stands in a frame of the wrapper; only this script, which no page script
@@ -140,6 +115,37 @@ final class SealedWebView: NSObject, WKURLSchemeHandler, WKNavigationDelegate, W
         latest = view
         #endif
         return view
+    }
+
+    /// Every layer that keeps a page from the network and from windows, whatever it shows: also the
+    /// document editor's (`EditorSurface`). The caller has set the data store, which is never the app's.
+    static func seal(_ configuration: WKWebViewConfiguration, policy: SealedPolicy) async throws {
+        configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+        configuration.preferences.isElementFullscreenEnabled = false
+        configuration.allowsAirPlayForMediaPlayback = false
+        configuration.mediaTypesRequiringUserActionForPlayback = .all
+        configuration.userContentController.add(try await ruleList(policy))
+        // A proxy nothing can connect to (a multicast address refuses TCP), with no way round it.
+        // Connections to this computer's own addresses do not go through it, nor do the declared hosts.
+        var proxy = ProxyConfiguration(httpCONNECTProxy: NWEndpoint.hostPort(host: "224.0.0.1", port: 9))
+        proxy.allowFailover = false
+        proxy.excludedDomains = policy.declaredHosts
+        configuration.websiteDataStore.proxyConfigurations = [proxy]
+        for script in [SealedPolicy.linkGuardScript, SealedPolicy.guardScript] {
+            configuration.userContentController.addUserScript(
+                WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        }
+        guard let hosts = policy.networkHostAllowList else {
+            throw SetupFailure(description: "the policy's hosts cannot be listed")
+        }
+        if hasHostList {
+            // Private API, reached by key-value coding (which finds `_setAllowedNetworkHosts:`).
+            configuration.setValue(NSSet(array: hosts), forKey: "allowedNetworkHosts")
+        }
+        if hasWebRTCSwitch {
+            // Private API, reached by key-value coding: WebKit has no public switch.
+            configuration.preferences.setValue(false, forKey: "peerConnectionEnabled")
+        }
     }
 
     /// The app's own shortcuts come first: a page that has the keyboard could keep them from the menu.

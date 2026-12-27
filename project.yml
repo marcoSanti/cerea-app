@@ -11,8 +11,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.6.3"
-    CURRENT_PROJECT_VERSION: "8"
+    MARKETING_VERSION: "0.7.0"
+    CURRENT_PROJECT_VERSION: "9"
     # The bundle ids of this distribution start with this.
     CEREA_BUNDLE_PREFIX: org.cerea.app
 packages:
@@ -58,7 +58,14 @@ targets:
     type: application
     platform: macOS
     # Its own screens (Mac/); the iPhone and iPad app keeps Sources/.
-    sources: [Mac, Shared, Resources]
+    sources:
+      - path: Mac
+        excludes: [Resources/Editor]
+      - Shared
+      - Resources
+      # The formatted editor's page (built by scripts/build-editor.sh), copied as a folder.
+      - path: Mac/Resources/Editor
+        type: folder
     dependencies:
       - package: CereaCore
     scheme: {}
@@ -103,7 +110,13 @@ targets:
   CereaMacTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [MacTests, Shared, Mac/Views/Flow.swift, Core/Tests/CereaCoreTests/HostilePages.swift]
+    sources:
+      - MacTests
+      - Shared
+      - Mac/Views/Flow.swift
+      - Core/Tests/CereaCoreTests/HostilePages.swift
+      - path: Mac/Resources/Editor
+        type: folder
     dependencies:
       - package: CereaCore
     scheme:

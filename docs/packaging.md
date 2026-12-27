@@ -8,6 +8,7 @@ neither, and the app then says it is unavailable.
 | `Contents/Helpers/galopin` | built from the Cerea commit in `scripts/cerea-pin` (16–17 MB) | about 7 MB |
 | `Contents/Resources/node` | nodejs.org's Node, with npm and npx (136–139 MB) | about 44 MB |
 | `Contents/Resources/licenses` | the licences of both | |
+| `Contents/Resources/Editor` | the formatted document editor's page (committed, see [mac-app.md](mac-app.md)), with its licences | about 1.7 MB (also in a build straight from Xcode) |
 
 ## One pin
 

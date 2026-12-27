@@ -1,0 +1,62 @@
+/*
+ * What the web interface's page gives the editor: Tailwind's reset and the colour tokens. The app
+ * sets the colours again from its own, light and dark (`cerea.appearance`).
+ */
+@import "tailwindcss/preflight.css";
+
+:root {
+	color-scheme: light;
+	--colour-surface: #ffffff;
+	--colour-surface-sunken: #f5f5f5;
+	--colour-border: #e5e5e5;
+	--colour-border-strong: #a3a3a3;
+	--colour-border-quiet: #f5f5f5;
+	--colour-text: #18181b;
+	--colour-text-muted: #52525b;
+	--colour-accent: #1d4ed8;
+	--colour-accent-subtle: #eff6ff;
+	--colour-danger: #b91c1c;
+	--font-sans: -apple-system, system-ui, "Helvetica Neue", Arial, sans-serif;
+	--font-mono: ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", monospace;
+}
+
+:root.dark {
+	color-scheme: dark;
+	--colour-surface: #1a1a1a;
+	--colour-surface-sunken: #0a0a0a;
+	--colour-border: #2e2e2e;
+	--colour-border-strong: #454545;
+	--colour-border-quiet: #262626;
+	--colour-text: #f5f5f5;
+	--colour-text-muted: #a3a3a3;
+	--colour-accent: #60a5fa;
+	--colour-accent-subtle: #172554;
+	--colour-danger: #f87171;
+}
+
+html,
+body {
+	height: 100%;
+	margin: 0;
+	overflow: hidden;
+	background: var(--colour-surface);
+	color: var(--colour-text);
+	font-family: var(--font-sans);
+}
+
+.cerea-md {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+}
+
+.cerea-md-scroll {
+	position: relative;
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+}
+
+#editor {
+	height: 100%;
+}

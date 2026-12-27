@@ -16,7 +16,7 @@ import Foundation
 public struct SealedPolicy: Equatable, Sendable {
     public static let scheme = "cerea-sealed"
 
-    public enum Kind: Sendable { case artifact, mcpApp }
+    public enum Kind: Sendable { case artifact, mcpApp, editor }
 
     public var kind: Kind
     public private(set) var connectDomains: [String]
@@ -102,7 +102,13 @@ public struct SealedPolicy: Equatable, Sendable {
         return hosts
     }
 
+    /// The app's own document editor (`Shared/EditorWebView.swift`): its own files and the document's
+    /// pictures from its own scheme and nothing else; no script written in a page and no evaluation.
+    /// `Editor/test/run.mjs` reads this line and tries the page under it: keep it on one line.
+    public static let editorPolicy = "default-src 'none'; script-src cerea-sealed:; style-src 'unsafe-inline' cerea-sealed:; img-src data: cerea-sealed:; font-src cerea-sealed:; media-src 'none'; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; sandbox allow-scripts"
+
     public var contentSecurityPolicy: String {
+        if kind == .editor { return Self.editorPolicy }
         let own = Self.scheme + ":"
         let resource = resourceDomains.isEmpty ? "" : " " + resourceDomains.joined(separator: " ")
         let script = scripts.map { " " + $0 }.joined(), style = styles.map { " " + $0 }.joined()
@@ -129,7 +135,7 @@ public struct SealedPolicy: Equatable, Sendable {
     }
 
     public func responseHeaders(mimeType: String, length: Int) -> [String: String] {
-        [
+        var headers = [
             "Content-Type": mimeType.hasPrefix("text/") || mimeType.hasSuffix("javascript") ? mimeType + "; charset=utf-8" : mimeType,
             "Content-Length": String(length),
             "Content-Security-Policy": contentSecurityPolicy,
@@ -138,6 +144,9 @@ public struct SealedPolicy: Equatable, Sendable {
             "Referrer-Policy": "no-referrer",
             "Cache-Control": "no-store",
         ]
+        // The sandboxed editor page has an opaque origin, and fonts are asked for across origins.
+        if kind == .editor { headers["Access-Control-Allow-Origin"] = "*" }
+        return headers
     }
 
     /// The hosts the web view may contact at all, for WebKit's private
