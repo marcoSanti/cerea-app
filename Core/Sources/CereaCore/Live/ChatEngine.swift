@@ -725,6 +725,9 @@ public final class ChatEngine {
 
     // MARK: State
 
+    /// The chat that `state` would show, without building it.
+    public var openChatID: String? { account?.openChat?.id }
+
     public var state: LiveState {
         var out = LiveState()
         out.phase = phase

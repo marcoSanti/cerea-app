@@ -39,8 +39,9 @@ struct ChatDetail: View {
                         // A new view per chat: folds and scroll position do not carry over.
                         .id(store.selection.map { store.renamedChats[$0] ?? $0 })
                 }
-                // Also while held, so that nothing at the bottom goes away and comes back.
-                if pane == .transcript || pane == .held {
+                // Also while held or loading, so that nothing at the bottom goes away and comes back.
+                // Sending waits until the chat is read (`MacStore.opening`).
+                if pane != .failed {
                     ModelNotices(store: store)
                         .frame(maxWidth: Metrics.column)
                         .padding(.horizontal, Metrics.gutter)

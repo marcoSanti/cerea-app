@@ -147,6 +147,8 @@ struct ComposerView: View {
                               else { store.chatActions.defaultEffort?() }
                           },
                           chosen: store.chatActions.defaultEffort == nil ? nil : state.choices.effortChosen)
+                    // A choice made now would not be the chosen chat's.
+                    .disabled(store.opening)
             }
             ApprovalMenu(store: store)
             if state.choices.knowledgeOffered || !state.choices.knowledge.isEmpty { KnowledgeButton(store: store) }

@@ -146,11 +146,14 @@ final class LiveDriver {
         }
     }
 
-    /// A reply grows many times a second: the screens follow it at most every 80 ms.
+    /// A reply grows many times a second: the screens follow it at most every 80 ms. Another chat
+    /// than the one drawn shows at once, also while a redraw is waiting.
     private func changed() {
-        guard !due else { return }
         let wait = Duration.milliseconds(80) - (ContinuousClock.now - drawn)
-        guard store.composer.streaming, wait > .zero else { return apply() }
+        let mayWait = ChatOpening.redrawMayWait(streaming: store.composer.streaming, open: engine.openChatID,
+                                                drawn: store.transcript.chat)
+        guard mayWait, wait > .zero else { return apply() }
+        guard !due else { return }
         due = true
         Task { [weak self] in
             try? await Task.sleep(for: wait)

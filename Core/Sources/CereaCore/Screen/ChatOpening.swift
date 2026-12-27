@@ -8,6 +8,12 @@ public enum ChatOpening: Equatable, Sendable {
     /// How long a chat may take before the pane says that it is loading.
     public static let grace: Duration = .milliseconds(150)
 
+    /// Whether a redraw may wait while a reply is written: not when the engine's open chat is another
+    /// than the one drawn, whose message box would stand under the new title.
+    public static func redrawMayWait(streaming: Bool, open: String?, drawn: String?) -> Bool {
+        streaming && open == drawn
+    }
+
     /// `shown`: the chat what is at hand is of, `ready` or `failed`. `waited`: the grace is over.
     public static func of(chosen: String?, shown: String?, ready: Bool, failed: Bool, waited: Bool) -> ChatOpening {
         if chosen == shown {

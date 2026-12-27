@@ -529,7 +529,7 @@ final class MacStore {
     }
 
     /// The chosen chat is not read yet: what is written now waits in its box.
-    private var opening: Bool { selection != nil && (transcript.chat != selection || transcript.phase != .ready) }
+    var opening: Bool { selection != nil && (transcript.chat != selection || transcript.phase != .ready) }
 
     func send() {
         let text = drafts[selection].trimmingCharacters(in: .whitespacesAndNewlines)
