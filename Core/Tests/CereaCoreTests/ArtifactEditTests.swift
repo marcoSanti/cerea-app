@@ -470,6 +470,35 @@ final class ArtifactEditTests: APITestCase {
         XCTAssertFalse(editor.dirty)
     }
 
+    /// A save that could not get the words says so until they arrive, and pictures wait for them.
+    func testWordsThatHaveNotArrivedAreSaidAndNothingIsPutUnderThem() async {
+        let versions = Versions()
+        let (editor, _) = editor(versions)
+        editor.collect = {}
+        editor.holding = true
+        editor.keep(DocumentEditor.Picture(alt: "shot", reference: "cerea-file:abc"))
+        let saved = await editor.save()
+        XCTAssertFalse(saved)
+        XCTAssertTrue(editor.unread)
+        XCTAssertEqual(editor.text, "one", "a changed text would replace the page that holds the words")
+        XCTAssertEqual(editor.arrived.count, 1)
+        editor.holding = false
+        XCTAssertFalse(editor.unread)
+        editor.takePending()
+        XCTAssertTrue(editor.text.contains("![shot](cerea-file:abc)"))
+        XCTAssertTrue(editor.arrived.isEmpty)
+    }
+
+    func testAViewHearsThatTheEditEnded() async {
+        let (editor, _) = editor(Versions())
+        var ended = 0
+        editor.whenClosed { ended += 1 }
+        _ = await editor.close(saving: false)
+        XCTAssertEqual(ended, 1)
+        editor.keep(DocumentEditor.Picture(alt: "late", reference: "cerea-file:abc"))
+        XCTAssertTrue(editor.arrived.isEmpty)
+    }
+
     func testLeavingWaitsForWhatTheViewHolds() async {
         let versions = Versions()
         let (editor, _) = editor(versions)

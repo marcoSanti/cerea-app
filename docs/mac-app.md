@@ -104,23 +104,30 @@ The page is built from `Editor/` into `Mac/Resources/Editor`, which is committed
 `Editor/package.json` pins Cerea's versions. After a change run `scripts/build-editor.sh` (`--from <cerea checkout>`
 copies the web's files again) and `npm test` in `Editor/`, which tries the built page in Chromium under the app's
 policy and guard scripts: untouched documents come back byte for byte, an edit changes its block only, no request
-leaves (`-- --pictures <folder>` writes light and dark pictures). `LICENSES.txt` in the page's folder lists the
-packages; the build stops at a licence that is not an open-source one.
+leaves, what a field still holds or an answer that comes late arrives, and a long document of lists and tables opens
+and answers within the app's waits (`-- --pictures <folder>` writes light and dark pictures). `LICENSES.txt` in the
+page's folder lists the packages; the build stops at a licence that is not an open-source one, or has no text.
 
 - The page is served from the app's own scheme with `SealedPolicy.editorPolicy`: no network, no inline or evaluated
   script, an opaque origin. It is served its own files and the document's pictures (`EditorPage.asset`), which the app
   fetches with the signed-in client. HTML written in a document is shown as text.
 - The app gives the page the document as a call's argument, never as script. The page answers with typed, bounded
-  messages (`EditorPage.Message`): text changed, a picture added, a link to ask about, a copied code block, an error.
+  messages (`EditorPage.Message`): text changed, a picture added, a link to ask about, a copied code block, a
+  document that could not be shown, an error. What it says of its text is numbered, and an older one is ignored.
 - `DocumentEditor.text` stays the truth. The page sends changes a quarter of a second after the last key (at most a
-  second apart); Save, Done, leaving, locking and quitting first ask it for what it holds (`DocumentEditor.collect`),
-  and give up after 3 s, which leaves the edit unsaved. A document nothing was done to stays exactly as it was.
+  second apart, and less often when writing the text was slow); Save, Done, leaving, locking and quitting first ask
+  it for what it holds (`DocumentEditor.collect`), which also takes a caption or a formula still being typed. After
+  3 s without an answer the edit counts as unsaved (`holding`) and says so; the view stays formatted until the words
+  arrive. A document nothing was done to stays exactly as it was.
+- A picture that arrives when its view has gone, or while the document is locked, waits and is put at the end of the
+  text, or where the Markdown view's cursor is.
 - Mermaid blocks are drawn as the document opens, by the library inside the page; nothing is fetched.
 - Pictures at addresses outside the chat are not loaded; a box says so. Cmd-click on a link, or its address in the
   link's card, asks before opening. Cmd-F finds in the document.
 - The page is loaded ahead while a document with an Edit button is on screen, and shown once the text is in it.
 - The Markdown is edited instead, with a line saying why, where this macOS can't seal a page, where the editor
-  doesn't start within 10 s or stops, and for a document over 1 MB. That view also has Preview.
+  doesn't start within 10 s or stops, and for a document over 120 KB, which would be slow to open. That view also
+  has Preview.
 
 ## The rail of a long chat
 From three messages of the user on, a thin rail at the right edge has a mark for each (`Screen/MessageRail.swift`,

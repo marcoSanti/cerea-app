@@ -42,6 +42,10 @@ final class EditorSurface: NSObject, WKURLSchemeHandler, WKNavigationDelegate, W
     private var uploads = false
     /// The pictures being fetched: a task WebKit stopped must not be answered.
     private var fetching = Set<ObjectIdentifier>()
+    /// A document may have hundreds of pictures: they are asked for a few at a time.
+    private static let atOnce = 4
+    private var asking = 0
+    private var turns: [CheckedContinuation<Void, Never>] = []
     #if DEBUG
     /// For the end-to-end walk, which asks the page about itself.
     static weak var latest: EditorSurface?
@@ -70,15 +74,25 @@ final class EditorSurface: NSObject, WKURLSchemeHandler, WKNavigationDelegate, W
     // MARK: A spare, loaded ahead
 
     private static var spare: Task<EditorSurface?, Never>?
+    private static var expiry: Task<Void, Never>?
+    /// A page that was loaded ahead and not used is closed after this.
+    private static let unused = Duration.seconds(300)
 
     /// Loads a page ahead of its use, so that the editor opens with the text there at once.
     static func warm(folder: URL) {
         guard spare == nil, canSeal else { return }
         spare = Task { await started(folder) }
+        expiry = Task {
+            try? await Task.sleep(for: unused)
+            guard !Task.isCancelled, let idle = spare else { return }
+            spare = nil
+            await idle.value?.close()
+        }
     }
 
     /// The page loaded ahead, or a new one; nil where none can be made.
     static func take(folder: URL) async -> EditorSurface? {
+        expiry?.cancel()
         let ahead = spare
         spare = nil
         if let surface = await ahead?.value, !surface.dead, surface.folder == folder { return surface }
@@ -106,9 +120,13 @@ final class EditorSurface: NSObject, WKURLSchemeHandler, WKNavigationDelegate, W
         send("cerea.appearance(dark, colors)", ["dark": dark, "colors": colors])
     }
 
-    func pictureAdded(_ id: Int, reference: String) async {
-        _ = await ask("await cerea.pictureAdded(id, reference); return true", ["id": id, "reference": reference])
+    /// Whether the page placed the picture in its text.
+    func pictureAdded(_ id: Int, reference: String) async -> Bool {
+        await ask("return await cerea.pictureAdded(id, reference)", ["id": id, "reference": reference]) as? Bool == true
     }
+
+    /// The app places this one itself.
+    func pictureElsewhere(_ id: Int) { send("cerea.pictureElsewhere(id)", ["id": id]) }
 
     func pictureFailed(_ id: Int) { send("cerea.pictureFailed(id)", ["id": id]) }
 
@@ -118,12 +136,13 @@ final class EditorSurface: NSObject, WKURLSchemeHandler, WKNavigationDelegate, W
         send("cerea.focus()")
     }
 
-    /// What the editor holds now; nil when the page did not answer in time.
-    func flush(within limit: Duration = .seconds(3)) async -> (doc: Int, markdown: String)? {
+    /// What the editor holds now; nil when the page did not answer in time, or its text is too long
+    /// (which it also says in a message).
+    func flush(within limit: Duration = .seconds(3)) async -> (doc: Int, seq: Int, markdown: String)? {
         guard var answer = await ask("return await cerea.flush()", within: limit) as? [String: Any] else { return nil }
         answer["type"] = "changed"
-        guard case .changed(let doc, let markdown)? = EditorPage.Message(answer) else { return nil }
-        return (doc, markdown)
+        guard case .changed(let doc, let seq, let markdown)? = EditorPage.Message(answer) else { return nil }
+        return (doc, seq, markdown)
     }
 
     /// Selects the next place the words stand, or the one before.
@@ -138,6 +157,8 @@ final class EditorSurface: NSObject, WKURLSchemeHandler, WKNavigationDelegate, W
     func close() {
         dead = true
         fetching.removeAll()
+        for turn in turns { turn.resume() }
+        turns = []
         guard let webView else { return }
         webView.stopLoading()
         webView.configuration.userContentController.removeAllScriptMessageHandlers()
@@ -201,7 +222,7 @@ final class EditorSurface: NSObject, WKURLSchemeHandler, WKNavigationDelegate, W
             let id = ObjectIdentifier(urlSchemeTask)
             fetching.insert(id)
             Task {
-                let data = await picture?(hash)
+                let data = await fetch(hash, for: id)
                 guard fetching.remove(id) != nil else { return }
                 guard let data, let type = RasterPicture.type(of: data) else {
                     return urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist))
@@ -209,6 +230,18 @@ final class EditorSurface: NSObject, WKURLSchemeHandler, WKNavigationDelegate, W
                 answer(urlSchemeTask, url, data, type)
             }
         }
+    }
+
+    /// The picture's bytes, once it is its turn; nil where WebKit no longer waits for them.
+    private func fetch(_ hash: String, for task: ObjectIdentifier) async -> Data? {
+        while asking >= Self.atOnce, !dead { await withCheckedContinuation { turns.append($0) } }
+        asking += 1
+        defer {
+            asking -= 1
+            if !turns.isEmpty { turns.removeFirst().resume() }
+        }
+        guard fetching.contains(task) else { return nil }
+        return await picture?(hash)
     }
 
     func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {

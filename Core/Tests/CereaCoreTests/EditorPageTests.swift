@@ -23,7 +23,11 @@ final class EditorPageTests: XCTestCase {
     func testMessagesAreTypedAndBounded() {
         typealias Message = EditorPage.Message
         XCTAssertEqual(Message(["type": "loaded"]), .loaded)
-        XCTAssertEqual(Message(["type": "changed", "doc": 2, "markdown": "# a"]), .changed(doc: 2, markdown: "# a"))
+        XCTAssertEqual(Message(["type": "changed", "doc": 2, "seq": 3, "markdown": "# a"]), .changed(doc: 2, seq: 3, markdown: "# a"))
+        XCTAssertEqual(Message(["type": "pending", "doc": 2, "seq": 4]), .pending(doc: 2, seq: 4))
+        XCTAssertEqual(Message(["type": "openFailed", "doc": 2]), .openFailed(doc: 2))
+        XCTAssertEqual(Message(["type": "changed", "doc": 1, "seq": 1, "markdown": String(repeating: "x", count: 4_000_001)]),
+                       .tooLong(doc: 1, seq: 1))
         XCTAssertEqual(Message(["type": "link", "href": "https://example.com/"]), .link("https://example.com/"))
         XCTAssertEqual(Message(["type": "pictureProblem", "problem": "too_large"]), .pictureProblem(.tooLarge))
         XCTAssertEqual(Message(["type": "error", "message": String(repeating: "x", count: 900)]),
@@ -34,8 +38,8 @@ final class EditorPageTests: XCTestCase {
         XCTAssertEqual(Message(["type": "picture", "id": 1, "name": "..", "data": ""]),
                        .picture(id: 1, name: "picture", data: Data()))
         let refused: [Any] = [
-            "loaded", ["type": "run"], ["type": "changed", "markdown": "a"], ["type": "changed", "doc": 1, "markdown": 3],
-            ["type": "changed", "doc": 1, "markdown": String(repeating: "x", count: 4_000_001)],
+            "loaded", ["type": "run"], ["type": "changed", "markdown": "a"], ["type": "changed", "doc": 1, "seq": 1, "markdown": 3],
+            ["type": "changed", "doc": 1, "markdown": "a"], ["type": "pending", "doc": 1],
             ["type": "link", "href": String(repeating: "x", count: 5_000)],
             ["type": "picture", "id": 1, "name": "a", "data": "not base64!"],
             ["type": "picture", "id": 1, "name": "a", "data": String(repeating: "A", count: 42_000_000)],
@@ -56,6 +60,19 @@ final class EditorPageTests: XCTestCase {
         let second = sync.give("theirs")
         XCTAssertNil(sync.take(doc: first, markdown: "one!!", over: "theirs"))
         XCTAssertEqual(sync.take(doc: second, markdown: "theirs.", over: "theirs"), "theirs.")
+    }
+
+    func testWhatIsOlderThanWhatWasHeardIsNotHeard() {
+        var sync = EditorPage.Sync()
+        let first = sync.give("one")
+        XCTAssertTrue(sync.hears(doc: first, seq: 1))
+        XCTAssertTrue(sync.hears(doc: first, seq: 3))
+        // An answer to a question that was asked before the newer words were said.
+        XCTAssertFalse(sync.hears(doc: first, seq: 2))
+        XCTAssertTrue(sync.hears(doc: first, seq: 3), "the same text, posted and answered")
+        let second = sync.give("two")
+        XCTAssertFalse(sync.hears(doc: first, seq: 9))
+        XCTAssertTrue(sync.hears(doc: second, seq: 4))
     }
 
     func testTheEditorsPolicyGivesNothingAway() {

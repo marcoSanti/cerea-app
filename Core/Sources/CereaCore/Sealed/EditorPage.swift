@@ -7,8 +7,9 @@ import Foundation
 public enum EditorPage {
     /// The name of the handler the page posts to.
     public static let messageName = "cereaEditor"
-    /// A longer document is edited as Markdown only: the formatted editor would be too slow.
-    public static let longest = 1_000_000
+    /// A longer document is edited as Markdown only: the formatted editor would be too slow. It takes
+    /// longest with headings, lists and tables; `Editor/test/run.mjs` times one a little over this size.
+    public static let longest = 120_000
     /// The most one message may carry of text.
     static let textLimit = 4_000_000
     static let copyLimit = 1_000_000
@@ -53,9 +54,13 @@ public enum EditorPage {
         case loaded
         /// The document of this number is shown.
         case ready(doc: Int)
-        /// Something was typed that is not sent yet.
-        case pending(doc: Int)
-        case changed(doc: Int, markdown: String)
+        /// The document of this number could not be shown.
+        case openFailed(doc: Int)
+        /// Something was typed that is not sent yet. `seq` rises with all the page says of its text.
+        case pending(doc: Int, seq: Int)
+        case changed(doc: Int, seq: Int, markdown: String)
+        /// The text has grown past what one message may carry.
+        case tooLong(doc: Int, seq: Int)
         /// A picture added by hand, to be stored.
         case picture(id: Int, name: String, data: Data)
         /// A picture that was not taken.
@@ -78,12 +83,17 @@ public enum EditorPage {
             case "ready":
                 guard let doc = body["doc"] as? Int else { return nil }
                 self = .ready(doc: doc)
-            case "pending":
+            case "openFailed":
                 guard let doc = body["doc"] as? Int else { return nil }
-                self = .pending(doc: doc)
+                self = .openFailed(doc: doc)
+            case "pending":
+                guard let doc = body["doc"] as? Int, let seq = body["seq"] as? Int else { return nil }
+                self = .pending(doc: doc, seq: seq)
             case "changed":
-                guard let doc = body["doc"] as? Int, let markdown = text("markdown", EditorPage.textLimit) else { return nil }
-                self = .changed(doc: doc, markdown: markdown)
+                guard let doc = body["doc"] as? Int, let seq = body["seq"] as? Int, let markdown = body["markdown"] as? String
+                else { return nil }
+                self = markdown.utf8.count <= EditorPage.textLimit
+                    ? .changed(doc: doc, seq: seq, markdown: markdown) : .tooLong(doc: doc, seq: seq)
             case "picture":
                 // Base64 is four characters for three bytes.
                 guard let id = body["id"] as? Int, let name = text("name", 1_000),
@@ -128,6 +138,17 @@ public enum EditorPage {
         public private(set) var known: String?
 
         public init() {}
+
+        /// The highest number heard of what the page says of its text.
+        private var seq = 0
+
+        /// Whether this is about the shown document and not older than what was heard before: an
+        /// answer that was long on its way says nothing any more.
+        public mutating func hears(doc: Int, seq: Int) -> Bool {
+            guard doc == self.doc, seq >= self.seq else { return false }
+            self.seq = seq
+            return true
+        }
 
         /// The page is to be given this text; returns its number.
         public mutating func give(_ text: String) -> Int {

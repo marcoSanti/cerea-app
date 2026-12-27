@@ -72,6 +72,17 @@ const OSI = new Set(["MIT", "ISC", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause",
 // A package whose manifest says nothing and whose licence file does.
 const READ = { khroma: "MIT" };
 const packages = new Map();
+// Packages that declare MIT and ship no licence text: the holder, to write the text out with.
+const MIT_HOLDERS = { fastdom: "Wilson Page", "remark-math": "Junyoung Choi" };
+const mit = (holder) => `MIT License
+
+Copyright (c) ${holder}
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.`;
 for (const input of [...Object.keys(editor.metafile.inputs), ...Object.keys(mermaid.metafile.inputs)]) {
 	const found = /^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//.exec(input);
 	if (found) packages.set(found[1], null);
@@ -85,11 +96,13 @@ for (const folder of packages.keys()) {
 	// "A OR B" is fine when one of them is; "A AND B" needs both.
 	const fine = license.includes(" OR ") ? parts.some((p) => OSI.has(p)) : parts.every((p) => OSI.has(p));
 	if (!fine) refused.push(`${manifest.name}: ${license || "none"}`);
-	const text = readdirSync(join(here, folder))
+	let text = readdirSync(join(here, folder))
 		.filter((name) => /^(licen[cs]e|copying|notice)/i.test(name) && statSync(join(here, folder, name)).isFile())
 		.sort()
 		.map((name) => readFileSync(join(here, folder, name), "utf8").replace(/\r\n/g, "\n").trim())
 		.join("\n\n");
+	if (!text && license === "MIT" && MIT_HOLDERS[manifest.name]) text = mit(MIT_HOLDERS[manifest.name]);
+	if (!text) refused.push(`${manifest.name}: no licence text`);
 	const author = typeof manifest.author === "string" ? manifest.author : manifest.author?.name;
 	entries.set(`${manifest.name} ${manifest.version}`, `${license}${author ? `, ${author}` : ""}\n\n${text}`.trim());
 }

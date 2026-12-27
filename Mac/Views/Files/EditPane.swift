@@ -75,7 +75,12 @@ struct EditPane: View {
         Binding(get: { mode }, set: { next in
             Task { @MainActor in
                 await editor.collectPending()
-                mode = next
+                // Words that have not arrived would be left behind: the view stays, and says so.
+                if formatted, editor.holding {
+                    editor.unread = true
+                } else {
+                    mode = next
+                }
             }
         })
     }
@@ -110,6 +115,18 @@ struct EditPane: View {
                 Button(L("Try Again")) { Task { await editor.save() } }.controlSize(.small)
             }
         default: EmptyView()
+        }
+        if editor.holding, editor.overLong {
+            PanelNote(text: L("The document is too long to take from the formatted editor, so what you typed last is not saved. Make it shorter."),
+                      symbol: "exclamationmark.triangle")
+        } else if editor.holding, editor.unread {
+            PanelNote(text: L("The words you typed last have not arrived from the formatted editor, so they are not saved. Try again."),
+                      symbol: "exclamationmark.triangle")
+        }
+        if editor.lostWords {
+            PanelNote(text: L("The formatted editor stopped. Check the last words you typed."), symbol: "exclamationmark.triangle") {
+                Button(L("Dismiss")) { editor.lostWords = false }.controlSize(.small)
+            }
         }
         if locked {
             PanelNote(text: L("The assistant is writing. You can edit again when it has finished."), symbol: "lock")

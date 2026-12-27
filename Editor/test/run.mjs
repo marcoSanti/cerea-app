@@ -237,6 +237,97 @@ console.log("ok: an edit changes the touched block only, also with CRLF, front m
 }
 console.log("ok: read only, flush, undo, pictures, links, copy, diagrams");
 
+// What a field has not handed over yet, what arrives late, and what cannot be shown.
+{
+	const page = await openPage();
+	const picture = `![shot](cerea-file:${hash} "old")\n\nText.\n`;
+	await open(page, picture);
+	const caption = page.locator(".milkdown-image-block .caption-input");
+	await caption.click();
+	await page.keyboard.press("End");
+	const from = (await messages(page, "pending")).length;
+	await page.keyboard.type(" and new");
+	assert((await messages(page, "pending")).length > from, "typing in a caption is said");
+	// Asked at once, before the caption takes it by itself.
+	let now = await flush(page);
+	assert.equal(now.markdown, picture.replace('"old"', '"old and new"'), "caption");
+	assert(await caption.evaluate((el) => el === document.activeElement), "the keyboard stays in the caption");
+	await page.keyboard.type("!");
+	await page.waitForFunction(() => window.__messages.some((m) => m.type === "changed" && m.markdown.includes("old and new!")));
+
+	// The editor's own listener looks at its editor 200 ms after a change, also when that one is gone
+	// by then: it is let finish before each next document.
+	await page.waitForTimeout(400);
+
+	// A formula inside a sentence that was not confirmed.
+	await open(page, "Sum $a$ here.\n");
+	await page.locator(".ProseMirror [data-type=math_inline]").click();
+	await page.locator(".milkdown-latex-inline-edit .ProseMirror").click();
+	await page.keyboard.press("End");
+	await page.keyboard.type("+b");
+	assert.equal((await flush(page)).markdown, "Sum $a+b$ here.\n", "formula");
+
+	await page.waitForTimeout(400);
+
+	// Every flush is posted too, so that one that answers too late still arrives, and the numbers rise.
+	await open(page, "Words.\n");
+	await page.locator(".ProseMirror p").click();
+	await page.keyboard.press("End");
+	await page.keyboard.type(" more");
+	const first = await flush(page);
+	const second = await flush(page);
+	assert(second.seq > first.seq, "the number rises");
+	const posted = (await messages(page, "changed")).filter((m) => m.doc === doc);
+	assert(posted.some((m) => m.seq === first.seq && m.markdown === "Words. more\n"), "a flush is posted");
+	const seqs = (await page.evaluate(() => window.__messages)).map((m) => m.seq).filter(Boolean);
+	assert.deepEqual(seqs, [...seqs].sort((a, b) => a - b), "in order");
+
+	// A picture the app places itself (the document was locked, or the view left) is not put in.
+	await page.evaluate((png) => {
+		const data = new DataTransfer();
+		data.items.add(new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], "shot.png", { type: "image/png" }));
+		document.querySelector(".ProseMirror p").dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+	}, PNG.toString("base64"));
+	await page.waitForFunction(() => window.__messages.some((m) => m.type === "picture"));
+	const id = (await messages(page, "picture"))[0].id;
+	await page.evaluate(() => window.cerea.setReadonly(true));
+	await page.evaluate((i) => window.cerea.pictureElsewhere(i), id);
+	assert.equal(await page.evaluate(({ i, ref }) => window.cerea.pictureAdded(i, ref), { i: id, ref: `cerea-file:${hash}` }), false);
+	assert.equal((await flush(page)).markdown, "Words. more\n", "no picture");
+	assert.deepEqual(await messages(page, "pictureProblem"), []);
+
+	// A document that cannot be shown is said with its number.
+	await page.waitForTimeout(400);
+	await page.evaluate((o) => window.cerea.open(o).catch(() => {}), { doc: ++doc, markdown: "x", labels: null, readOnly: false, upload: false });
+	assert.deepEqual((await messages(page, "openFailed")).map((m) => m.doc), [doc]);
+	for (const m of await messages(page, "violation")) violations.push(m.what);
+	await page.context().close();
+}
+console.log("ok: caption and formula, late answers, a picture placed elsewhere, a document that cannot be shown");
+
+// The longest document the app gives the editor (`EditorPage.longest`), a quarter over, with lists
+// and tables: it opens and hands its text back within the app's waits.
+{
+	const longest = Number(/static let longest = ([\d_]+)/.exec(readFileSync(resolve(here, "../../Core/Sources/CereaCore/Sealed/EditorPage.swift"), "utf8"))[1].replaceAll("_", ""));
+	const part = (i) => `## Part ${i}\n\nThe *harbour master* writes each turn down, see [a link](https://example.org/${i}).\n\n- one of ${i} with **bold**\n- two of ${i}\n  - nested ${i}\n\n1. first\n2. second\n\n| Station | High | Low |\n|---|---|---|\n| North ${i} | 06:10 | 12:25 |\n| South | 07:00 | 13:00 |\n\n`;
+	let big = "";
+	for (let i = 0; big.length < 150_000; i++) big += part(i);
+	assert(longest <= big.length);
+	const page = await openPage();
+	let started = Date.now();
+	await open(page, big);
+	const opened = Date.now() - started;
+	await page.locator(".ProseMirror h2").first().click();
+	await page.keyboard.press("End");
+	await page.keyboard.type("x");
+	started = Date.now();
+	assert((await flush(page)).markdown.startsWith("## Part 0x\n"));
+	const flushed = Date.now() - started;
+	console.log(`${big.length} bytes of lists and tables: open ${opened} ms, flush after typing ${flushed} ms`);
+	assert(opened < 10_000 && flushed < 3_000, "within the app's waits");
+	await page.context().close();
+}
+
 assert.deepEqual(outside, [], "requests left the page");
 assert.deepEqual(errors, [], "errors of the page");
 console.log("ok: no request left the page");

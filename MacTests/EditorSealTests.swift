@@ -26,6 +26,11 @@ final class EditorSealTests: XCTestCase {
         try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
     }
 
+    private static func isPending(_ message: EditorPage.Message) -> Bool {
+        if case .pending(1, _) = message { return true }
+        return false
+    }
+
     /// The page with a document shown in it, and what it said.
     private final class Shown {
         var surface: EditorSurface!
@@ -56,7 +61,7 @@ final class EditorSealTests: XCTestCase {
         try await pause(1)
         let untouched = await shown.surface.flush()
         XCTAssertEqual(untouched?.markdown, markdown)
-        XCTAssertFalse(shown.said.contains(.pending(doc: 1)), "opening it changed it")
+        XCTAssertFalse(shown.said.contains(where: Self.isPending), "opening it changed it")
         // The diagrams' library is a second file, loaded from the page's own scheme.
         var drawn = false
         for _ in 0..<150 where !drawn {
@@ -77,7 +82,7 @@ final class EditorSealTests: XCTestCase {
         try await pause(0.05)
         let typed = await shown.surface.flush()
         XCTAssertEqual(typed?.markdown, markdown.replacingOccurrences(of: "* two\n", with: "* two typed\n"))
-        XCTAssertTrue(shown.said.contains(.pending(doc: 1)))
+        XCTAssertTrue(shown.said.contains(where: Self.isPending))
         shown.surface.close()
     }
 

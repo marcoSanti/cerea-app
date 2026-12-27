@@ -35,9 +35,16 @@ declare global {
 
 const post = (message: Message) => window.webkit?.messageHandlers?.cereaEditor?.postMessage(message);
 
-/** How long after the last change the text is sent, and how long typing without a pause waits. */
+/**
+ * How long after the last change the text is sent, and how long typing without a pause waits. Both
+ * grow when writing the text was slow the last time, up to `SLOWEST`.
+ */
 const QUIET = 250;
 const AT_MOST = 1000;
+const SLOWEST = 5000;
+/** The picture's caption takes what is typed in it a second after the last key. */
+const CAPTION = ".milkdown-image-block .caption-input";
+const CAPTION_TAKES = 1200;
 const root = () => document.getElementById("editor") as HTMLElement;
 
 interface Session {
@@ -51,6 +58,8 @@ interface Session {
 	observer: MutationObserver;
 	quiet: number;
 	since: number;
+	/** How long writing the text took the last time, in milliseconds. */
+	cost: number;
 }
 
 let session: Session | undefined;
@@ -60,6 +69,8 @@ let upload = false;
 let queue: Promise<unknown> = Promise.resolve();
 const waiting = new Map<number, { resolve(ref: string): void; reject(err: Error): void }>();
 let pictures = 0;
+/** Rises with all that is said of the text, so that the app can tell an old answer from a new one. */
+let seq = 0;
 
 /** ProseMirror's own view of the document: replaced by every change, and by nothing else. */
 function documentNode(): unknown {
@@ -79,7 +90,23 @@ function report(s: Session) {
 	clearTimeout(s.quiet);
 	s.quiet = 0;
 	s.since = 0;
-	post({ type: "changed", doc: s.doc, markdown: current(s) });
+	const started = performance.now();
+	const markdown = current(s);
+	s.cost = performance.now() - started;
+	const said = { doc: s.doc, seq: ++seq, markdown };
+	post({ type: "changed", ...said });
+	return said;
+}
+
+/** Says, once for each pause, that words are held that have not been sent. */
+function held(s: Session): number {
+	const now = performance.now();
+	if (!s.since) {
+		s.since = now;
+		post({ type: "pending", doc: s.doc, seq: ++seq });
+	}
+	clearTimeout(s.quiet);
+	return now;
 }
 
 function look(s: Session) {
@@ -87,13 +114,21 @@ function look(s: Session) {
 	const node = documentNode();
 	if (node === s.seen) return;
 	s.seen = node;
-	const now = performance.now();
-	if (!s.since) {
-		s.since = now;
-		post({ type: "pending", doc: s.doc });
-	}
-	clearTimeout(s.quiet);
-	s.quiet = window.setTimeout(() => report(s), Math.max(0, Math.min(QUIET, s.since + AT_MOST - now)));
+	const now = held(s);
+	const quiet = Math.min(SLOWEST, Math.max(QUIET, s.cost * 4));
+	const atMost = Math.min(SLOWEST * 2, Math.max(AT_MOST, s.cost * 8));
+	s.quiet = window.setTimeout(() => report(s), Math.max(0, Math.min(quiet, s.since + atMost - now)));
+}
+
+/** Takes into the document what a field of the editor has not handed over yet. */
+function commit() {
+	const field = document.activeElement;
+	if (field?.matches(CAPTION)) field.dispatchEvent(new FocusEvent("blur"));
+	// A formula inside a sentence is taken with its button.
+	field
+		?.closest(".milkdown-latex-inline-edit")
+		?.querySelector("button")
+		?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true }));
 }
 
 /** A picture from anywhere but the chat is not loaded: a box that says so stands in its place. */
@@ -142,6 +177,18 @@ function editorLabels(): EditorLabels {
 	};
 }
 
+/** How often the document shows the picture of this reference. */
+function uses(reference: string): number {
+	const node = documentNode() as
+		| { descendants(visit: (child: { attrs?: { src?: unknown } }) => void): void }
+		| undefined;
+	let count = 0;
+	node?.descendants((child) => {
+		if (child.attrs?.src === reference) count++;
+	});
+	return count;
+}
+
 async function drop() {
 	const s = session;
 	if (!s) return;
@@ -178,6 +225,7 @@ async function make(opening: Opening) {
 		observer: new MutationObserver(() => look(s)),
 		quiet: 0,
 		since: 0,
+		cost: 0,
 	};
 	session = s;
 	s.observer.observe(root(), { subtree: true, childList: true, characterData: true, attributes: true });
@@ -187,19 +235,26 @@ const api = {
 	/** Shows a document, in place of the one before. */
 	open(opening: Opening): Promise<void> {
 		const done = queue.then(() => make(opening));
-		queue = done.catch((err) => post({ type: "error", message: String(err).slice(0, 500) }));
-		return done.then(() => post({ type: "ready", doc: opening.doc }));
+		queue = done.catch(() => {});
+		return done.then(
+			() => post({ type: "ready", doc: opening.doc }),
+			(err) => {
+				post({ type: "error", message: String(err).slice(0, 500) });
+				post({ type: "openFailed", doc: opening.doc });
+			}
+		);
 	},
-	/** What the editor holds now, without waiting for the pause in typing. */
-	async flush(): Promise<{ doc: number; markdown: string } | null> {
+	/**
+	 * What the editor holds now, without waiting for the pause in typing. It is posted as well: an
+	 * answer that is too late for the caller still arrives.
+	 */
+	async flush(): Promise<{ doc: number; seq: number; markdown: string } | null> {
 		await queue;
 		const s = session;
 		if (!s) return null;
-		clearTimeout(s.quiet);
-		s.quiet = 0;
-		s.since = 0;
+		commit();
 		s.seen = documentNode();
-		return { doc: s.doc, markdown: current(s) };
+		return report(s);
 	},
 	/** What the editor itself writes for the document, for the tests of the page. */
 	raw(): string | undefined {
@@ -213,11 +268,19 @@ const api = {
 		html.classList.toggle("dark", dark);
 		for (const [name, value] of Object.entries(colors)) html.style.setProperty(name, value);
 	},
-	/** The reference of a picture the app stored; answers once it is in the text. */
-	async pictureAdded(id: number, reference: string) {
-		waiting.get(id)?.resolve(reference);
+	/** The reference of a picture the app stored; answers whether it is in the text now. */
+	async pictureAdded(id: number, reference: string): Promise<boolean> {
+		const upload = waiting.get(id);
+		if (!upload) return false;
+		const before = uses(reference);
+		upload.resolve(reference);
 		waiting.delete(id);
 		await new Promise((done) => setTimeout(done, 50));
+		return uses(reference) > before;
+	},
+	/** The app places the picture itself, later: the page is not to. */
+	pictureElsewhere(id: number) {
+		waiting.delete(id);
 	},
 	pictureFailed(id: number) {
 		waiting.get(id)?.reject(new Error("failed"));
@@ -248,6 +311,18 @@ for (const kind of ["click", "auxclick"] as const) {
 		true
 	);
 }
+
+// Words in a caption are not in the document for a second.
+document.addEventListener(
+	"input",
+	(event) => {
+		const s = session;
+		if (!s || !(event.target as Element | null)?.matches?.(CAPTION)) return;
+		held(s);
+		s.quiet = window.setTimeout(() => report(s), CAPTION_TAKES);
+	},
+	true
+);
 
 // A sealed page has no clipboard of its own: a code block's Copy goes through the app.
 Object.defineProperty(navigator, "clipboard", {

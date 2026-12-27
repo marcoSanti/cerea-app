@@ -35,13 +35,27 @@ public final class DocumentEditor {
     /// page. It gives up after a while, so that nothing waits for ever.
     @ObservationIgnored public var collect: (@MainActor () async -> Void)?
     /// Such a view holds typed words that are not in `text` yet.
-    public var holding = false
+    public var holding = false {
+        didSet { if !holding { unread = false; overLong = false } }
+    }
+    /// A save or a change of view could not get those words: said while they are held.
+    public var unread = false
+    /// They are too long to be handed over.
+    public var overLong = false
+    /// A view that was gone from the screen stopped with words it held: they are to be checked.
+    public var lostWords = false
+    /// What a view does when the edit ends.
+    @ObservationIgnored private var closing: [@MainActor () -> Void] = []
     /// The table that is edited as a grid, while one is.
     public private(set) var grid: TableEditing?
     /// A picture that is in the chat and not yet in the text.
     public struct Picture: Equatable, Sendable {
         public var alt: String
         public var reference: String
+        public init(alt: String, reference: String) {
+            self.alt = alt
+            self.reference = reference
+        }
     }
     /// Pictures on their way to the chat.
     public private(set) var adding = 0
@@ -92,14 +106,15 @@ public final class DocumentEditor {
     }
 
     /// Takes into `text` all that is not there yet. While the assistant holds the document, an open
-    /// grid and pictures stay as they are, for later.
+    /// grid and pictures stay as they are, for later. So do pictures while a view holds words: they
+    /// would change the text under it.
     public func takePending() {
         let take = pending
         pending = nil
         take?()
         guard !held, state != .locked else { return }
         takeGrid()
-        takePictures()
+        if !holding { takePictures() }
     }
 
     public func editTable(_ table: MarkdownTable) { grid = TableEditing(table) }
@@ -129,6 +144,13 @@ public final class DocumentEditor {
             }
         }
     }
+
+    /// A picture that is in the chat and that the view it was added in could not place.
+    public func keep(_ picture: Picture) {
+        if !ended { arrived.append(picture) }
+    }
+
+    public func whenClosed(_ action: @escaping @MainActor () -> Void) { closing.append(action) }
 
     /// The pictures that wait, for whoever puts them where the cursor is.
     public func takeArrived() -> [Picture] {
@@ -280,6 +302,7 @@ public final class DocumentEditor {
         }
         // Discarded while it waited.
         guard !ended else { return false }
+        if holding { unread = true }
         takePending()
         // Something that has no place in the text yet keeps the edit unsaved.
         guard text != saved else { return !dirty }
@@ -350,6 +373,9 @@ public final class DocumentEditor {
         grid = nil
         arrived = []
         ended = true
+        let actions = closing
+        closing = []
+        for action in actions { action() }
         guard let context else { return true }
         let client = context.client, conversation = conversation, identifier = identifier, key = key
         _ = await context.attempt {
