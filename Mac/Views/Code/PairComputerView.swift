@@ -157,7 +157,8 @@ struct PairComputerView: View {
                $choices.noAgentTools)
         if choices.engine != .goose {
             option(L("Keep the engine's own providers"),
-                   choices.engine == .opencode
+                   // An older server's galopin lists them only with a flag that is gone.
+                   choices.engine == .opencode && (store.pages?.revision ?? 0) >= 6
                        ? L("Leaves opencode's built-in providers enabled beside the server's models, its free models included.")
                        : L("Leaves the coding engine's built-in providers enabled beside the server's models."),
                    $choices.allowOpencodeProvider)

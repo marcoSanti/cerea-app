@@ -56,6 +56,18 @@ final class EnrollmentTests: XCTestCase {
         XCTAssertEqual(choices.advancedChanged, 1)
     }
 
+    func testOwnProvidersNeverMeetAProjectsOwnSetup() {
+        var choices = AgentEnrollment()
+        choices.allowOpencodeProvider = true
+        choices.engine = .goose
+        choices.allowProjectConfig = true
+        choices.engine = .opencode
+        XCTAssertFalse(choices.allowOpencodeProvider)
+        XCTAssertEqual(choices.flags, ["--default-group", "--allow-project-config"])
+        choices.allowOpencodeProvider = true
+        XCTAssertEqual(choices.flags, ["--default-group", "--allow-project-config"])
+    }
+
     func testOffSwitchesTheirDependents() {
         var choices = AgentEnrollment()
         choices.allowTerminal = false

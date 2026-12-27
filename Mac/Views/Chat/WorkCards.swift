@@ -192,6 +192,7 @@ struct SubAgentView: View {
             else if let failure = agent.failure {
                 Text(verbatim: failure).textFont(12, design: .monospaced).foregroundStyle(Color.warn)
                     .selectableWhenPointed().fixedSize(horizontal: false, vertical: true)
+                    .selectablePart()
             } else if let report = agent.report {
                 MarkdownText(text: report, size: 13)
             } else if phase == .working {
@@ -226,6 +227,7 @@ struct SubAgentView: View {
             Text(label).textFont(11).foregroundStyle(Color.inkFaint)
             Text(verbatim: value).textFont(12).selectableWhenPointed().lineLimit(3)
         }
+        .selectablePart()
     }
 
     private func step(_ step: ToolCallState) -> some View {

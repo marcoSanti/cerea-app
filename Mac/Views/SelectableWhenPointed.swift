@@ -154,7 +154,8 @@ private final class SelectionPointer {
         withText.remove(id)
         builtOn.remove(id)
         state.gone(id)
-        apply()
+        // Else the next move or press does it.
+        if !state.scrolling { apply() }
     }
 
     private func applyAtRest() {

@@ -8,7 +8,10 @@ public struct AgentEnrollment: Equatable, Sendable {
     /// The installer puts it here; a fresh computer does not have that folder on its PATH yet.
     static let program = "~/.local/bin/galopin"
 
-    public var engine = Engine.opencode
+    /// goose has no providers of its own: what was ticked for them is not kept out of sight.
+    public var engine = Engine.opencode {
+        didSet { if engine == .goose { (allowOpencodeProvider, noVibeSearch) = (false, false) } }
+    }
     public var installOpencode = false
     public var billToDefault = true
     public var allowTerminal = true
@@ -56,10 +59,11 @@ public struct AgentEnrollment: Equatable, Sendable {
         text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
-    /// Whether `--allow-opencode-provider` applies: goose has no providers of its own.
-    public var keepsOwnProviders: Bool { engine != .goose && allowOpencodeProvider }
+    /// Whether `--allow-opencode-provider` applies: goose has no providers of its own, and `enroll`
+    /// refuses the flag together with a project's own setup.
+    public var keepsOwnProviders: Bool { engine != .goose && allowOpencodeProvider && !allowProjectConfig }
 
-    private var vibeSearchDisabled: Bool { engine == .vibe && allowOpencodeProvider && noVibeSearch }
+    private var vibeSearchDisabled: Bool { engine == .vibe && keepsOwnProviders && noVibeSearch }
 
     /// Each flag with its value, one to a line of the command.
     public var flags: [String] {
