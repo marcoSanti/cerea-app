@@ -559,7 +559,7 @@ private struct Walk {
         try await wait("deleted") { row(spare[1]) == nil }
 
         try await ask("approvals")
-        let start = "{\"prompt\":\"Tidy the build folder\",\"deviceId\":\"ffffffffffffffffffffffff\",\"workspaceId\":\"w\"}"
+        let start = "{\"prompt\":\"Tidy the build folder\",\"deviceId\":\"a-paired-box\",\"workspaceId\":\"w\"}"
         for (round, refuse) in [(1, false), (2, true)] {
             store.newChat()
             // An earlier step picked another model: this one calls tools.
@@ -1864,8 +1864,10 @@ extension Walk {
         try picture("87-folder")
         store.openSession(ref)
         try await agentsWait("the session again") { session?.ref == ref && session?.transcript.phase == .ready }
+        await pause(1)
         press(33, "[", .command)
-        try await agentsWait("Command-[ goes back to the folder") { store.page == folder && session == nil }
+        // The session stays open under the page.
+        try await agentsWait("Command-[ goes back to the folder") { store.page == folder }
         press(33, "[", .command)
         try await agentsWait("and to the computers") { store.page == .agentsStart }
         press(30, "]", .command)

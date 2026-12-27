@@ -90,6 +90,7 @@ final class MacDelegate: NSObject, NSApplicationDelegate {
         #if DEBUG
         if PictureRunner.folder != nil { PictureRunner.start() }
         #endif
+        Self.keepShortcutsCurrent()
         guard LoginItem.openedTheApp else { return }
         Self.startingHidden = true
         Self.closeMainWindow()
@@ -101,6 +102,20 @@ final class MacDelegate: NSObject, NSApplicationDelegate {
                 try? await Task.sleep(for: .milliseconds(100))
             }
             Self.startingHidden = false
+        }
+    }
+
+    /// SwiftUI brings a menu's items up to date only when the menu opens: until then a command that was
+    /// disabled stays so for its shortcut too. So they are brought up to date before a shortcut is looked up.
+    @MainActor private static func keepShortcutsCurrent() {
+        // For as long as the app runs.
+        _ = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if event.modifierFlags.contains(.command) {
+                MainActor.assumeIsolated {
+                    for menu in NSApp.mainMenu?.items.compactMap(\.submenu) ?? [] { menu.delegate?.menuNeedsUpdate?(menu) }
+                }
+            }
+            return event
         }
     }
 
