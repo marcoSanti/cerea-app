@@ -107,6 +107,9 @@ struct ComputerChoices: Codable, Equatable {
         var foldersWaiting = false
         /// A new pairing the server has not yet listed for this account: no folders are added.
         var unverified = false
+        /// While unverified: the sign-in provider named another address for it, so only the server
+        /// seeing it online counts.
+        var accountDoubted = false
         /// Being made again with (`on`) or without (`off`) coding agents: until galopin has saved
         /// the new pairing, the one from before is put back.
         var switching: String?
@@ -142,6 +145,7 @@ struct ComputerChoices: Codable, Equatable {
             foldersPending = try c.decodeIfPresent(Bool.self, forKey: .foldersPending) ?? false
             foldersWaiting = try c.decodeIfPresent(Bool.self, forKey: .foldersWaiting) ?? false
             unverified = try c.decodeIfPresent(Bool.self, forKey: .unverified) ?? false
+            accountDoubted = try c.decodeIfPresent(Bool.self, forKey: .accountDoubted) ?? false
             switching = try c.decodeIfPresent(String.self, forKey: .switching)
             proving = try c.decodeIfPresent(String.self, forKey: .proving)
             askBrowser = try c.decodeIfPresent(Bool.self, forKey: .askBrowser) ?? false

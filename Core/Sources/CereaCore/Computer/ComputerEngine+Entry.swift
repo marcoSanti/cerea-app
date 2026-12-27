@@ -56,47 +56,51 @@ extension ComputerEngine {
     func pairingReady(_ client: GalopinClient, since: Int) async -> Bool {
         guard let record = connected, !record.takenOver else { return true }
         let directory = record.directory
-        let shape = PairingStamp.shape(directory), digest = PairingStamp.digest(directory)
+        let shape = PairingStamp.shape(directory)
         guard let seen = record.seen else {
-            readDigest = digest
             update { $0.seen = shape }
             return true
         }
-        let remade = seen != shape
-        // galopin writes the file again when it renews its tokens: only the account is asked then.
-        guard remade || (readDigest != nil && readDigest != digest) else {
-            readDigest = digest
-            return true
-        }
+        // Tokens galopin renewed leave it as it was: nothing is asked of anyone.
+        guard seen != shape else { return true }
         let mine = epoch
         readPairing()
         readCoding()
         let file = directory + "/credentials.json"
-        let elsewhere = await signedInElsewhere(file)
-        guard mine == epoch, since == stops, self.client === client, connected?.directory == directory else { return false }
-        if elsewhere {
-            forgetOtherAccounts()
-            return false
+        func stillWanted() -> Bool {
+            mine == epoch && since == stops && self.client === client && connected?.directory == directory
         }
-        if remade {
-            // Whose it is, the server shows: until then it shares no folder, as a new pairing.
-            do { try PairingBackup.holdSharesForPairing(directory) } catch {
-                problem = .other
-                run = .off
+        // An address can change at the sign-in provider, so another one alone says little: the
+        // server's list decides. One it doesn't list for this account either is never run.
+        let elsewhere = await signedInElsewhere(file)
+        guard stillWanted() else { return false }
+        if elsewhere {
+            let machines = await listedMachines()
+            guard stillWanted() else { return false }
+            if let machines, !machines.contains(Pairing.machineID(credentialsFile: file) ?? "") {
+                forgetOtherAccounts()
                 return false
             }
-            update { $0.unverified = true }
-            coding.confirmation = .unknown
-            unlistedSince = nil
-            link.reset()
-            await readFolders()
-            guard mine == epoch, since == stops, self.client === client else { return false }
-            if codingAgents, let engine = missingEngine(Pairing.Credentials.read(file)?.engine) {
-                guard await installBeforeStart(engine, since: since) else { return false }
-                guard self.client === client else { return false }
-            }
         }
-        readDigest = PairingStamp.digest(directory)
+        // Whose it is, the server shows: until then it shares no folder, as a new pairing.
+        do { try PairingBackup.holdSharesForPairing(directory) } catch {
+            problem = .other
+            run = .off
+            return false
+        }
+        update {
+            $0.unverified = true
+            $0.accountDoubted = $0.accountDoubted || elsewhere
+        }
+        coding.confirmation = .unknown
+        unlistedSince = nil
+        link.reset()
+        await readFolders()
+        guard mine == epoch, since == stops, self.client === client else { return false }
+        if codingAgents, let engine = missingEngine(Pairing.Credentials.read(file)?.engine) {
+            guard await installBeforeStart(engine, since: since) else { return false }
+            guard self.client === client else { return false }
+        }
         update { $0.seen = shape }
         changed()
         return true
@@ -154,13 +158,6 @@ enum PairingStamp {
         let c = Pairing.Credentials.read(file)
         let parts = [c?.cerea, c?.issuer, c?.clientID, c?.mode, c?.engine, Pairing.machineID(credentialsFile: file)]
         return Digest256.hex(of: Data(parts.map { $0 ?? "" }.joined(separator: "\n").utf8))
-    }
-
-    /// The files as they are, tokens included (a hash, kept in memory only).
-    static func digest(_ directory: String) -> String {
-        var data = (try? Data(contentsOf: URL(fileURLWithPath: directory + "/credentials.json"))) ?? Data()
-        data.append(Data((Pairing.machineID(credentialsFile: directory + "/credentials.json") ?? "").utf8))
-        return Digest256.hex(of: data)
     }
 }
 #endif

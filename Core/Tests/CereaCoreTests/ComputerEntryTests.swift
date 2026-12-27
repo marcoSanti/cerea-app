@@ -188,7 +188,9 @@ extension ComputerEngineTests {
         await until("online") { e.state.phase == online && !e.state.busy && e.state.codingAgents }
     }
 
-    func testAnotherAccountsSignInInTheFolderIsSetAsideAndNeverRun() async throws {
+    /// Connected with a shared folder, the pairing then held by Terminal while the provider's
+    /// address for whoever it is becomes another one.
+    private func heldThenAnotherAddress() async throws -> (ComputerEngine, Process) {
         agentsWorld()
         let flag = dir + "/other-email"
         var env = environment()
@@ -199,8 +201,13 @@ extension ComputerEngineTests {
         let holder = try await terminal(own)
         await until("held") { held(e) }
         try write("", to: flag)
-        // The same fields as before: only the tokens tell that it was made again.
-        try write(credentials(origin).replacingOccurrences(of: "\"r\"", with: "\"theirs\""), to: file)
+        return (e, holder)
+    }
+
+    func testAnotherAccountsSignInInTheFolderIsSetAsideAndNeverRun() async throws {
+        let (e, holder) = try await heldThenAnotherAddress()
+        try write(enrolled("opencode", token: "theirs"), to: file)
+        try write(otherMachine, to: own + "/machine-id")
         let started = runs.count
         try await release(holder)
         await until("set aside") { e.state.problem == .otherAccount && !e.state.busy }
@@ -208,6 +215,43 @@ extension ComputerEngineTests {
         XCTAssertFalse(exists(file))
         XCTAssertTrue(exists(own + "/files.json"), "this account's folders stay")
         XCTAssertEqual(runs.count, started)
+    }
+
+    func testAnotherAddressForAListedComputerWaitsForItToBeOnline() async throws {
+        let (e, holder) = try await heldThenAnotherAddress()
+        server.set { $0.offline = ["c1"] }
+        try write(enrolled("opencode"), to: file)
+        try await release(holder)
+        await until("run without folders") { alive.count == 1 && e.state.codingAgents && e.state.foldersHeld }
+        try await look(e)
+        XCTAssertEqual(records["s\nu1"]?.unverified, true)
+        XCTAssertFalse(exists(own + "/files.json"))
+        server.set { $0.offline = [] }
+        e.computerFeed()
+        await until("this account's after all") {
+            records["s\nu1"]?.unverified == false && exists(own + "/files.json") && e.state.folders.count == 1
+        }
+        XCTAssertNil(e.state.problem)
+    }
+
+    func testWithNoFolderAnotherAddressStillWaitsForItToBeOnline() async throws {
+        agentsWorld()
+        var env = environment()
+        env.signedInEmail = { [flag = dir + "/other-email"] _ in
+            FileManager.default.fileExists(atPath: flag) ? "bo@x.org" : "ada@x.org"
+        }
+        let e = await connected(env)
+        let holder = try await terminal(own)
+        await until("held") { held(e) }
+        try write("", to: dir + "/other-email")
+        server.set { $0.offline = ["c1"] }
+        try write(enrolled("opencode"), to: file)
+        try await release(holder)
+        await until("run") { alive.count == 1 && e.state.codingAgents && e.unlistedSince != nil }
+        uptime.advance(61)
+        e.computerFeed()
+        await until("given up") { e.state.problem == .otherAccount && !e.state.busy }
+        XCTAssertFalse(exists(file))
     }
 
     func testAPairingMadeAgainThatTheServerDoesNotListGetsNoFolder() async throws {
@@ -275,13 +319,28 @@ extension ComputerEngineTests {
     }
 
     func testRenewedTokensAreNotANewPairing() async throws {
-        let e = await connected()
+        agentsWorld()
+        let asked = dir + "/asked", flag = dir + "/other-email"
+        var env = environment()
+        env.signedInEmail = { _ in
+            let file = FileHandle(forWritingAtPath: asked)
+            _ = try? file?.seekToEnd()
+            try? file?.write(contentsOf: Data("x".utf8))
+            return FileManager.default.fileExists(atPath: flag) ? "bo@x.org" : "ada@x.org"
+        }
+        try write("", to: asked)
+        let e = await connected(env)
         e.stop()
         await until { alive.isEmpty }
+        let before = read(asked)
+        try write("", to: flag)
         try write(credentials(origin).replacingOccurrences(of: "\"r\"", with: "\"renewed\""), to: file)
         e.start()
         await until("online") { e.state.phase == online && !e.state.busy }
+        XCTAssertEqual(read(asked), before, "the provider was not asked")
         XCTAssertEqual(records["s\nu1"]?.unverified, false)
+        XCTAssertNil(e.state.problem)
+        XCTAssertTrue(exists(file))
     }
 
     // MARK: Listed twice
@@ -385,6 +444,28 @@ extension ComputerEngineTests {
         XCTAssertFalse(exists(defaultDirectory + "/credentials.json"))
     }
 
+    func testARemovalWhoseAnswerWasLostIsFinishedAtTheNextTry() async throws {
+        let (e, _) = try await listedTwice()
+        server.set { $0.deleteLost = true }
+        e.keepThisConnection()
+        await until("said") { e.state.problem != nil && !e.state.busy }
+        XCTAssertEqual(server.removed, ["c2"])
+        XCTAssertTrue(exists(defaultDirectory + "/credentials.json"))
+        e.keepThisConnection()
+        await until("done") { e.state.listedTwice == nil && !e.state.busy }
+        XCTAssertNil(e.state.problem)
+        XCTAssertFalse(exists(defaultDirectory + "/credentials.json"))
+    }
+
+    func testAnOtherTheServerForgotByItselfIsLeftAsItIs() async throws {
+        let (e, running) = try await listedTwice()
+        server.set { $0.computers.removeAll { $0.id == "c2" } }
+        e.keepThisConnection()
+        await until("said") { e.state.problem == .twinUnlisted && !e.state.busy }
+        XCTAssertTrue(running!.isRunning)
+        XCTAssertTrue(exists(defaultDirectory + "/credentials.json"))
+    }
+
     func testSigningOutOrQuittingAsTheOtherIsBeingRemovedRemovesNothing() async throws {
         var env = environment()
         env.settle = 1
@@ -448,6 +529,54 @@ extension ComputerEngineTests {
         await until("removed") { server.removed == ["c1"] && records["s\nu1"]?.replacing == nil }
         XCTAssertFalse(exists(own))
         XCTAssertNil(again.state.listedTwice)
+    }
+
+    /// Switched to the other one, which the server does not see yet.
+    private func replacing() async throws -> ComputerEngine {
+        let (e, _) = try await listedTwice()
+        server.set { $0.offline = ["c2"] }
+        e.useOtherConnection()
+        await until("switched") { records["s\nu1"]?.takenOver == true && !e.state.busy && alive.count == 1 }
+        return e
+    }
+
+    func testDisconnectingAsTheReplacedEntryIsBeingRemovedStillDisconnects() async throws {
+        let e = try await replacing()
+        server.set {
+            $0.deleteDelay = 0.5
+            $0.offline = []
+        }
+        e.computerFeed()
+        await until("removing") { server.deletesAsked == 1 }
+        e.disconnect()
+        await until("both") {
+            Set(server.removed) == ["c1", "c2"] && e.state.phase == .notConnected(existing: nil) && !e.state.busy
+        }
+        XCTAssertEqual(server.deletesAsked, 2, "the replaced one was asked for once")
+        XCTAssertFalse(exists(own))
+        XCTAssertNil(e.state.problem)
+    }
+
+    func testTheReplacedEntryIsLeftWhileAnotherHoldsItsPairing() async throws {
+        let e = try await replacing()
+        let holder = try await terminal(own)
+        server.set { $0.offline = [] }
+        try await look(e)
+        await until("up") { e.state.phase == online }
+        try await look(e)
+        XCTAssertEqual(server.removed, [])
+        XCTAssertTrue(exists(file))
+        e.disconnect()
+        await until("said") { e.state.problem != nil && !e.state.busy }
+        XCTAssertEqual(server.removed, [])
+        try await release(holder)
+        e.computerFeed()
+        e.start()
+        await until("removed") {
+            e.computerFeed()
+            return server.removed == ["c1"] && records["s\nu1"]?.replacing == nil
+        }
+        XCTAssertFalse(exists(own))
     }
 
     func testDisconnectingWhileOneIsBeingReplacedRemovesBoth() async throws {

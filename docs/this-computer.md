@@ -90,12 +90,15 @@ galopin, holds the lock while the user signs in, and leaves the same machine id.
   sign-out and quit end it.
 - The record keeps a hash of what names the pairing (server, sign-in provider, client, mode, engine,
   machine id), never its tokens. Before a start of the app's own pairing, and before galopin's own
-  restart, it is compared. When it differs, the pairing is read again, counts as new (no shared
-  folder until the server lists it for this account; one it doesn't list is set aside), and a missing
-  goose or Vibe is installed first, with its progress. A failed install leaves the connection failed:
-  Install or Start tries again. Stop ends the install.
-- When only the file's bytes differ (renewed tokens, or the same kind of pairing made again), the
-  sign-in provider is asked whose it is. Another account's email sets the credentials aside.
+  restart, it is compared. Renewed tokens leave it the same, and nothing is asked of anyone. When it
+  differs, the pairing is read again, counts as new (no shared folder until the server lists it for
+  this account; one it doesn't list is set aside), and a missing goose or Vibe is installed first,
+  with its progress. A failed install leaves the connection failed: Install or Start tries again.
+  Stop ends the install.
+- The sign-in provider is asked whose a changed pairing is. An address can change there, so another
+  email alone does not set it aside: the server's list decides. One the list doesn't have for this
+  account either is set aside without being run. Otherwise it runs without shared folders, and counts
+  only once the server shows it online.
 - A server that can't be reached does not delay the start: the pairing runs without shared folders
   until the server answers.
 
@@ -108,11 +111,15 @@ twice". It is looked for once after connecting or launching, with the list just 
 - "Keep This App's Connection": after a confirmation, the other galopin is stopped, its computer is
   removed on the server, and its `credentials.json` is renamed as at Disconnect. A galopin that
   can't be stopped, or that starts again, means nothing is removed (the question about a background
-  service is asked again where there is one). A removal that fails halfway can be pressed again.
+  service is asked again where there is one). A removal that fails halfway can be pressed again, also
+  when the server forgot the computer and its answer was lost: the next try finishes here. One the
+  server stopped listing by itself is left as it is.
 - "Use the Other One": as "take over", from a connected state: a missing engine is installed, the
   other galopin is stopped and this app runs that pairing. The app's own computer is removed on the
   server, and its directory set aside, only once the other one is online here (`replacing` in the
-  record, so a later launch finishes it). Its shared folders and connectors are not moved.
+  record, so a later launch finishes it). Nothing of it is removed while another galopin holds its
+  pairing. Disconnect removes it first, and waits for a removal already under way. Its shared folders
+  and connectors are not moved.
 - "Not Now" is remembered for that other computer and leaves a small link. "Connect This Mac on Its
   Own" counts as "Not Now".
 

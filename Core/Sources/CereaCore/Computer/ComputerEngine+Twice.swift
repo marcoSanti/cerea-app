@@ -19,6 +19,8 @@ extension ComputerEngine {
         var offer: ComputerState.ExistingPairing
         /// The server has forgotten it: only its sign-in file is left to set aside.
         var removed = false
+        /// The server was asked to forget it; the answer may have been lost.
+        var removalAttempted = false
     }
 
     static func machineHash(_ machine: String) -> String { Digest256.hex(of: Data(machine.utf8)) }
@@ -66,7 +68,7 @@ extension ComputerEngine {
         enqueue { [weak self] in await self?.removeTwin() }
     }
 
-    private func refuseTwice(_ why: String) {
+    func refuseTwice(_ why: String) {
         problem = .listedTwice(why)
         changed()
     }
@@ -76,7 +78,8 @@ extension ComputerEngine {
         guard let found = twin, let record = connected, !record.takenOver, let server, let api = account?.client else { return }
         let other = found.other
         let file = other.directory + "/credentials.json"
-        if !found.removed {
+        var forgotten = found.removed
+        if !forgotten {
             guard Pairing.check(credentialsFile: file, server: server) == .ok,
                   Pairing.machineID(credentialsFile: file) == other.machine, other.machine != machineID else {
                 twin = nil
@@ -85,18 +88,26 @@ extension ComputerEngine {
             let machines = await listedMachines()
             guard mine == epoch else { return }
             guard let machines else { return refuseTwice("Your server can't be reached, so nothing was changed.") }
-            guard machines.contains(other.machine) else {
-                twin = nil
-                return refuseTwice("Your server no longer lists the other connection, so nothing was removed.")
+            if !machines.contains(other.machine) {
+                guard found.removalAttempted else {
+                    twin = nil
+                    problem = .twinUnlisted
+                    return changed()
+                }
+                // The removal tried before took effect.
+                forgotten = true
+                twin?.removed = true
             }
         }
         // The server's entry goes only once nothing runs it.
         guard await stopTwin(file) else { return }
         guard mine == epoch else { return }
-        if !found.removed {
+        if !forgotten {
             do {
                 let all = try await pages { try await api.computers(cursor: $0) }
                 for entry in all where entry.machineId == other.machine {
+                    guard mine == epoch else { return }
+                    twin?.removalAttempted = true
                     do { try await api.remove(computer: entry.id) } catch let error as APIError where error.status == 404 {}
                 }
             } catch {
@@ -214,9 +225,24 @@ extension ComputerEngine {
     /// Removes the pairing being replaced, on the server and then here. False, and why said, when
     /// it could not: tried again at the next look.
     func removeReplaced() async -> Bool {
+        if let underWay = replacedRemoval { return await underWay.value }
+        guard connected?.replacing != nil else { return true }
+        let mine = epoch
+        let task = Task { @MainActor [weak self] in
+            let done = await self?.removeReplacedNow() ?? false
+            if self?.epoch == mine { self?.replacedRemoval = nil }
+            return done
+        }
+        replacedRemoval = task
+        return await task.value
+    }
+
+    private func removeReplacedNow() async -> Bool {
         let mine = epoch
         guard let record = connected, let old = record.replacing, let api = account?.client else { return true }
         let file = old + "/credentials.json"
+        // Another galopin holds it (an enroll in Terminal): nothing is removed under it.
+        guard InstanceLock.holder(credentialsFile: file) == nil else { return false }
         let kept = "Your server still lists this app's earlier connection. It is removed at the next try."
         if let id = Pairing.machineID(credentialsFile: file), id != machineID {
             do {

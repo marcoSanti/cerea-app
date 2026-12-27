@@ -76,13 +76,13 @@ public final class ComputerEngine: ComputerActions {
     var lockWatch: Task<Void, Never>?
     /// Starts made since the lock was last seen held: each waits longer.
     var lockTries = 0
-    /// The bytes of the pairing as last read here (a hash).
-    var readDigest: String?
     /// An engine is being installed before the connection starts: Stop ends it.
     var installingForStart = false
     /// Another pairing on this Mac for the same server and account, beside this app's own.
     var twin: Twin?
     var lookedForTwin = false
+    /// The removal of a replaced connection under way: whoever else asks waits for it.
+    var replacedRemoval: Task<Bool, Never>?
     var signingIn = false
     var connectorSignIns: [String: Task<Void, Never>] = [:]
     var changing: Set<String> = []
@@ -248,7 +248,7 @@ public final class ComputerEngine: ComputerActions {
     func reset() {
         epoch += 1
         retire()
-        lockTries = 0; readDigest = nil; installingForStart = false; twin = nil; lookedForTwin = false
+        lockTries = 0; replacedRemoval = nil; installingForStart = false; twin = nil; lookedForTwin = false
         endInstall(); engineInstall = nil
         takingOver = false; takeOverInstall = nil; changingPlan = false; signInMissingAtStart = false
         link.reset()
@@ -406,7 +406,7 @@ public final class ComputerEngine: ComputerActions {
         save()
         computer = nil; folders = []; files = nil; listed = []; codingAgents = false
         coding.confirmation = .unknown; coding.ownPlan = nil; coding.restartForSignIn = false; unprovenSince = nil
-        readDigest = nil; twin = nil; lookedForTwin = false
+        twin = nil; lookedForTwin = false
         wanted = [:]; next = [:]; misses = 0; unlistedSince = nil
     }
 
@@ -729,7 +729,8 @@ public final class ComputerEngine: ComputerActions {
         // With folders held, an old row of this account that is offline says nothing about the new
         // pairing: only one that is online does.
         let held = PairingBackup.holdsShares(record.directory)
-        if let computer, computer.online || !held {
+        // Signed in under another address: a row that is only listed may be the one from before.
+        if let computer, computer.online || (!held && !record.accountDoubted) {
             unlistedSince = nil
             if held {
                 let mine = epoch
@@ -742,7 +743,10 @@ public final class ComputerEngine: ComputerActions {
                 await readFolders()
                 guard mine == epoch, connected?.directory == record.directory else { return }
             }
-            update { $0.unverified = false }
+            update {
+                $0.unverified = false
+                $0.accountDoubted = false
+            }
             return
         }
         // The server knows a new computer once galopin has reached it: before that, not being
@@ -1301,7 +1305,13 @@ public final class ComputerEngine: ComputerActions {
         await stopped()
         guard mine == epoch, connected != nil, let api = account?.client else { return }
         // A connection still being replaced goes first: left behind, it would be used again.
-        guard await removeReplaced(), mine == epoch, let record = connected else { return }
+        guard await removeReplaced() else {
+            if mine == epoch, problem == nil {
+                refuseTwice("This app's earlier connection is in use, so nothing was removed. Quit whatever uses it, then disconnect again.")
+            }
+            return
+        }
+        guard mine == epoch, let record = connected else { return }
         // The server first: with the pairing gone this computer could not be found again.
         do {
             if let id = machineID {

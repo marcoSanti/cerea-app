@@ -106,6 +106,8 @@ public struct ComputerState: Equatable, Sendable {
         case takeOverFailed(String)
         /// One of this Mac's two entries could not be removed.
         case listedTwice(String)
+        /// The second entry was gone from the server's list before anything was removed here.
+        case twinUnlisted
         /// This computer was removed or revoked on the server. The phase is `notConnected`: connect again.
         case removed
         /// The server does not list the pairing (another app's, or one just made) for this account.
