@@ -13,18 +13,38 @@ extension EnvironmentValues {
     }
 }
 
+/// The part of a transcript that a text is in, and if its texts are selectable now.
+struct SelectablePart: Equatable {
+    let id: Namespace.ID
+    let on: Bool
+}
+
+private struct SelectablePartKey: EnvironmentKey { static let defaultValue: SelectablePart? = nil }
+
+extension EnvironmentValues {
+    var selectablePart: SelectablePart? {
+        get { self[SelectablePartKey.self] }
+        set { self[SelectablePartKey.self] = newValue }
+    }
+}
+
 extension View {
-    /// `.textSelection(.enabled)` for a text of a chat, put directly on the text: in a transcript it
-    /// is on while the pointer is over the text or it was the last one pressed (`PointedSelection`).
-    /// Turning it rebuilds what this is put on, and nothing around it.
+    /// `.textSelection(.enabled)` for a text of a chat, put directly on the text: within a
+    /// `selectablePart()` it is on while that part is pointed at or was the last one pressed. Turning
+    /// it rebuilds what this is put on, and nothing around it.
     func selectableWhenPointed() -> some View { modifier(SelectableWhenPointed()) }
+
+    /// In a transcript, a part whose texts become selectable together (`PointedSelection`): small enough
+    /// that turning them is not felt, and few enough that following the pointer over them costs a scroll
+    /// nothing. Parts are not put inside one another.
+    func selectablePart() -> some View { modifier(FollowsPointer()) }
 }
 
 struct SelectableWhenPointed: ViewModifier {
     #if DEBUG
     /// Every text selectable all the time, as before: for measuring one against the other.
     static var alwaysSelectable = ProcessInfo.processInfo.environment["CEREA_ALWAYS_SELECTABLE"] != nil
-    /// For the walk: how often the pointer came to a text or left it, how often one was turned on or
+    /// For the walk: how often the pointer came to a part or left it, how often one was turned on or
     /// off, and how often a press had it done in time and too late.
     static var hovers = 0
     static var turns = 0
@@ -32,6 +52,19 @@ struct SelectableWhenPointed: ViewModifier {
     static var lateTurns = 0
     #endif
 
+    @Environment(\.selectablePart) private var part
+
+    func body(content: Content) -> some View {
+        let _ = part.map { SelectionPointer.shared.built($0) }
+        Group {
+            if part?.on ?? true { content.textSelection(.enabled) } else { content }
+        }
+        // A row that comes back may keep its build.
+        .onAppear { if let part { SelectionPointer.shared.built(part) } }
+    }
+}
+
+private struct FollowsPointer: ViewModifier {
     @Environment(\.selectsWhenPointed) private var pointed
     /// VoiceOver reads and selects without a pointer.
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -40,48 +73,46 @@ struct SelectableWhenPointed: ViewModifier {
 
     private var always: Bool {
         #if DEBUG
-        if Self.alwaysSelectable { return true }
+        if SelectableWhenPointed.alwaysSelectable { return true }
         #endif
-        return !pointed || voiceOver
+        return voiceOver
     }
 
     func body(content: Content) -> some View {
-        if always {
-            content.textSelection(.enabled)
+        if pointed, !always {
+            content
+                .environment(\.selectablePart, SelectablePart(id: id, on: on))
+                .contentShape(Rectangle())
+                .onHover { over in SelectionPointer.shared.hover(id, over) { on = $0 } }
+                .onDisappear { SelectionPointer.shared.gone(id) }
         } else {
-            let _ = SelectionPointer.shared.built(id, on)
-            // A stack of one: the pointer is followed by something that stays when the text is rebuilt.
-            ZStack {
-                if on { content.textSelection(.enabled) } else { content }
-            }
-            .contentShape(Rectangle())
-            .onHover { over in SelectionPointer.shared.hover(id, over) { on = $0 } }
-            // A row that comes back may keep its build.
-            .onAppear { SelectionPointer.shared.built(id, on) }
-            .onDisappear { SelectionPointer.shared.gone(id) }
+            content
         }
     }
 }
 
-/// Follows the pointer, the buttons and scrolling for all transcripts, and turns texts on and off.
+/// Follows the pointer, the buttons and scrolling for all transcripts, and turns parts on and off.
 @MainActor
 private final class SelectionPointer {
     static let shared = SelectionPointer()
 
     private var state = PointedSelection<Namespace.ID>()
-    /// How to turn each text that matters now: the one under the pointer and the selectable ones.
+    /// How to turn each part that matters now: the one under the pointer and the selectable ones.
     private var turn: [Namespace.ID: (Bool) -> Void] = [:]
     private var on: Set<Namespace.ID> = []
-    /// The texts whose latest build was the selectable one.
+    /// The parts that have text, and those whose texts were last built selectable.
+    private var withText: Set<Namespace.ID> = []
     private var builtOn: Set<Namespace.ID> = []
-    /// The window of the text under the pointer.
+    /// The window of the part under the pointer.
     private weak var underWindow: NSWindow?
     /// Nothing is turned while a button is down on a text that could not be turned in time.
     private var untilUp = false
     private var watching = false
     private var lastScroll = Date.distantPast
-    private var waiting = false
-    /// A scroll has ended when nothing of it came for this long, seconds.
+    private var resting: DispatchWorkItem?
+    /// A pointer that only passes turns nothing, seconds.
+    private static let rest = 0.06
+    /// The hand that scrolls may move the pointer a little, seconds.
     private static let still = 0.15
 
     func hover(_ id: Namespace.ID, _ over: Bool, set: @escaping (Bool) -> Void) {
@@ -97,17 +128,28 @@ private final class SelectionPointer {
         } else {
             state.left(id)
         }
-        apply()
+        applyAtRest()
     }
 
-    func built(_ id: Namespace.ID, _ selectable: Bool) {
-        if selectable { builtOn.insert(id) } else { builtOn.remove(id) }
+    /// Said by each text as it is built.
+    func built(_ part: SelectablePart) {
+        withText.insert(part.id)
+        if part.on { builtOn.insert(part.id) } else { builtOn.remove(part.id) }
     }
 
     func gone(_ id: Namespace.ID) {
+        withText.remove(id)
         builtOn.remove(id)
         state.gone(id)
         apply()
+    }
+
+    private func applyAtRest() {
+        guard state.selectable != on else { return }
+        resting?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.apply() }
+        resting = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.rest, execute: work)
     }
 
     private func apply() {
@@ -134,8 +176,8 @@ private final class SelectionPointer {
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) { apply() }
-        // Also a text that the pointer turned on just before, and that has not been built since.
-        guard let id = state.under, on.contains(id), !builtOn.contains(id),
+        // Also a part that the pointer turned on just before, and that has not been built since.
+        guard let id = state.under, withText.contains(id), on.contains(id), !builtOn.contains(id),
               let root = event.window?.contentView else { return }
         var view = root.hitTest(event.locationInWindow)
         while let each = view {
@@ -196,8 +238,9 @@ private final class SelectionPointer {
         case .mouseMoved:
             // The button's release went elsewhere, as to a menu.
             if untilUp { untilUp = false; apply() }
-            guard state.scrolling || state.pointed != state.under else { return }
+            guard state.scrolling || state.pointed != state.under, -lastScroll.timeIntervalSinceNow > Self.still else { return }
             state.moved()
+            return applyAtRest()
         case .leftMouseDown, .rightMouseDown:
             // A scroller moves the view and leaves a selection as it is.
             if event.window?.contentView?.hitTest(event.locationInWindow) is NSScroller { return }
@@ -216,25 +259,10 @@ private final class SelectionPointer {
         default:
             return
         }
-        apply()
     }
 
     private func scrolled() {
         lastScroll = Date()
         state.scrolled()
-        if !waiting { settle(after: Self.still) }
-    }
-
-    private func settle(after delay: Double) {
-        waiting = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            guard let self else { return }
-            let left = Self.still + lastScroll.timeIntervalSinceNow
-            if left > 0.005 { return settle(after: left) }
-            waiting = false
-            guard state.scrolling else { return }
-            state.settled()
-            apply()
-        }
     }
 }

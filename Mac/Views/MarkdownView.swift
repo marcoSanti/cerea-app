@@ -8,6 +8,8 @@ struct MarkdownText: View {
     /// Still being written.
     var streaming = false
     @Environment(\.textScale) private var scale
+    @Environment(\.selectsWhenPointed) private var pointed
+    @Environment(\.selectablePart) private var part
 
     var body: some View {
         let read = MarkdownCache.groups(text, growing: streaming)
@@ -15,12 +17,23 @@ struct MarkdownText: View {
         // A code block is coloured when it closes.
         let open = read.openCode
         VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
-                view(for: group, at: index, open: open && index == groups.count - 1,
-                     growing: streaming && index == groups.count - 1)
+            if pointed, part == nil {
+                ForEach(PointedSelection<Int>.parts(of: groups.map(\.weight)), id: \.lowerBound) { range in
+                    VStack(alignment: .leading, spacing: 10) { views(for: groups, in: range, open: open) }
+                        .selectablePart()
+                }
+            } else {
+                views(for: groups, in: groups.indices, open: open)
             }
         }
         .foregroundStyle(color)
+    }
+
+    private func views(for groups: [MarkdownGroup], in range: Range<Int>, open: Bool) -> some View {
+        ForEach(Array(zip(range, groups[range])), id: \.0) { index, group in
+            view(for: group, at: index, open: open && index == groups.count - 1,
+                 growing: streaming && index == groups.count - 1)
+        }
     }
 
     /// `keep`: false for words still being written, which are different the next moment.

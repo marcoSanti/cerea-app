@@ -1,13 +1,13 @@
-/// Which texts of a transcript can be selected. SwiftUI gives each selectable text an AppKit view, and
-/// every turn of a scroll goes through all of them, so a text is selectable only where the user is about
-/// to select: the one the pointer is over, and the one last pressed, which may hold a selection. Never
-/// more than these two.
+/// Which parts of a transcript have selectable text. SwiftUI gives each selectable text an AppKit view,
+/// and every turn of a scroll goes through all of them, so text is selectable only where the user is about
+/// to select: in the part the pointer is over, and in the one last pressed, which may hold a selection.
+/// Never in more than these two.
 public struct PointedSelection<ID: Hashable> {
-    /// The text the pointer is over, selectable or not.
+    /// The part the pointer is over, selectable or not.
     public private(set) var under: ID?
     /// The one made selectable because the pointer came to it.
     public private(set) var pointed: ID?
-    /// The one pressed last: it keeps its selection until another text is pressed.
+    /// The one pressed last: it keeps its selection until another part is pressed.
     public private(set) var held: ID?
     /// What comes under the pointer now was moved there, not pointed at.
     public private(set) var scrolling = false
@@ -16,35 +16,52 @@ public struct PointedSelection<ID: Hashable> {
 
     public var selectable: Set<ID> { Set([pointed, held].compactMap { $0 }) }
 
-    /// The pointer is over `id`: it moved there, or the text moved under it.
+    /// The pointer is over `id`: it moved there, or the part moved under it.
     public mutating func entered(_ id: ID) {
         under = id
         if !scrolling { pointed = id }
     }
 
+    /// What a scroll moves away stays as it is until the pointer moves: turning it costs a frame.
     public mutating func left(_ id: ID) {
         if under == id { under = nil }
-        if pointed == id { pointed = nil }
+        if pointed == id, !scrolling { pointed = nil }
     }
-
-    /// The pointer itself moved.
-    public mutating func moved() { settled() }
 
     public mutating func scrolled() { scrolling = true }
 
-    /// The view is still again.
-    public mutating func settled() {
+    /// The pointer itself moved: a scroll before it is over.
+    public mutating func moved() {
         scrolling = false
         pointed = under
     }
 
-    /// A button went down, on the text under the pointer or on none. It also ends a scroll. On none
+    /// A button went down, on the part under the pointer or on none. It also ends a scroll. On none
     /// (a Copy button, the sidebar, the toolbar) the selection stays.
     public mutating func pressed() {
-        settled()
+        moved()
         if let under { held = under }
     }
 
-    /// The text is no longer shown. A held one keeps its place: a lazy row comes back.
-    public mutating func gone(_ id: ID) { left(id) }
+    /// The part is no longer shown. A held one keeps its place: a lazy row comes back.
+    public mutating func gone(_ id: ID) {
+        if under == id { under = nil }
+        if pointed == id { pointed = nil }
+    }
+
+    /// How a long text is divided into parts, by the bytes of its blocks: up to four blocks, or fewer
+    /// when they are long. A text that grows at its end keeps the parts it has.
+    public static func parts(of weights: [Int]) -> [Range<Int>] {
+        var out: [Range<Int>] = []
+        var start = 0, weight = 0
+        for (index, each) in weights.enumerated() {
+            if index > start, index - start >= 4 || weight + each > 1200 {
+                out.append(start..<index)
+                (start, weight) = (index, 0)
+            }
+            weight += each
+        }
+        if start < weights.count { out.append(start..<weights.count) }
+        return out
+    }
 }

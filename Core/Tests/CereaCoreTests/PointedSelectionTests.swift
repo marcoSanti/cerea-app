@@ -52,7 +52,7 @@ final class PointedSelectionTests: XCTestCase {
         state.left("a")
         state.entered("b")
         XCTAssertEqual(state.selectable, [])
-        state.settled()
+        state.moved()
         XCTAssertEqual(state.selectable, ["b"])
     }
 
@@ -64,12 +64,21 @@ final class PointedSelectionTests: XCTestCase {
         XCTAssertFalse(state.scrolling)
     }
 
-    func testThePointedTextThatScrollsAwayGoesBack() {
+    func testNothingIsTurnedDuringAScroll() {
         state.entered("a")
         state.scrolled()
-        XCTAssertEqual(state.selectable, ["a"])
         state.left("a")
         state.entered("b")
+        XCTAssertEqual(state.selectable, ["a"])
+        state.left("b")
+        state.moved()
+        XCTAssertEqual(state.selectable, [])
+    }
+
+    func testAPartThatGoesDuringAScrollIsNotSelectable() {
+        state.entered("a")
+        state.scrolled()
+        state.gone("a")
         XCTAssertEqual(state.selectable, [])
     }
 
@@ -79,7 +88,7 @@ final class PointedSelectionTests: XCTestCase {
         state.scrolled()
         state.left("a")
         state.entered("b")
-        state.settled()
+        state.moved()
         XCTAssertEqual(state.selectable, ["a", "b"])
     }
 
@@ -98,5 +107,19 @@ final class PointedSelectionTests: XCTestCase {
         XCTAssertNil(state.under)
         XCTAssertNil(state.pointed)
         XCTAssertEqual(state.selectable, ["a"])
+    }
+
+    func testALongTextIsDividedAndKeepsItsPartsAsItGrows() {
+        typealias State = PointedSelection<String>
+        XCTAssertEqual(State.parts(of: []), [])
+        XCTAssertEqual(State.parts(of: [5000]), [0..<1])
+        XCTAssertEqual(State.parts(of: [10, 10, 10, 10, 10]), [0..<4, 4..<5])
+        XCTAssertEqual(State.parts(of: [700, 700, 5000, 10]), [0..<1, 1..<2, 2..<3, 3..<4])
+        let weights = (0..<40).map { ($0 * 379) % 900 }
+        for count in 1..<weights.count {
+            let before = State.parts(of: Array(weights.prefix(count))), after = State.parts(of: Array(weights.prefix(count + 1)))
+            XCTAssertEqual(before.map(\.lowerBound), Array(after.map(\.lowerBound).prefix(before.count)))
+            XCTAssertEqual(after.last?.upperBound, count + 1)
+        }
     }
 }

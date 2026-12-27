@@ -13,6 +13,21 @@ public enum MarkdownGroup: Equatable, Sendable {
     case quote(String)
     case block(MarkdownBlock)
 
+    /// About how much text there is, in bytes.
+    public var weight: Int {
+        switch self {
+        case .list(let items): items.reduce(0) { $0 + $1.text.utf8.count }
+        case .quote(let text): text.utf8.count
+        case .block(let block):
+            switch block {
+            case .paragraph(let text), .heading(_, let text), .bullet(_, let text, _), .quote(let text),
+                 .code(_, let text), .math(let text): text.utf8.count
+            case .table(let rows): rows.reduce(0) { $0 + $1.reduce(0) { $0 + $1.utf8.count } }
+            case .rule: 0
+            }
+        }
+    }
+
     public static func group(_ blocks: [MarkdownBlock]) -> [MarkdownGroup] {
         var out: [MarkdownGroup] = []
         // Gathered and added whole: adding to what `out` holds would copy it each time.

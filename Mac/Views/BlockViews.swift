@@ -24,6 +24,11 @@ struct BlockView: View {
     }
 
     var body: some View {
+        // A text is divided into parts of its own.
+        if case .markdown = block { shown } else { shown.selectablePart() }
+    }
+
+    @ViewBuilder private var shown: some View {
         switch block {
         case .markdown(let text): SmoothMarkdown(text: text, streaming: streaming)
         case .reasoning(let reasoning): ReasoningView(state: reasoning)
