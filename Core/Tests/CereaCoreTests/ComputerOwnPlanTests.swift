@@ -244,7 +244,8 @@ extension ComputerEngineTests {
         _ = try await otherAgents("opencode")
         var env = environment()
         env.toolDirectories = []
-        env.processEnvironment["PATH"] = dir + "/tools:/bin"
+        // /usr/bin too: the fake galopin calls `dirname`, which macOS has only there, and no opencode.
+        env.processEnvironment["PATH"] = dir + "/tools:/bin:/usr/bin"
         let e = engine(env)
         let missing = ComputerState.Phase.notConnected(existing: .init(codingAgents: true, inUse: true, opencodeMissing: true))
         await until("warned") { e.state.phase == missing && !e.state.busy }
