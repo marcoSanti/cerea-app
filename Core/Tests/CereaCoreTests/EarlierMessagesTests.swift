@@ -54,6 +54,65 @@ final class EarlierMessagesTests: XCTestCase {
     }
 }
 
+final class PlaceAfterActTests: XCTestCase {
+    func testAClickAfterTheStepsHeightDropsThePlaceAtOnce() {
+        var place = PlaceFromEnd(content: 3000, offset: 1000)
+        XCTAssertEqual(place.observe(content: 3500, offset: 1000), 1500)
+        XCTAssertTrue(place.arrived)
+        XCTAssertFalse(place.done)
+        XCTAssertTrue(place.userActed())
+    }
+
+    func testAClickBeforeItKeepsThePlaceForThatHeightOnly() {
+        var place = PlaceFromEnd(content: 3000, offset: 1000)
+        XCTAssertFalse(place.userActed())
+        XCTAssertNil(place.observe(content: 3000, offset: 900))
+        XCTAssertFalse(place.done)
+        XCTAssertEqual(place.observe(content: 3500, offset: 900), 1400)
+        XCTAssertTrue(place.done)
+    }
+
+    func testAViewThatShowsAllOfAShortContentStaysAtTheEnd() {
+        var place = PlaceFromEnd(content: 300, offset: 0, viewport: 600)
+        XCTAssertNil(place.observe(content: 300, offset: 0))
+        var long = PlaceFromEnd(content: 300, offset: 0, viewport: 600)
+        XCTAssertEqual(long.observe(content: 900, offset: 0), 300)
+        // Further up than a screen it is counted from the end as before.
+        var up = PlaceFromEnd(content: 3000, offset: 1000, viewport: 600)
+        XCTAssertEqual(up.observe(content: 3500, offset: 1000), 1500)
+    }
+
+    func testStepsAreLargerWhereTheViewIsPutBackByMessage() {
+        func exact(_ listed: Int, live: Bool = false, going: Bool = false) -> Bool {
+            EarlierMessages.keepsFromEnd(listed: listed, lazyAbove: 200, live: live, going: going)
+        }
+        XCTAssertTrue(exact(200))
+        XCTAssertFalse(exact(201))
+        XCTAssertFalse(exact(10, live: true))
+        XCTAssertFalse(exact(10, going: true))
+        XCTAssertGreaterThan(TranscriptWindow.largeStep, TranscriptWindow.step)
+    }
+}
+
+final class TranscriptStampTests: XCTestCase {
+    private func stamp(_ ids: [String], blocks: Int = 1, pictures: Int = 0, scale: Double = 1) -> TranscriptStamp {
+        TranscriptStamp(rows: ids.map { .init(id: $0, blocks: blocks, pictures: pictures) }, scale: scale)
+    }
+
+    func testOlderMessagesAreToldFromNewContent() {
+        let old = stamp(["c", "d"])
+        XCTAssertEqual(stamp(["c", "d"]).change(from: old), .none)
+        XCTAssertEqual(stamp(["a", "b", "c", "d"]).change(from: old), .older)
+        XCTAssertEqual(stamp(["c", "d", "e"]).change(from: old), .other)
+        XCTAssertEqual(stamp(["b", "c", "d", "e"]).change(from: old), .other)
+        XCTAssertEqual(stamp(["b", "c", "d"], blocks: 2).change(from: old), .other)
+        XCTAssertEqual(stamp(["b", "c", "d"], scale: 1.2).change(from: old), .other)
+        XCTAssertEqual(stamp(["c", "d"], pictures: 1).change(from: old), .other)
+        XCTAssertEqual(stamp(["c"]).change(from: old), .other)
+        XCTAssertEqual(old.change(from: stamp([])), .other)
+    }
+}
+
 /// A step upwards is about one message, so that no step holds the main thread for long.
 final class EarlierStepTests: XCTestCase {
     func testAStepIsAMessageOrAFewShortOnes() {

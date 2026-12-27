@@ -18,6 +18,18 @@ public enum EarlierMessages {
         return more && !loading && !failed && viewport > 0 && offset <= viewport * screens
     }
 
+    /// Whether a step keeps the view by its distance from the end of the content (`PlaceFromEnd`). Not
+    /// where the rows are lazy, whose heights are estimates, nor while a reply grows below or a message
+    /// is gone to (`going`): the view is then put back by the message that was first, which costs more,
+    /// so the steps are larger (`TranscriptWindow.largeStep`). `listed`: messages listed after the step.
+    public static func keepsFromEnd(listed: Int, lazyAbove: Int, live: Bool, going: Bool) -> Bool {
+        listed <= lazyAbove && !live && !going
+    }
+
+    /// How long after a click or a key no step is laid out, seconds: what it opens settles first, and
+    /// its height is not taken for that of older messages.
+    public static let afterAct = 0.4
+
     /// Between one step and the next, seconds: the run loop takes its events, and what was put above
     /// is laid out before the view is measured again.
     public static func pause(moving: Bool) -> Double { moving ? 0.03 : 0.1 }
@@ -35,10 +47,23 @@ public enum EarlierMessages {
 public struct PlaceFromEnd: Equatable, Sendable {
     public private(set) var content: Double
     private var fromEnd: Double
+    /// The height the step is there for has come.
+    public private(set) var arrived = false
+    private var acted = false
+    /// Nothing more is to be kept: the next change of height is something else's.
+    public var done: Bool { arrived && acted }
 
-    public init(content: Double, offset: Double) {
+    /// A view that shows all of a short content is at its end, and stays there.
+    public init(content: Double, offset: Double, viewport: Double = 0) {
         self.content = content
-        fromEnd = content - offset
+        fromEnd = max(viewport, content - offset)
+    }
+
+    /// The user clicked or typed, and what follows may be what that opens. Returns whether the place
+    /// is to be dropped at once: else after the first change of height, which is still the step's.
+    public mutating func userActed() -> Bool {
+        acted = true
+        return arrived
     }
 
     /// The content or the view moved. Returns where to scroll to, when the content's height changed.
@@ -48,6 +73,7 @@ public struct PlaceFromEnd: Equatable, Sendable {
             return nil
         }
         content = now
+        arrived = true
         return max(0, now - fromEnd)
     }
 }

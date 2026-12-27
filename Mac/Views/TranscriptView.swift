@@ -104,14 +104,17 @@ struct TranscriptView: View {
 
     /// Lays out some more of what is already there: a step, about one message.
     private func listEarlier() {
-        let messages = state.messages
-        let from = TranscriptWindow.start(before: start, least: 1, weight: TranscriptWindow.step) {
-            Self.weight(messages[$0])
+        let messages = state.messages, start = self.start
+        func before(_ weight: Int) -> Int {
+            TranscriptWindow.start(before: start, least: 1, weight: weight) { Self.weight(messages[$0]) }
         }
+        var from = before(TranscriptWindow.step)
+        // The view stays where it is, also under a moving hand. Where it can't, `keep` puts it back.
+        let exact = EarlierMessages.keepsFromEnd(listed: messages.count - from, lazyAbove: lazyAbove, live: live,
+                                                 going: target != nil || Date() < jumpingUntil)
+        if !exact { from = before(TranscriptWindow.largeStep) }
         guard from < messages.count, from < start else { return }
-        // The view stays where it is, also under a moving hand. Not where the rows are lazy, whose
-        // heights are estimates, and not while a reply grows below or a message is gone to: `keep` then.
-        if messages.count - from <= lazyAbove, !live, target == nil, Date() >= jumpingUntil {
+        if exact {
             scroller.view?.keepPlace()
         } else {
             scroller.view?.releasePlace()
@@ -121,13 +124,12 @@ struct TranscriptView: View {
     }
 
     /// What has arrived; a fold the user opens is not in it.
-    private var stamp: String {
-        var blocks = 0, pictures = 0
-        for message in state.messages[start...] {
-            blocks += message.blocks.count
+    private var stamp: TranscriptStamp {
+        TranscriptStamp(rows: state.messages[start...].map { message -> TranscriptStamp.Row in
+            var pictures = 0
             for case .images(let images) in message.blocks { pictures += images.filter { $0.data != nil }.count }
-        }
-        return "\(state.messages.last?.id ?? "") \(state.messages.count) \(blocks) \(pictures) \(scale)"
+            return TranscriptStamp.Row(id: message.id, blocks: message.blocks.count, pictures: pictures)
+        }, scale: Double(scale))
     }
 
     private var finding: Bool { place != .beside && store.find.shown }
@@ -184,7 +186,8 @@ struct TranscriptView: View {
                 .frame(maxWidth: .infinity)
                 .background(ScrollFollower(jump: jumps + sent, live: live, stamp: stamp, hold: holds,
                                            earlier: asksEarlier,
-                                           ahead: place == nil,
+                                           // Not where the rows are lazy: what is above is estimated.
+                                           ahead: place == nil && state.messages.count - start <= lazyAbove,
                                            onNearTop: { if start > 0 { listEarlier() } else { loadEarlier() } },
                                            scroller: scroller,
                                            rail: railed ? rail : nil,

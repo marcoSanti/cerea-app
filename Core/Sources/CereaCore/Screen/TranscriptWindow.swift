@@ -6,6 +6,9 @@ public enum TranscriptWindow {
     /// What fills a view when a chat opens, and what one step upwards adds: about one message. Laying
     /// out is the slow part, so a step is small and the next follows on its own (`EarlierMessages`).
     public static let opening = 3_500, step = 600
+    /// Where the view can't be kept in the turn that lays a step out (`EarlierMessages.keepsFromEnd`):
+    /// fewer and larger steps.
+    public static let largeStep = 4_000
 
     /// Where the messages to list begin when those from `end` on are listed: at least `least` more,
     /// and back until they weigh `weight`.

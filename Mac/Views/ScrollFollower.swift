@@ -7,8 +7,8 @@ struct ScrollFollower: NSViewRepresentable {
     var jump: Int
     /// A reply is being written.
     var live: Bool
-    /// Changes when there is something new to follow: messages, blocks, pictures, text size.
-    var stamp: String
+    /// What is laid out: tells new content to follow from older messages put above.
+    var stamp: TranscriptStamp
     /// Raised to keep the view where it is, as when earlier messages are added above.
     var hold: Int
     /// Set while older messages may be asked for: the first one listed.
@@ -54,8 +54,18 @@ struct ScrollFollower: NSViewRepresentable {
         if view.holds != hold {
             view.holds = hold
             view.hold()
-        } else if view.stamp != stamp || view.live != live {
-            view.expectGrowth()
+        } else {
+            switch stamp.change(from: view.stamp) {
+            case .none: break
+            case .older: view.prepending()
+            case .other:
+                view.releasePlace()
+                view.expectGrowth()
+            }
+            if view.live != live {
+                if live { view.releasePlace() }
+                view.expectGrowth()
+            }
         }
         // A reply that ended: what waited for it can go on.
         if view.live && !live { view.checkTop(after: 0.5) }
@@ -75,7 +85,7 @@ struct ScrollFollower: NSViewRepresentable {
         var jumps = 0
         var holds = 0
         var live = false
-        var stamp = ""
+        var stamp = TranscriptStamp(rows: [], scale: 1)
         private var stick = StickToBottom()
         private var offered = false
         private var observers: [NSObjectProtocol] = []
@@ -144,10 +154,23 @@ struct ScrollFollower: NSViewRepresentable {
         /// Older messages are about to be put above: what is on screen stays there (`PlaceFromEnd`).
         func keepPlace() {
             guard let now = measure() else { return }
-            place = PlaceFromEnd(content: now.content, offset: now.offset)
+            place = PlaceFromEnd(content: now.content, offset: now.offset, viewport: now.viewport)
             placeNumber += 1
             // In case their height never comes. A turn that lays them out holds this back as long as it takes.
             releasePlace(after: 0.5)
+        }
+
+        /// Older messages are being put above without `keepPlace`: a view at the end stays there, and
+        /// their height is not taken for something new to follow.
+        func prepending() {
+            if place == nil && stick.following && !live { keepPlace() }
+        }
+
+        /// A button or a key went down, or the button came up and its action follows.
+        private func userActed() {
+            nextStep = max(nextStep, Date().addingTimeInterval(EarlierMessages.afterAct))
+            checkTopAfterHand()
+            if var held = place { place = held.userActed() ? nil : held }
         }
 
         func releasePlace() { place = nil }
@@ -166,8 +189,9 @@ struct ScrollFollower: NSViewRepresentable {
             let target = held.observe(content: now.content, offset: now.offset)
             place = held
             guard let target else { return }
-            // It may be measured once more; after that, what changes height is something else.
-            if held.content != before { releasePlace(after: 0.15) }
+            // It may be measured once more, unless the user has clicked or typed since; after that,
+            // what changes height is something else.
+            if held.done { place = nil } else if held.content != before { releasePlace(after: 0.15) }
             scroll(to: target)
         }
 
@@ -234,7 +258,8 @@ struct ScrollFollower: NSViewRepresentable {
                 if let ask = note.object as? AskAnchorView { view.reveal(ask) }
             }
             // Wheel, keys and dragging, which say nothing of their own.
-            monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .keyDown, .leftMouseDown, .leftMouseDragged]) { [weak self] event in
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .keyDown, .leftMouseDown, .leftMouseUp,
+                                                                 .rightMouseDown, .otherMouseDown, .leftMouseDragged]) { [weak self] event in
                 self?.noticed(event)
                 return event
             }
@@ -246,12 +271,18 @@ struct ScrollFollower: NSViewRepresentable {
             guard let scroll = enclosingScrollView, event.window === window else { return }
             let inside = { scroll.bounds.contains(scroll.convert(event.locationInWindow, from: nil)) }
             switch event.type {
+            case .leftMouseUp, .rightMouseDown, .otherMouseDown:
+                if inside() { userActed() }
+                return
             case .keyDown:
+                userActed()
                 // Arrows, pages, ends and space; not the ones typed into a field.
                 guard [125, 126, 116, 121, 115, 119, 49].contains(event.keyCode),
                       (window?.firstResponder as? NSText)?.isEditable != true else { return }
             case .leftMouseDown:
-                guard inside(), window?.contentView?.hitTest(event.locationInWindow) is NSScroller else { return }
+                guard inside() else { return }
+                userActed()
+                guard window?.contentView?.hitTest(event.locationInWindow) is NSScroller else { return }
             default:
                 guard inside() else { return }
             }
@@ -327,6 +358,7 @@ struct ScrollFollower: NSViewRepresentable {
             guard document.isFlipped, let target = stick.reveal(top: Double(frame.minY), height: Double(frame.height),
                                                                 content: now.content, viewport: now.viewport) else { return }
             growsUntil = .distantPast
+            place = nil
             scroll(to: target)
             offer()
         }
