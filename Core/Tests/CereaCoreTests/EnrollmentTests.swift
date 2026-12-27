@@ -39,6 +39,18 @@ final class EnrollmentTests: XCTestCase {
         XCTAssertEqual(choices.advancedChanged, 12)
     }
 
+    func testVibesSearchIsDisabledOnlyWithItsOwnProviders() {
+        var choices = AgentEnrollment()
+        choices.engine = .vibe
+        choices.noVibeSearch = true
+        XCTAssertEqual(choices.flags, ["--engine vibe", "--default-group"])
+        choices.allowOpencodeProvider = true
+        XCTAssertEqual(choices.flags, ["--engine vibe", "--default-group", "--allow-opencode-provider", "--no-vibe-search"])
+        XCTAssertEqual(choices.advancedChanged, 3)
+        choices.engine = .opencode
+        XCTAssertEqual(choices.flags, ["--default-group", "--allow-opencode-provider"])
+    }
+
     func testOffSwitchesTheirDependents() {
         var choices = AgentEnrollment()
         choices.allowTerminal = false

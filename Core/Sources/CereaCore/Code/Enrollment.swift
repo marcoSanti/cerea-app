@@ -19,6 +19,8 @@ public struct AgentEnrollment: Equatable, Sendable {
     public var noAgentTools = false
     public var allowFreeModels = false
     public var allowOpencodeProvider = false
+    /// Only for Vibe with its own providers: without them it has no web search.
+    public var noVibeSearch = false
     /// One folder a line.
     public var workspaceRoots = ""
     public var noFiles = false
@@ -55,6 +57,8 @@ public struct AgentEnrollment: Equatable, Sendable {
         text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
+    private var vibeSearchDisabled: Bool { engine == .vibe && allowOpencodeProvider && noVibeSearch }
+
     /// Each flag with its value, one to a line of the command.
     public var flags: [String] {
         var out: [String] = []
@@ -68,6 +72,7 @@ public struct AgentEnrollment: Equatable, Sendable {
         if noAgentTools { out.append("--no-agent-tools") }
         if allowFreeModels { out.append("--allow-free-models") }
         if allowOpencodeProvider { out.append("--allow-opencode-provider") }
+        if vibeSearchDisabled { out.append("--no-vibe-search") }
         out += Self.listed(workspaceRoots).map { "--workspace-root " + Self.quoted($0) }
         if noFiles { out.append("--no-files") }
         else if !allowFileWrite { out.append("--no-file-write") }
@@ -91,7 +96,7 @@ public struct AgentEnrollment: Equatable, Sendable {
     public var advancedChanged: Int {
         [engine != .opencode, !allowTerminal || maxTerminals != Self.defaultTerminals, !allowCommandShell,
          !allowBackgroundSubagents, noAgentTools, allowFreeModels, allowOpencodeProvider,
-         !Self.listed(workspaceRoots).isEmpty, noFiles, !allowFileWrite && !noFiles,
+         vibeSearchDisabled, !Self.listed(workspaceRoots).isEmpty, noFiles, !allowFileWrite && !noFiles,
          !Self.listed(fileDeny).isEmpty, noDefaultFileDeny, !billToDefault].filter { $0 }.count
     }
 }

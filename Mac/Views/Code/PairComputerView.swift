@@ -162,6 +162,12 @@ struct PairComputerView: View {
                L("Leaves the coding engine's built-in providers enabled beside the server's models."),
                $choices.allowOpencodeProvider)
             .disabled(choices.allowProjectConfig)
+        // The galopin of an older server doesn't know the flag.
+        if choices.engine == .vibe, choices.allowOpencodeProvider, (store.pages?.revision ?? 0) >= 6 {
+            option(L("Disable Vibe's web search"),
+                   L("Vibe does not search the web with your Mistral account."), $choices.noVibeSearch)
+                .padding(.leading, 20)
+        }
     }
 
     @ViewBuilder private var fileOptions: some View {
