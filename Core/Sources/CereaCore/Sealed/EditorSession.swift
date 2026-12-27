@@ -266,7 +266,7 @@ public final class EditorSession {
         close()
         // A page that was never shown held nothing: what an earlier one holds stays counted.
         if ready {
-            if unsent, why != .stopped { editor?.lostWords = true }
+            if unsent || editor?.holding == true { editor?.lostWords = true }
             editor?.holding = false
         }
         ready = false

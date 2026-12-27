@@ -43,7 +43,11 @@ public final class DocumentEditor {
     /// They are too long to be handed over.
     public var overLong = false
     /// A view that was gone from the screen stopped with words it held: they are to be checked.
-    public var lostWords = false
+    public var lostWords = false {
+        didSet { if lostWords { losses += 1 } }
+    }
+    /// Counts the times words were found lost: a save or a quit sees whether it happened under it.
+    @ObservationIgnored public private(set) var losses = 0
     /// What a view does when the edit ends.
     @ObservationIgnored private var closing: [@MainActor () -> Void] = []
     /// What a view does when the user goes on without the words it holds back.
@@ -294,10 +298,17 @@ public final class DocumentEditor {
     }
 
     /// True when there is nothing left unsaved. A save under way is waited for first; who stops
-    /// waiting stops that save too.
+    /// waiting stops that save too. False also when words were found lost while it saved, so that
+    /// the editor does not close before that is said; what there is is saved all the same.
     /// `beforeAssistant`: the last words before the assistant's turn.
     @discardableResult
     public func save(beforeAssistant: Bool = false) async -> Bool {
+        let before = losses
+        let saved = await saveWords(beforeAssistant: beforeAssistant)
+        return saved && (beforeAssistant || losses == before)
+    }
+
+    private func saveWords(beforeAssistant: Bool) async -> Bool {
         // One save at a time. A picture on its way is waited for as well, but not before the
         // assistant's turn: that does not wait. Each wait lets others in, so both are asked again.
         var collected = false
@@ -486,13 +497,17 @@ public final class UnsavedEdits {
 
     /// The documents. True when none is left unsaved. Changed files are only saved by `saveFiles`.
     public func saveAll() async -> Bool {
+        var said = true
         for (place, editor) in kept {
+            let losses = editor.losses
             let saved = await editor.save()
+            // Words found lost just now: kept, and not to be gone past without a word.
+            if editor.losses != losses { said = false }
             guard saved || lost(editor), kept[place] === editor else { continue }
             kept[place] = nil
             _ = await editor.close(saving: false)
         }
-        return !kept.values.contains { $0.dirty }
+        return said && !kept.values.contains { $0.dirty }
     }
 
     public func discardAll() {

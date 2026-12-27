@@ -18,6 +18,8 @@ final class EditorSessionTests: APITestCase {
         /// False: a flush and `pictureAdded` get no answer.
         var answers = true
         var diesWhenAsked = false
+        /// What the app hears when the page's process ends while it is asked.
+        var died: (@MainActor () -> Void)?
         /// Whether it puts a picture in when given its reference.
         var places = true
         var said: [String] = []
@@ -30,7 +32,12 @@ final class EditorSessionTests: APITestCase {
         func setReadonly(_ value: Bool) { readOnly = value }
         func next() -> Int { seq += 1; return seq }
         func flush() async -> (doc: Int, seq: Int, markdown: String)? {
-            if diesWhenAsked { dead = true }
+            if diesWhenAsked {
+                // An answer takes a moment.
+                try? await Task.sleep(for: .milliseconds(20))
+                dead = true
+                died?()
+            }
             guard answers, !dead else { return nil }
             return (doc, next(), markdown)
         }
@@ -207,6 +214,36 @@ final class EditorSessionTests: APITestCase {
         kept.stopped()
         XCTAssertTrue(other.lostWords)
         XCTAssertFalse(other.holding)
+    }
+
+    func testASaveUnderWhichWordsAreLostDoesNotCloseTheEditor() async {
+        for typed in [true, false] {
+            // On the screen: the process ends while the save asks the page.
+            let editor = editor()
+            let (session, page) = await shown(editor)
+            if typed { type("one two", session, page) }
+            page.diesWhenAsked = true
+            page.died = { session.stopped() }
+            let saved = await editor.save()
+            XCTAssertEqual(saved, !typed)
+            XCTAssertEqual(editor.lostWords, typed)
+            XCTAssertFalse(editor.holding)
+            // It is said now: the next one closes.
+            let again = await editor.save()
+            XCTAssertTrue(again)
+        }
+        // A view that left, saved by the list of kept edits, as at quitting.
+        let editor = editor()
+        let (session, page) = await shown(editor)
+        type("one two", session, page)
+        page.diesWhenAsked = true
+        let kept = UnsavedEdits()
+        session.retire()
+        let first = await kept.leave(editor).value
+        XCTAssertFalse(first)
+        XCTAssertTrue(editor.lostWords)
+        let all = await kept.saveAll()
+        XCTAssertTrue(all)
     }
 
     func testLockingTakesWhatIsHeld() async {

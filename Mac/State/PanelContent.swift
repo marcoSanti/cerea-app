@@ -163,7 +163,8 @@ extension MacStore {
                 let left = unsavedEdits.leave(editor)
                 Task { @MainActor in
                     if !(await left.value) {
-                        hint = L("Your edits couldn't be saved. They are kept until you open the document again.")
+                        hint = editor.lostWords ? L("Some of the last words you typed may be missing. Check the text.")
+                            : L("Your edits couldn't be saved. They are kept until you open the document again.")
                     } else if editor.pictureProblem != nil {
                         hint = L("A picture could not be added to the document.")
                     }
@@ -258,7 +259,16 @@ extension MacStore {
     /// not be saved stays.
     @MainActor func settleEdits(goOn: String, keeping: Bool = false) async -> Bool {
         // What the formatted editor still holds comes first.
+        let edited = editor, losses = editor?.losses
         await editor?.collectPending()
+        // Words found lost just now are said before anything goes on.
+        if let edited, edited.losses != losses {
+            let alert = NSAlert()
+            alert.messageText = L("Some of the last words you typed may be missing. Check the text.")
+            alert.addButton(withTitle: L("Cancel"))
+            alert.addButton(withTitle: goOn).hasDestructiveAction = true
+            guard await answer(alert) == .alertSecondButtonReturn else { return false }
+        }
         guard hasUnsavedEdits else { return true }
         leaving.cancel()
         // A changed file is saved only when the user says so.
