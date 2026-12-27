@@ -47,9 +47,8 @@ final class EditorSealTests: XCTestCase {
         surface.webView.load(URLRequest(url: EditorSurface.pageURL))
         for _ in 0..<200 where !surface.loaded { try await pause(0.1) }
         XCTAssertTrue(surface.loaded, "the page's script did not run")
-        surface.open(doc: 1, markdown: markdown, labels: ["headings": [String](), "diagramError": "{reason}",
-                                                          "pictureNotLoaded": "no"],
-                     readOnly: false, upload: false)
+        surface.labels = ["headings": [String](), "diagramError": "{reason}", "pictureNotLoaded": "no"]
+        surface.open(doc: 1, markdown: markdown, readOnly: false)
         for _ in 0..<200 where !shown.said.contains(.ready(doc: 1)) { try await pause(0.1) }
         XCTAssertTrue(shown.said.contains(.ready(doc: 1)), "\(shown.said)")
         return shown

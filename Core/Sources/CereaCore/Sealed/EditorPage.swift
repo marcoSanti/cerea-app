@@ -7,9 +7,12 @@ import Foundation
 public enum EditorPage {
     /// The name of the handler the page posts to.
     public static let messageName = "cereaEditor"
-    /// A longer document is edited as Markdown only: the formatted editor would be too slow. It takes
-    /// longest with headings, lists and tables; `Editor/test/run.mjs` times one a little over this size.
-    public static let longest = 120_000
+    /// A longer document is edited as Markdown only: typing in the formatted editor would not be
+    /// comfortable. Lists and tables are what costs; `Editor/test/run.mjs` times a key in a document of
+    /// this size, which takes about 100 ms with them and a fraction of that in running text.
+    public static let longest = 100_000
+    /// Whether the formatted editor takes this text.
+    public static func fits(_ text: String) -> Bool { text.utf8.count <= longest }
     /// The most one message may carry of text.
     static let textLimit = 4_000_000
     static let copyLimit = 1_000_000

@@ -46,15 +46,21 @@ public final class DocumentEditor {
     public var lostWords = false
     /// What a view does when the edit ends.
     @ObservationIgnored private var closing: [@MainActor () -> Void] = []
+    /// What a view does when the user goes on without the words it holds back.
+    @ObservationIgnored private var abandoned: [@MainActor () -> Void] = []
     /// The table that is edited as a grid, while one is.
     public private(set) var grid: TableEditing?
     /// A picture that is in the chat and not yet in the text.
     public struct Picture: Equatable, Sendable {
         public var alt: String
         public var reference: String
-        public init(alt: String, reference: String) {
+        /// Set where a view may have put it in without saying so: it is dropped once the text
+        /// shows the reference more often than this.
+        public var unlessMoreThan: Int?
+        public init(alt: String, reference: String, unlessMoreThan: Int? = nil) {
             self.alt = alt
             self.reference = reference
+            self.unlessMoreThan = unlessMoreThan
         }
     }
     /// Pictures on their way to the chat.
@@ -152,9 +158,22 @@ public final class DocumentEditor {
 
     public func whenClosed(_ action: @escaping @MainActor () -> Void) { closing.append(action) }
 
+    public func whenAbandoned(_ action: @escaping @MainActor () -> Void) { abandoned.append(action) }
+
+    /// A view that never answers is not waited for any more: what it holds is given up.
+    public func goOnWithoutHeld() {
+        for action in abandoned { action() }
+        holding = false
+        lostWords = true
+    }
+
+    static func count(_ reference: String, in text: String) -> Int { text.components(separatedBy: reference).count - 1 }
+
     /// The pictures that wait, for whoever puts them where the cursor is.
     public func takeArrived() -> [Picture] {
-        let out = arrived
+        let out = arrived.filter { picture in
+            picture.unlessMoreThan.map { Self.count(picture.reference, in: text) <= $0 } ?? true
+        }
         arrived = []
         return out
     }
@@ -375,6 +394,7 @@ public final class DocumentEditor {
         ended = true
         let actions = closing
         closing = []
+        abandoned = []
         for action in actions { action() }
         guard let context else { return true }
         let client = context.client, conversation = conversation, identifier = identifier, key = key

@@ -10,7 +10,8 @@ import WebKit
 /// The app calls the page with the document as an argument, never as script; what the page says
 /// arrives as `EditorPage.Message`.
 @MainActor
-final class EditorSurface: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+final class EditorSurface: NSObject, EditorPageHandle, WKURLSchemeHandler, WKNavigationDelegate, WKUIDelegate,
+                           WKScriptMessageHandler {
     /// What the keyboard asks of the view around the page.
     enum Command { case save, find, findNext, findPrevious }
 
@@ -39,7 +40,9 @@ final class EditorSurface: NSObject, WKURLSchemeHandler, WKNavigationDelegate, W
     private let folder: URL
     private let policy = SealedPolicy(kind: .editor)
     private var allowedFirstLoad = false
-    private var uploads = false
+    /// The editor's words, and whether pictures can be added: said before the first document.
+    var labels: [String: Any] = [:]
+    var uploads = false
     /// The pictures being fetched: a task WebKit stopped must not be answered.
     private var fetching = Set<ObjectIdentifier>()
     /// A document may have hundreds of pictures: they are asked for a few at a time.
@@ -95,7 +98,10 @@ final class EditorSurface: NSObject, WKURLSchemeHandler, WKNavigationDelegate, W
         expiry?.cancel()
         let ahead = spare
         spare = nil
-        if let surface = await ahead?.value, !surface.dead, surface.folder == folder { return surface }
+        if let surface = await ahead?.value {
+            if !surface.dead, surface.folder == folder { return surface }
+            surface.close()
+        }
         return await started(folder)
     }
 
@@ -108,10 +114,9 @@ final class EditorSurface: NSObject, WKURLSchemeHandler, WKNavigationDelegate, W
     // MARK: What the app tells the page
 
     /// Shows a document. `ready` with its number follows.
-    func open(doc: Int, markdown: String, labels: [String: Any], readOnly: Bool, upload: Bool) {
-        uploads = upload
+    func open(doc: Int, markdown: String, readOnly: Bool) {
         send("cerea.open(opening).catch(function () {})",
-             ["opening": ["doc": doc, "markdown": markdown, "labels": labels, "readOnly": readOnly, "upload": upload] as [String: Any]])
+             ["opening": ["doc": doc, "markdown": markdown, "labels": labels, "readOnly": readOnly, "upload": uploads] as [String: Any]])
     }
 
     func setReadonly(_ value: Bool) { send("cerea.setReadonly(value)", ["value": value]) }
@@ -120,9 +125,9 @@ final class EditorSurface: NSObject, WKURLSchemeHandler, WKNavigationDelegate, W
         send("cerea.appearance(dark, colors)", ["dark": dark, "colors": colors])
     }
 
-    /// Whether the page placed the picture in its text.
-    func pictureAdded(_ id: Int, reference: String) async -> Bool {
-        await ask("return await cerea.pictureAdded(id, reference)", ["id": id, "reference": reference]) as? Bool == true
+    /// Whether the page placed the picture in its text; nil when it did not answer in time.
+    func pictureAdded(_ id: Int, reference: String) async -> Bool? {
+        await ask("return await cerea.pictureAdded(id, reference)", ["id": id, "reference": reference]) as? Bool
     }
 
     /// The app places this one itself.
@@ -138,8 +143,8 @@ final class EditorSurface: NSObject, WKURLSchemeHandler, WKNavigationDelegate, W
 
     /// What the editor holds now; nil when the page did not answer in time, or its text is too long
     /// (which it also says in a message).
-    func flush(within limit: Duration = .seconds(3)) async -> (doc: Int, seq: Int, markdown: String)? {
-        guard var answer = await ask("return await cerea.flush()", within: limit) as? [String: Any] else { return nil }
+    func flush() async -> (doc: Int, seq: Int, markdown: String)? {
+        guard var answer = await ask("return await cerea.flush()") as? [String: Any] else { return nil }
         answer["type"] = "changed"
         guard case .changed(let doc, let seq, let markdown)? = EditorPage.Message(answer) else { return nil }
         return (doc, seq, markdown)

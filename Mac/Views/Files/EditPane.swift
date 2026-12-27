@@ -121,10 +121,13 @@ struct EditPane: View {
                       symbol: "exclamationmark.triangle")
         } else if editor.holding, editor.unread {
             PanelNote(text: L("The words you typed last have not arrived from the formatted editor, so they are not saved. Try again."),
-                      symbol: "exclamationmark.triangle")
+                      symbol: "exclamationmark.triangle") {
+                Button(L("Go On Without Them")) { editor.goOnWithoutHeld() }.controlSize(.small)
+            }
         }
         if editor.lostWords {
-            PanelNote(text: L("The formatted editor stopped. Check the last words you typed."), symbol: "exclamationmark.triangle") {
+            PanelNote(text: L("Some of the last words you typed may be missing. Check the text."),
+                      symbol: "exclamationmark.triangle") {
                 Button(L("Dismiss")) { editor.lostWords = false }.controlSize(.small)
             }
         }

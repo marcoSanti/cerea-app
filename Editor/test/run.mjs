@@ -305,6 +305,59 @@ console.log("ok: read only, flush, undo, pictures, links, copy, diagrams");
 }
 console.log("ok: caption and formula, late answers, a picture placed elsewhere, a document that cannot be shown");
 
+// Several pictures at once: the app has them all before it answers any, so that none is lost when the
+// document is left; those it places itself do not stop the others, and the others keep their order.
+{
+	const page = await openPage();
+	const paste = (names) => page.evaluate(({ png, names }) => {
+		const data = new DataTransfer();
+		for (const name of names) data.items.add(new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], name, { type: "image/png" }));
+		document.querySelector(".ProseMirror p").dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+	}, { png: PNG.toString("base64"), names });
+	const ref = (n) => `cerea-file:${String(n).repeat(64)}`;
+	await open(page, "Text.\n");
+	await page.locator(".ProseMirror p").click();
+	await paste(["one.png", "two.png", "three.png", "four.png"]);
+	// Asked at once, as a view that is left does: the pictures are handed over first.
+	await flush(page);
+	const sent = await messages(page, "picture");
+	assert.deepEqual(sent.map((m) => m.name), ["one.png", "two.png", "three.png", "four.png"], "all handed over, in order");
+	await page.evaluate((id) => window.cerea.pictureElsewhere(id), sent[0].id);
+	const placed = [];
+	for (const [i, picture] of sent.entries()) {
+		if (i) placed.push(await page.evaluate(({ id, r }) => window.cerea.pictureAdded(id, r), { id: picture.id, r: ref(i) }));
+	}
+	assert.deepEqual(placed, [true, true, true]);
+	const text = (await flush(page)).markdown;
+	assert.deepEqual([...text.matchAll(/cerea-file:(\d)/g)].map((m) => m[1]), ["1", "2", "3"], text);
+	assert.deepEqual(await messages(page, "pictureProblem"), [], "placing elsewhere is no failure");
+	for (const m of await messages(page, "violation")) violations.push(m.what);
+	await page.context().close();
+}
+// What is typed in a caption when the document is locked is taken, and typing in a formula is said.
+{
+	const page = await openPage();
+	const picture = `![shot](cerea-file:${hash} "old")\n\nText.\n`;
+	await open(page, picture);
+	await page.locator(".milkdown-image-block .caption-input").click();
+	await page.keyboard.press("End");
+	await page.keyboard.type(" kept");
+	await page.evaluate(() => window.cerea.setReadonly(true));
+	assert((await messages(page, "changed")).some((m) => m.doc === doc && m.markdown.includes("old kept")), "taken on lock");
+	await page.waitForTimeout(400);
+	await open(page, "Sum $a$ here.\n");
+	await page.locator(".ProseMirror [data-type=math_inline]").click();
+	await page.locator(".milkdown-latex-inline-edit .ProseMirror").click();
+	await page.waitForTimeout(400);
+	const before = (await messages(page, "pending")).filter((m) => m.doc === doc).length;
+	await page.keyboard.press("End");
+	await page.keyboard.type("+b");
+	assert((await messages(page, "pending")).filter((m) => m.doc === doc).length > before, "typing in a formula is said");
+	for (const m of await messages(page, "violation")) violations.push(m.what);
+	await page.context().close();
+}
+console.log("ok: several pictures at once, a caption on locking, typing in a formula");
+
 // The longest document the app gives the editor (`EditorPage.longest`), a quarter over, with lists
 // and tables: it opens and hands its text back within the app's waits.
 {
@@ -326,6 +379,41 @@ console.log("ok: caption and formula, late answers, a picture placed elsewhere, 
 	console.log(`${big.length} bytes of lists and tables: open ${opened} ms, flush after typing ${flushed} ms`);
 	assert(opened < 10_000 && flushed < 3_000, "within the app's waits");
 	await page.context().close();
+
+	// Typing in a document of that size stays comfortable: from a key to the next frame, with keys
+	// 120 ms apart. `EditorPage.longest` is set from this: at it a key takes under about 100 ms here
+	// (Chromium, and WebKit on Linux; the bound below leaves room for a busy machine). Lists and
+	// tables are what costs; running text takes a fraction of it.
+	let limit = "";
+	for (let i = 0; limit.length < longest; i++) limit += part(i);
+	const typing = await openPage();
+	await open(typing, limit);
+	await typing.waitForTimeout(1500);
+	await typing.locator(".ProseMirror h2").first().click();
+	await typing.keyboard.press("End");
+	await typing.waitForTimeout(800);
+	await typing.evaluate(() => {
+		window.__keys = [];
+		document.addEventListener("keydown", () => {
+			const at = performance.now();
+			requestAnimationFrame(() => setTimeout(() => window.__keys.push(performance.now() - at)));
+		}, true);
+	});
+	for (let i = 0; i < 20; i++) {
+		await typing.keyboard.press("x");
+		await typing.waitForTimeout(120);
+	}
+	await typing.waitForFunction(() => window.__keys.length >= 20);
+	const keys = (await typing.evaluate(() => window.__keys)).sort((a, b) => a - b);
+	// A save while the page is writing the text waits for that one writing, not for a second one.
+	started = Date.now();
+	const both = await typing.evaluate(() => Promise.all([window.cerea.flush(), window.cerea.flush()]));
+	const saved = Date.now() - started;
+	assert.equal(both[0].markdown, both[1].markdown);
+	console.log(`${limit.length} bytes, a key: median ${Math.round(keys[10])} ms, worst ${Math.round(keys.at(-1))} ms; a save then ${saved} ms`);
+	assert(keys[10] < 150, "typing at the limit");
+	assert(saved < 3_000, "a save within the app's wait");
+	await typing.context().close();
 }
 
 assert.deepEqual(outside, [], "requests left the page");

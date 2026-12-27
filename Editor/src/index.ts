@@ -42,6 +42,8 @@ const post = (message: Message) => window.webkit?.messageHandlers?.cereaEditor?.
 const QUIET = 250;
 const AT_MOST = 1000;
 const SLOWEST = 5000;
+/** A formula inside a sentence, while its editor is open. */
+const FORMULA = ".milkdown-latex-inline-edit";
 /** The picture's caption takes what is typed in it a second after the last key. */
 const CAPTION = ".milkdown-image-block .caption-input";
 const CAPTION_TAKES = 1200;
@@ -60,6 +62,8 @@ interface Session {
 	since: number;
 	/** How long writing the text took the last time, in milliseconds. */
 	cost: number;
+	/** The text last written, and the document it was written from: writing it again is not free. */
+	written: { node: unknown; markdown: string };
 }
 
 let session: Session | undefined;
@@ -69,6 +73,8 @@ let upload = false;
 let queue: Promise<unknown> = Promise.resolve();
 const waiting = new Map<number, { resolve(ref: string): void; reject(err: Error): void }>();
 let pictures = 0;
+/** Settles once the app has been given every picture added so far. */
+let handing: Promise<unknown> = Promise.resolve();
 /** Rises with all that is said of the text, so that the app can tell an old answer from a new one. */
 let seq = 0;
 
@@ -82,17 +88,21 @@ function documentNode(): unknown {
 
 /** The text as it is to be saved: a document nothing was done to is exactly what was opened. */
 function current(s: Session): string {
-	const markdown = s.editor.getMarkdown();
-	return markdown === s.baseline ? s.original : markdown;
+	const node = documentNode();
+	if (node && node === s.written.node) return s.written.markdown;
+	const started = performance.now();
+	const written = s.editor.getMarkdown();
+	s.cost = performance.now() - started;
+	const markdown = written === s.baseline ? s.original : written;
+	s.written = { node, markdown };
+	return markdown;
 }
 
 function report(s: Session) {
 	clearTimeout(s.quiet);
 	s.quiet = 0;
 	s.since = 0;
-	const started = performance.now();
 	const markdown = current(s);
-	s.cost = performance.now() - started;
 	const said = { doc: s.doc, seq: ++seq, markdown };
 	post({ type: "changed", ...said });
 	return said;
@@ -126,7 +136,7 @@ function commit() {
 	if (field?.matches(CAPTION)) field.dispatchEvent(new FocusEvent("blur"));
 	// A formula inside a sentence is taken with its button.
 	field
-		?.closest(".milkdown-latex-inline-edit")
+		?.closest(FORMULA)
 		?.querySelector("button")
 		?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true }));
 }
@@ -160,13 +170,25 @@ function base64(file: File): Promise<string> {
 	});
 }
 
-async function uploadImage(file: File): Promise<string> {
-	const data = await base64(file);
+/**
+ * Hands a picture to the app, after those before it, and answers once the app says where it goes.
+ * The editor calls this for every picture of a paste before it waits for the first.
+ */
+function uploadImage(file: File): Promise<string> {
 	const id = ++pictures;
-	return new Promise((resolve, reject) => {
-		waiting.set(id, { resolve, reject });
-		post({ type: "picture", id, name: file.name.slice(0, 200), data });
-	});
+	const placed = new Promise<string>((resolve, reject) => waiting.set(id, { resolve, reject }));
+	const read = base64(file);
+	handing = handing
+		.then(() => read)
+		.then(
+			(data) => post({ type: "picture", id, name: file.name.slice(0, 200), data }),
+			(err) => {
+				post({ type: "pictureProblem", problem: "failed" });
+				waiting.get(id)?.reject(err);
+				waiting.delete(id);
+			}
+		);
+	return placed;
 }
 
 function editorLabels(): EditorLabels {
@@ -211,21 +233,30 @@ async function make(opening: Opening) {
 			? {
 					uploadImage,
 					showImage,
-					onImageProblem: (problem) => post({ type: "pictureProblem", problem }),
+					// A picture the app could not store it says itself, and one it places itself is
+					// no failure: of those, only the page's own are posted (`uploadImage`).
+					onImageProblem: (problem) => {
+						if (problem !== "failed") post({ type: "pictureProblem", problem });
+					},
 				}
 			: { showImage }
 	);
 	editor.setReadonly(opening.readOnly);
+	const started = performance.now();
+	const baseline = editor.getMarkdown();
+	// What writing this document takes is known from the start, so that the first pause is right.
+	const cost = performance.now() - started;
 	const s: Session = {
 		doc: opening.doc,
 		original: opening.markdown,
-		baseline: editor.getMarkdown(),
+		baseline,
 		editor,
 		seen: documentNode(),
 		observer: new MutationObserver(() => look(s)),
 		quiet: 0,
 		since: 0,
-		cost: 0,
+		cost,
+		written: { node: documentNode(), markdown: opening.markdown },
 	};
 	session = s;
 	s.observer.observe(root(), { subtree: true, childList: true, characterData: true, attributes: true });
@@ -250,6 +281,8 @@ const api = {
 	 */
 	async flush(): Promise<{ doc: number; seq: number; markdown: string } | null> {
 		await queue;
+		// Pictures on their way to the app are there before this answers.
+		await handing;
 		const s = session;
 		if (!s) return null;
 		commit();
@@ -261,7 +294,17 @@ const api = {
 		return session?.editor.getMarkdown();
 	},
 	setReadonly(value: boolean) {
-		session?.editor.setReadonly(value);
+		const s = session;
+		if (!s) return;
+		if (value) {
+			// What a field still holds is taken while the document can be written to.
+			commit();
+			if (s.since || documentNode() !== s.seen) {
+				s.seen = documentNode();
+				report(s);
+			}
+		}
+		s.editor.setReadonly(value);
 	},
 	appearance(dark: boolean, colors: Record<string, string>) {
 		const html = document.documentElement;
@@ -280,11 +323,12 @@ const api = {
 	},
 	/** The app places the picture itself, later: the page is not to. */
 	pictureElsewhere(id: number) {
+		// The editor goes on to the next one.
+		waiting.get(id)?.reject(new Error("elsewhere"));
 		waiting.delete(id);
 	},
 	pictureFailed(id: number) {
-		waiting.get(id)?.reject(new Error("failed"));
-		waiting.delete(id);
+		api.pictureElsewhere(id);
 	},
 	focus() {
 		session?.editor.focus();
@@ -312,14 +356,20 @@ for (const kind of ["click", "auxclick"] as const) {
 	);
 }
 
-// Words in a caption are not in the document for a second.
+// Words in a caption are not in the document for a second, and those in a formula not before it is
+// confirmed (or the app asks, which takes them).
 document.addEventListener(
 	"input",
 	(event) => {
 		const s = session;
-		if (!s || !(event.target as Element | null)?.matches?.(CAPTION)) return;
-		held(s);
-		s.quiet = window.setTimeout(() => report(s), CAPTION_TAKES);
+		const field = event.target as Element | null;
+		if (!s || !field?.closest) return;
+		if (field.matches(CAPTION)) {
+			held(s);
+			s.quiet = window.setTimeout(() => report(s), CAPTION_TAKES);
+		} else if (field.closest(FORMULA)) {
+			held(s);
+		}
 	},
 	true
 );

@@ -23,6 +23,95 @@ const replaced = (map) => ({
 	},
 });
 
+/**
+ * What the app needs other than the web interface does, made while building so that `web/` stays a
+ * copy. Each text must stand in the file exactly once: a newer editor that differs stops the build.
+ */
+const CHANGES = [
+	// Crepe's "markdown updated" writes the whole document after each pause in typing, and the app
+	// asks for the text itself: it is listened to only when `onChange` is called.
+	[
+		`	builder.on((api) => {
+		api.markdownUpdated((_ctx: Ctx, md: string) => {
+			for (const fn of listeners) fn(front + md);
+		});
+	});
+`,
+		"",
+	],
+	[
+		`		onChange: (fn) => void listeners.push(fn),`,
+		`		onChange: (fn) => {
+			if (!listeners.length) {
+				builder.on((api) => {
+					api.markdownUpdated((_ctx: Ctx, md: string) => {
+						for (const listener of listeners) listener(front + md);
+					});
+				});
+			}
+			listeners.push(fn);
+		},`,
+	],
+	// The drawn cursor is one more thing to place with every key.
+	[`		featureConfigs: {
+`, `		featureConfigs: {
+			[Crepe.Feature.Cursor]: { virtual: false },
+`],
+	// A picture that was put in stays selected, and the next one would take its place: the cursor
+	// goes on behind it.
+	[
+		`				view.dispatch(view.state.tr.replaceSelectionWith(node).scrollIntoView());
+`,
+		`				const tr = view.state.tr.replaceSelectionWith(node);
+				if (tr.selection instanceof NodeSelection) {
+					const after = tr.selection.to;
+					if (!tr.doc.nodeAt(after)?.isTextblock) tr.insert(after, view.state.schema.nodes.paragraph.create());
+					tr.setSelection(TextSelection.create(tr.doc, after + 1));
+				}
+				view.dispatch(tr.scrollIntoView());
+`,
+	],
+	// All pictures of a paste or a drop are handed over before the first one is waited for, so that
+	// leaving the document loses none; they are still placed in their order.
+	[
+		`		for (const file of files) {
+			let src: string;
+			try {
+				src = await uploadChecked(file);
+			} catch {
+				continue;
+			}
+`,
+		`		const handed = files.map((file) => {
+			const stored = uploadChecked(file);
+			stored.catch(() => {});
+			return [file, stored] as const;
+		});
+		for (const [file, stored] of handed) {
+			let src: string;
+			try {
+				src = await stored;
+			} catch {
+				continue;
+			}
+`,
+	],
+];
+const changed = {
+	name: "changed",
+	setup(build) {
+		build.onLoad({ filter: /[\\/]web[\\/]markdownEditor\.ts$/ }, ({ path }) => {
+			let contents = readFileSync(path, "utf8");
+			for (const [from, to] of CHANGES) {
+				const parts = contents.split(from);
+				if (parts.length !== 2) throw new Error(`web/markdownEditor.ts no longer has, once:\n${from}`);
+				contents = parts.join(to);
+			}
+			return { contents, loader: "ts" };
+		});
+	},
+};
+
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
@@ -52,7 +141,7 @@ const editor = await build({
 	outdir: out,
 	loader: { ".woff2": "file" },
 	assetNames: "fonts/[name]",
-	plugins: [replaced({ mermaid: "src/mermaid-lazy.ts", "@codemirror/language-data": "src/latex-languages.ts" })],
+	plugins: [changed, replaced({ mermaid: "src/mermaid-lazy.ts", "@codemirror/language-data": "src/latex-languages.ts" })],
 });
 const mermaid = await build({
 	...common,

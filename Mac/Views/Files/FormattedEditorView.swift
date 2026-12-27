@@ -72,11 +72,9 @@ struct EditorLook: Equatable {
     var dark: Bool
     var high: Bool
 
-    /// The app's own colours, as the page's variables.
-    @MainActor func colors() -> [String: String] {
-        let name: NSAppearance.Name = high ? (dark ? .accessibilityHighContrastDarkAqua : .accessibilityHighContrastAqua)
-            : (dark ? .darkAqua : .aqua)
-        guard let appearance = NSAppearance(named: name) else { return [:] }
+    /// The app's own colours, as the page's variables, as they are in the view's appearance. That one
+    /// has Increase Contrast in it, which no appearance made by name has.
+    @MainActor func colors(in appearance: NSAppearance) -> [String: String] {
         let wanted: [String: NSColor] = [
             "--colour-surface": Palette.page, "--colour-surface-sunken": Palette.sunken, "--colour-border": Palette.line,
             "--colour-border-strong": Palette.lineStrong, "--colour-border-quiet": Palette.line,
@@ -95,15 +93,14 @@ struct EditorLook: Equatable {
     }
 }
 
-/// What joins one view of the editor's page to the edit.
+/// What joins one view of the editor's page to the edit: the view and its keys. `EditorSession`
+/// (CereaCore) has what is said between the page and the edit.
 @MainActor @Observable
 final class FormattedEditing {
-    /// The document is shown and can be typed in.
-    private(set) var ready = false
-    /// An earlier view's page still holds words: they come before this one opens.
-    private(set) var waiting = false
-    /// The view this belongs to left the screen.
-    private(set) var retired = false
+    let session = EditorSession()
+    var ready: Bool { session.ready }
+    var waiting: Bool { session.waiting }
+    var retired: Bool { session.retired }
     var finding = false
     var words = ""
     /// The words were not found.
@@ -114,101 +111,63 @@ final class FormattedEditing {
     @ObservationIgnored var ask: (@MainActor (URL) -> Void)?
     @ObservationIgnored var failed: ((String) -> Void)?
     @ObservationIgnored private var surface: EditorSurface?
-    @ObservationIgnored private var sync = EditorPage.Sync()
     @ObservationIgnored private weak var editor: DocumentEditor?
     @ObservationIgnored private weak var store: MacStore?
     @ObservationIgnored private var container: NSView?
     @ObservationIgnored private var look = EditorLook(scale: 1, dark: false, high: false)
     @ObservationIgnored private var locked = false
-    @ObservationIgnored private var starting: Task<Void, Never>?
-    @ObservationIgnored private var retiring: Task<Void, Never>?
-    @ObservationIgnored private var over = false
+    @ObservationIgnored private var started = false
     /// What had the keyboard when the view appeared.
     @ObservationIgnored private weak var keyboard: NSResponder?
 
-    /// Longer than this, and the page is said not to start.
-    private static let patience = Duration.seconds(10)
-
     private static var cantStart: String { L("The formatted editor couldn't start, so the Markdown is shown.") }
 
+    private static func words(_ why: EditorSession.Failure) -> String {
+        switch why {
+        case .tooLong: L("This document is too long for the formatted editor, so the Markdown is shown.")
+        case .cantStart: cantStart
+        case .stopped: L("The formatted editor stopped, so the Markdown is shown. Check the last words you typed.")
+        }
+    }
+
     func start(store: MacStore, editor: DocumentEditor, locked: Bool) {
-        guard starting == nil, !over else { return }
+        guard !started else { return }
+        started = true
         self.store = store
         self.editor = editor
         self.locked = locked
         guard EditorSurface.canSeal else {
-            return give(up: L("This Mac can't open pages safely, so the Markdown is shown."))
+            failed?(L("This Mac can't open pages safely, so the Markdown is shown."))
+            return
         }
-        guard editor.text.utf8.count <= EditorPage.longest else {
-            return give(up: Self.tooLong)
+        guard let folder = EditorSurface.folder(in: .main) else {
+            failed?(Self.cantStart)
+            return
         }
-        guard let folder = EditorSurface.folder(in: .main) else { return give(up: Self.cantStart) }
         keyboard = NSApp.keyWindow?.firstResponder
-        // Where another view of this edit still holds words, they come first.
-        let earlier = editor.collect
-        editor.collect = {
-            await earlier?()
-            await self.collect()
-        }
-        editor.whenClosed { self.end() }
-        starting = Task { @MainActor in
-            await earlier?()
-            // A page is not opened over words that have not arrived: they would be lost.
-            while editor.holding, let earlier, !over {
-                waiting = true
-                try? await Task.sleep(for: .seconds(1))
-                await earlier()
-            }
-            waiting = false
-            guard !over else { return }
-            guard let surface = await EditorSurface.take(folder: folder) else { return give(up: Self.cantStart) }
-            guard !over else { return surface.close() }
-            attach(surface)
-            try? await Task.sleep(for: Self.patience)
-            if !ready, !over { give(up: Self.cantStart) }
-        }
-    }
-
-    private func give(up why: String) {
-        guard !over else { return }
-        over = true
-        surface?.close()
-        surface = nil
-        // A page that was never shown held nothing: what an earlier one holds stays counted.
-        if ready { editor?.holding = false }
-        ready = false
-        failed?(why)
-    }
-
-    /// The process of a page that left the screen ended.
-    private func lost() {
-        surface?.close()
-        surface = nil
-        guard ready, let editor, editor.holding else { return }
-        editor.holding = false
-        editor.lostWords = true
-    }
-
-    /// The edit is over, saved or thrown away.
-    private func end() {
-        over = true
-        starting?.cancel()
-        surface?.close()
-        surface = nil
+        session.uploads = store.documentCalls && !store.samplePanel
+        session.failed = { [weak self] why in self?.failed?(Self.words(why)) }
+        session.shown = { [weak self] first in self?.shown(first: first) }
+        session.start(editor, locked: locked, make: { await EditorSurface.take(folder: folder) },
+                      attached: { [weak self] page in
+                          if let surface = page as? EditorSurface { self?.attach(surface) }
+                      })
     }
 
     private func attach(_ surface: EditorSurface) {
         self.surface = surface
-        surface.message = { [weak self] in self?.take($0) }
-        surface.stopped = { [weak self] in
-            guard let self else { return }
-            guard !over else { return lost() }
-            give(up: L("The formatted editor stopped, so the Markdown is shown. Check the last words you typed."))
+        surface.labels = Self.labels
+        surface.uploads = session.uploads
+        // The session is kept by the page, so that what a page says after its view left is heard.
+        surface.message = { [weak self, session] message in
+            if case .loaded = message { self?.dress() }
+            session.receive(message)
+            self?.take(message)
         }
+        surface.stopped = { [session] in session.stopped() }
         surface.command = { [weak self] in self?.run($0) }
         surface.picture = { [weak self] in await self?.picture($0) }
         place()
-        if surface.loaded { open() }
     }
 
     /// The view the page stands in.
@@ -236,114 +195,38 @@ final class FormattedEditing {
     private func dress() {
         guard let surface, let webView = surface.webView else { return }
         webView.pageZoom = look.scale
-        if surface.loaded { surface.appearance(dark: look.dark, colors: look.colors()) }
+        if surface.loaded { surface.appearance(dark: look.dark, colors: look.colors(in: webView.effectiveAppearance)) }
     }
 
-    private func open() {
-        guard let surface, let editor, let store else { return }
-        dress()
-        let doc = sync.give(editor.text)
-        surface.open(doc: doc, markdown: editor.text, labels: Self.labels, readOnly: locked,
-                     upload: uploads(store))
+    private func shown(first: Bool) {
+        guard let surface else { return }
+        surface.webView?.alphaValue = 1
+        #if DEBUG
+        EditorSurface.latest = surface
+        #endif
+        // Not taken away from where the user has gone meanwhile.
+        if first, !locked, !retired, let window = surface.webView?.window,
+           window.firstResponder === keyboard || window.firstResponder === window { surface.focus() }
     }
 
-    private func uploads(_ store: MacStore) -> Bool { store.documentCalls && !store.samplePanel }
-
-    private static var tooLong: String {
-        L("This document is too long for the formatted editor, so the Markdown is shown.")
-    }
-
-    /// The text changed somewhere else, as when the assistant's version was taken: the page shows it.
-    func show(_ text: String) {
-        guard !over, surface?.loaded == true, sync.changedElsewhere(text) else { return }
-        guard text.utf8.count <= EditorPage.longest else { return give(up: Self.tooLong) }
-        open()
-    }
+    func show(_ text: String) { session.show(text) }
 
     func lock(_ value: Bool) {
         locked = value
-        surface?.setReadonly(value)
-        // What was typed just before the page became read only.
-        if value { Task { await flush() } }
+        session.lock(value)
     }
 
+    /// What only the view can do of what the page says.
     private func take(_ message: EditorPage.Message) {
-        guard let surface, let editor else { return }
         switch message {
-        case .loaded:
-            open()
-        case .ready(let doc):
-            guard doc == sync.doc else { return }
-            surface.setReadonly(locked)
-            let first = !ready
-            ready = true
-            surface.webView?.alphaValue = 1
-            #if DEBUG
-            EditorSurface.latest = surface
-            #endif
-            // Not taken away from where the user has gone meanwhile.
-            if first, !locked, !over, let window = surface.webView?.window,
-               window.firstResponder === keyboard || window.firstResponder === window { surface.focus() }
-        case .openFailed(let doc):
-            guard doc == sync.doc else { return }
-            give(up: Self.cantStart)
-        case .pending(let doc, let seq):
-            if sync.hears(doc: doc, seq: seq) { editor.holding = true }
-        case .changed(let doc, let seq, let markdown):
-            if sync.hears(doc: doc, seq: seq) { take(doc: doc, markdown: markdown) }
-            closeIfDone()
-        case .tooLong(let doc, let seq):
-            guard sync.hears(doc: doc, seq: seq) else { return }
-            editor.holding = true
-            editor.overLong = true
-        case .picture(let id, let name, let data):
-            guard !locked, let store, uploads(store) else { return surface.pictureElsewhere(id) }
-            add(picture: data, name: name, id: id)
-        case .pictureProblem(let problem):
-            // The page knows only that it failed; a reason that is already said stays.
-            if problem != .other || editor.pictureProblem == nil { editor.pictureProblem = problem }
         case .link(let href):
             if let url = ExternalLink(href)?.url { ask?(url) }
         case .copy(let text):
             copyToPasteboard(text)
         case .error(let what):
             NSLog("Cerea: the document editor: %@", what)
-        }
-    }
-
-    private func take(doc: Int, markdown: String) {
-        guard let editor else { return }
-        editor.holding = false
-        if let text = sync.take(doc: doc, markdown: markdown, over: editor.text) { editor.text = text }
-    }
-
-    /// Stores a picture added by hand as a file of the chat; the page is given its reference.
-    private func add(picture data: Data, name: String, id: Int) {
-        guard let editor, let surface else { return }
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let file = folder.appendingPathComponent(name)
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
-                                                    attributes: [.posixPermissions: 0o700])
-            try data.write(to: file)
-        } catch {
-            editor.pictureProblem = .other
-            return surface.pictureFailed(id)
-        }
-        let alt = (name as NSString).deletingPathExtension
-        Task { @MainActor in
-            await editor.uploadPicture(file: file, name: name) { result in
-                switch result {
-                case .success(let reference):
-                    // A page that left, or a locked document: the picture waits for its place.
-                    if !over, !locked, !surface.dead, await surface.pictureAdded(id, reference: reference) { return }
-                    surface.pictureElsewhere(id)
-                    editor.keep(DocumentEditor.Picture(alt: alt, reference: reference))
-                case .failure:
-                    surface.pictureFailed(id)
-                }
-            }
-            try? FileManager.default.removeItem(at: folder)
+        default:
+            break
         }
     }
 
@@ -357,45 +240,10 @@ final class FormattedEditing {
         return data
     }
 
-    /// Takes into the edit what the page holds. Returns once it has, or once the page did not answer.
-    func collect() async {
-        await retiring?.value
-        await flush()
-        closeIfDone()
-    }
-
-    private func flush() async {
-        guard ready, let surface, let editor, !sync.changedElsewhere(editor.text) else { return }
-        guard let now = await surface.flush() else {
-            // No answer: what it may hold is counted as unsaved.
-            if !surface.dead { editor.holding = true }
-            return
-        }
-        if sync.hears(doc: now.doc, seq: now.seq) { take(doc: now.doc, markdown: now.markdown) }
-    }
-
-    /// A page that left the screen is closed once it holds nothing.
-    private func closeIfDone() {
-        // One that never showed the document holds nothing.
-        guard retired, retiring == nil, !ready || editor?.holding != true else { return }
-        surface?.close()
-        surface = nil
-    }
-
-    /// The view goes: the last words are taken, and then the page is closed. A page that does not
-    /// answer is kept, so that a later save can ask again.
     func retire() {
-        guard !over else { return }
-        over = true
-        retired = true
-        starting?.cancel()
         // Out of the way of a view that may take its place; it answers there as well.
         surface?.webView?.removeFromSuperview()
-        retiring = Task { @MainActor in
-            await flush()
-            retiring = nil
-            closeIfDone()
-        }
+        session.retire()
     }
 
     // MARK: Keys and find
