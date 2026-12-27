@@ -93,6 +93,21 @@ separate target.
   (`Screen/WorkingRidge.swift` has the art, its timing and where it stands). With Reduce Motion it is still.
 - Dictation records on the Mac and the server writes it down; the recording is removed afterwards.
 
+## A long chat
+It opens on its newest messages, what fills the view (`Screen/TranscriptWindow.swift`), in a stack that is not
+lazy: a lazy one only estimates heights. Older messages are laid out a step at a time, about one message, because
+laying out is what holds the main thread: up to some hundred milliseconds a message on a slow Mac. The steps run
+ahead of need (`Screen/EarlierMessages.swift`): while the view is still, until 4 screens are ready above it; under
+a moving hand only when fewer than 2.5 are left; while a reply is written, or in the first 1.5 s of a chat, only
+when the user is within a screen of the top. Nothing is laid out further than that ahead of where the user has
+been, since every view laid out makes every turn of a scroll dearer. A chat's older pages are read from the
+server as early; a session, whose page is laid out all at once, asks as late as before.
+
+A step keeps the view where it is by its distance from the end of the content (`PlaceFromEnd`), applied in the
+same turn that lays the messages out, so it also works under a moving hand and its momentum, and a view at the
+end stays there. Where rows are lazy (more than 200 listed), while a reply grows below, or on the way to a
+message, the view is put back by the message that was first instead.
+
 ## The rail of a long chat
 From three messages of the user on, a thin rail at the right edge has a mark for each (`Screen/MessageRail.swift`,
 `Views/Chat/MessageRailView.swift`). Pointing at a mark shows the message and the start of the answer, a click goes

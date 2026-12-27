@@ -3,9 +3,9 @@ import Foundation
 /// How much of a long chat is laid out: the newest messages that fill a view, and older ones as the
 /// user scrolls up to them. A message weighs about the characters it shows.
 public enum TranscriptWindow {
-    /// What fills a view when a chat opens, and what coming near the top adds. Laying out is the slow
-    /// part of opening a chat, so there is no more of it than is seen; the next step follows on its own.
-    public static let opening = 3_500, step = 4_000
+    /// What fills a view when a chat opens, and what one step upwards adds: about one message. Laying
+    /// out is the slow part, so a step is small and the next follows on its own (`EarlierMessages`).
+    public static let opening = 3_500, step = 600
 
     /// Where the messages to list begin when those from `end` on are listed: at least `least` more,
     /// and back until they weigh `weight`.

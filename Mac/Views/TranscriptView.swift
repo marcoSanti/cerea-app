@@ -102,11 +102,20 @@ struct TranscriptView: View {
                       path: messages.map(\.id))
     }
 
-    /// Lays out some more of what is already there.
+    /// Lays out some more of what is already there: a step, about one message.
     private func listEarlier() {
         let messages = state.messages
-        let from = TranscriptWindow.start(before: start, weight: TranscriptWindow.step) { Self.weight(messages[$0]) }
-        guard from < messages.count else { return }
+        let from = TranscriptWindow.start(before: start, least: 1, weight: TranscriptWindow.step) {
+            Self.weight(messages[$0])
+        }
+        guard from < messages.count, from < start else { return }
+        // The view stays where it is, also under a moving hand. Not where the rows are lazy, whose
+        // heights are estimates, and not while a reply grows below or a message is gone to: `keep` then.
+        if messages.count - from <= lazyAbove, !live, target == nil, Date() >= jumpingUntil {
+            scroller.view?.keepPlace()
+        } else {
+            scroller.view?.releasePlace()
+        }
         listed = Listed(chat: state.chat, first: messages[from].id, count: messages.count - from,
                         path: messages.map(\.id))
     }
@@ -175,6 +184,7 @@ struct TranscriptView: View {
                 .frame(maxWidth: .infinity)
                 .background(ScrollFollower(jump: jumps + sent, live: live, stamp: stamp, hold: holds,
                                            earlier: asksEarlier,
+                                           ahead: place == nil,
                                            onNearTop: { if start > 0 { listEarlier() } else { loadEarlier() } },
                                            scroller: scroller,
                                            rail: railed ? rail : nil,
@@ -268,7 +278,8 @@ struct TranscriptView: View {
         Color.clear.frame(height: 1).id(Self.end)
     }
 
-    /// Older messages are laid out, or asked for, when the user is near the top; nil while they can't be.
+    /// Older messages are laid out, or asked for, some screens before the user reaches them
+    /// (`EarlierMessages`); nil while they can't be.
     /// It names the first one laid out and how many are there, so that each step asks again.
     private var asksEarlier: String? {
         let start = self.start
@@ -300,7 +311,7 @@ struct TranscriptView: View {
             }
             return
         }
-        guard let view = scroller.view, !view.following, let offset = view.offset else { return }
+        guard let view = scroller.view, !view.keepsPlace, !view.following, let offset = view.offset else { return }
         let stood = Double(Self.top + Self.earlierHeight)
         let place = {
             proxy.scrollTo(first, anchor: .top)
