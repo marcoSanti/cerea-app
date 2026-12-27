@@ -24,7 +24,7 @@ private struct MadePicture: View {
                     Color.sunken
                     Image(systemName: "photo").textFont(22).foregroundStyle(Color.inkFaint)
                 }
-                .aspectRatio(4 / 3, contentMode: .fit)
+                .aspectRatio(PictureShape.of(id: image.id, data: image.data) ?? 4 / 3, contentMode: .fit)
             }
             .frame(maxWidth: 440, maxHeight: 360, alignment: .leading)
             .clipShape(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))

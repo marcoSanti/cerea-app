@@ -99,23 +99,30 @@ lazy: a lazy one only estimates heights. Older messages are laid out a step at a
 laying out is what holds the main thread: up to some hundred milliseconds a message on a slow Mac. The steps run
 ahead of need (`Screen/EarlierMessages.swift`): while the view is still, until 4 screens are ready above it; under
 a moving hand only when fewer than 2.5 are left; while a reply is written, or in the first 1.5 s of a chat, only
-when the user is within a screen of the top. Nothing is laid out further than that ahead of where the user has
-been, since every view laid out makes every turn of a scroll dearer. A chat's older pages are read from the
+when the user is within a screen of the top. Where rows are lazy (more than 200 listed) nothing is laid out ahead
+either. For 0.4 s after a click or a key no step is laid out. Nothing is laid out further than that ahead of where
+the user has been, since every view laid out makes every turn of a scroll dearer. A chat's older pages are read from the
 server as early; a session, whose page is laid out all at once, asks as late as before.
 
 A step keeps the view where it is by its distance from the end of the content (`PlaceFromEnd`), applied in the
 same turn that lays the messages out, so it also works under a moving hand and its momentum, and a view at the
-end stays there. Where rows are lazy (more than 200 listed), while a reply grows below, or on the way to a
-message, the view is put back by the message that was first instead.
+end stays there. The place is dropped once the step's height has come and the user clicks or types, or a reply
+starts, or anything but older messages arrives, so that an opened fold or new text is not taken for them; older
+messages are likewise not new text to follow (`Screen/TranscriptStamp.swift`). Where rows are lazy, while a
+reply grows below, or on the way to a message, the view is put back by the message that was first instead, and
+a step is about 4,000 characters, so that there are fewer of them.
 
 Scrolling what is laid out costs by the number of AppKit views: each turn walks them for tracking areas, cursor
 rectangles and hit testing. So a code block, table or formula gets a scroll view of its own only when it is wider
-than the room (`SidewaysScroll`, by `ViewThatFits`).
+than the room (`SidewaysScroll`, by `ViewThatFits`), and all have one while words are searched for, so that the
+find has one place to scroll to.
 
 Opening a chat that is kept in memory shows it in one commit. One that is not there yet shows an empty pane
-with the message box for 150 ms, and only then says that it is loading (`Screen/ChatOpening.swift`): what comes
-within that moment does not flash. No other chat's messages are ever under the new title, and the model picker
-takes the chat's model from the list until the conversation is read.
+with the message box for 150 ms, and only then says that it is loading, the box still there
+(`Screen/ChatOpening.swift`): what comes within that moment does not flash. No other chat's messages are ever
+under the new title, and the model picker takes the chat's model from the list until the conversation is read;
+until then it can't be used and nothing is sent. A picture the model made has its own shape from the moment its
+thumbnail arrives.
 
 ## The rail of a long chat
 From three messages of the user on, a thin rail at the right edge has a mark for each (`Screen/MessageRail.swift`,

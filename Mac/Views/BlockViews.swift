@@ -228,6 +228,26 @@ struct CachedImage<Placeholder: View>: View {
     }
 }
 
+/// A picture's width over its height, from its header alone, so that its place has the right shape
+/// before it is decoded.
+enum PictureShape {
+    nonisolated(unsafe) private static let kept = NSCache<NSString, NSNumber>()
+
+    static func of(id: String, data: Data?) -> CGFloat? {
+        if let held = kept.object(forKey: id as NSString) { return CGFloat(held.doubleValue) }
+        guard let data, let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Double,
+              let height = properties[kCGImagePropertyPixelHeight] as? Double,
+              width > 0, height > 0 else { return nil }
+        // 5 to 8: shown turned by a quarter.
+        let turned = (properties[kCGImagePropertyOrientation] as? Int ?? 1) >= 5
+        let shape = turned ? height / width : width / height
+        kept.setObject(NSNumber(value: shape), forKey: id as NSString)
+        return CGFloat(shape)
+    }
+}
+
 enum PictureCache {
     nonisolated(unsafe) static let shared: NSCache<NSString, NSImage> = {
         let cache = NSCache<NSString, NSImage>()

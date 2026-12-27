@@ -41,16 +41,24 @@ struct CopyButton: View {
 /// which every turn of a scroll goes through, and most code blocks and tables fit. Which of the two is
 /// decided by the layout itself from the width there is, so a narrower window brings the scroll view in
 /// the same pass, with no state to go round.
+///
+/// While words are searched for, there is only the scroll view: both of the two would carry the ids
+/// the find scrolls to, and it must meet the one shown.
 struct SidewaysScroll<Content: View>: View {
     let behind: Color
     var fades = true
     @ViewBuilder let content: Content
     @State private var more = false
+    @Environment(\.findMarks) private var marks
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            content.frame(maxWidth: .infinity, alignment: .leading)
+        if marks != nil {
             scrolling
+        } else {
+            ViewThatFits(in: .horizontal) {
+                content.frame(maxWidth: .infinity, alignment: .leading)
+                scrolling
+            }
         }
     }
 
