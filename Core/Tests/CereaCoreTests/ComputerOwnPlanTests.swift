@@ -358,6 +358,26 @@ extension ComputerEngineTests {
         XCTAssertEqual([back.ownProviders, back.freeModels], [true, true])
     }
 
+    /// Coding agents are off and a Vibe's plan is still in the policy: opencode, offered next, goes
+    /// by its own config.
+    func testAVibesPlanDoesNotTickOpencodesProviders() throws {
+        try write(#"{"mode":"connectors"}"#, to: own + "/credentials.json")
+        try write(plan, to: own + "/policy.json")
+        XCTAssertFalse(AgentPolicy.options(directory: own, fallbackEngine: "opencode").ownProviders)
+        try FileManager.default.removeItem(atPath: own + "/credentials.json")
+        XCTAssertFalse(AgentPolicy.options(directory: own, fallbackEngine: "opencode").ownProviders)
+    }
+
+    func testAnotherEngineLeavesVibesSearchChoice() throws {
+        try write(#"{"noVibeSearch":true}"#, to: own + "/policy.json")
+        for engine in ["opencode", "goose"] {
+            var chosen = ComputerCoding.Options()
+            chosen.engine = engine
+            try AgentPolicy.align(directory: own, with: chosen)
+            XCTAssertEqual(policy(own)["noVibeSearch"] as? Bool, true, engine)
+        }
+    }
+
     private final class Keychain: @unchecked Sendable {
         private let lock = NSLock()
         private var answer = MistralSignIn.notFound

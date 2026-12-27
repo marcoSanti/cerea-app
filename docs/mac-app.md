@@ -123,9 +123,13 @@ find has one place to scroll to.
 
 A selectable text is such a view too, so a transcript's text is selectable only where the user is about to
 select (`.selectableWhenPointed()`, `PointedSelection`): the one the pointer is over, and the one pressed
-last, which keeps its selection until a press elsewhere (not on a scroller). What a scroll moves under a still
-pointer waits until the pointer moves or 0.15 s have passed without scrolling. A selection can't cross texts
-in SwiftUI, so nothing is lost by it. With VoiceOver on, and outside transcripts, texts are selectable all the
+last, which keeps its selection until another text is pressed (a press on no text, or in another window such
+as a sheet or popover, changes nothing). What a scroll moves under a still pointer waits until the pointer
+moves, a button goes down, or 0.15 s have passed without scrolling. A press on a text that is not selectable
+yet makes it so before the press is dispatched, so that the first drag selects; should SwiftUI not have built
+it by then, the change is taken back and made after the button is up, so that a link still opens. A selection
+can't cross texts in SwiftUI, so nothing is lost by it. The walk's step "selecting text" checks this with a
+real window. With VoiceOver on, and outside transcripts, texts are selectable all the
 time. In a debug build, `CEREA_ALWAYS_SELECTABLE` in the environment (`SelectableWhenPointed.alwaysSelectable`)
 brings that back everywhere, to measure against.
 

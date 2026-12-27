@@ -7,7 +7,7 @@ public struct PointedSelection<ID: Hashable> {
     public private(set) var under: ID?
     /// The one made selectable because the pointer came to it.
     public private(set) var pointed: ID?
-    /// The one pressed last: it keeps its selection until a press elsewhere.
+    /// The one pressed last: it keeps its selection until another text is pressed.
     public private(set) var held: ID?
     /// What comes under the pointer now was moved there, not pointed at.
     public private(set) var scrolling = false
@@ -38,10 +38,11 @@ public struct PointedSelection<ID: Hashable> {
         pointed = under
     }
 
-    /// A button went down, on the text under the pointer or on none. It also ends a scroll.
+    /// A button went down, on the text under the pointer or on none. It also ends a scroll. On none
+    /// (a Copy button, the sidebar, the toolbar) the selection stays.
     public mutating func pressed() {
         settled()
-        held = under
+        if let under { held = under }
     }
 
     /// The text is no longer shown. A held one keeps its place: a lazy row comes back.

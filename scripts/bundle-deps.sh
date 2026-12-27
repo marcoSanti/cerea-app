@@ -9,7 +9,8 @@
 #
 # Runs on macOS and Linux; needs git, curl, jq and Go 1.24 or newer. scripts/embed-deps.sh puts OUT
 # into Cerea.app. Downloads and Go's caches stay in $CEREA_DEPS_CACHE. CEREA_REPO may name a local
-# clone that already has the pinned commit.
+# clone that already has the pinned commit. A pin older than the Cerea this app needs stops the build,
+# unless CEREA_PIN_OLD=1.
 set -euo pipefail
 
 die() { echo "bundle-deps: $*" >&2; exit 1; }
@@ -48,6 +49,15 @@ git -C "$src" -c advice.detachedHead=false checkout --quiet FETCH_HEAD
 # the Cerea version, so the computer is not shown as outdated.
 version=$(jq -r .version "$src/package.json")
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "no X.Y.Z version in Cerea's package.json"
+# This app's choices for Vibe follow the galopin of 0.102.0 (docs/this-computer.md): an older one
+# refuses --no-vibe-search and lists a Mistral plan's models only with the free models too.
+need=0.102.0
+IFS=. read -r major minor _ <<<"$version"
+if ((10#$major == 0 && 10#$minor < 102)); then
+  [ "${CEREA_PIN_OLD:-}" = 1 ] ||
+    die "scripts/cerea-pin holds Cerea $version, and the app needs $need or newer: move the pin (CEREA_PIN_OLD=1 builds anyway)"
+  echo "bundle-deps: warning: Cerea $version is older than $need, taken because CEREA_PIN_OLD=1" >&2
+fi
 rm -rf "$out/Helpers" "$out/Resources"
 mkdir -p "$out/Helpers" "$out/Resources/licenses"
 (cd "$src/agent" && CGO_ENABLED=0 GOOS=darwin GOARCH=$goarch \

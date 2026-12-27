@@ -63,9 +63,10 @@ enum AgentPolicy {
         }
         let policy = object(file(directory))
         let providers = policy?["allowEngineProviders"] as? Bool
-        // An older galopin records it for Vibe only.
+        // An older galopin records it for Vibe only. For opencode the field counts only while coding
+        // agents are on with it: otherwise it is what another engine left there.
         out.ownProviders = out.engine == "vibe" ? providers == true
-            : out.engine == "opencode" && (providers ?? opencodeKeepsProviders(directory))
+            : out.engine == "opencode" && ((agents ? providers : nil) ?? opencodeKeepsProviders(directory))
         // Both on a Vibe are what an earlier version of this app wrote for the plan alone, and
         // what a connectors-only pairing has left of it is no other engine's choice.
         out.freeModels = policy?["allowFreeModels"] as? Bool == true
@@ -92,8 +93,9 @@ enum AgentPolicy {
         // galopin keeps free models allowed when the flag is not given.
         policy["allowEngineProviders"] = options.ownProviders
         policy["allowFreeModels"] = options.freeModels
-        // galopin keeps it when its flag is not given, and leaves it out when false.
-        policy["noVibeSearch"] = options.noVibeSearch ? true : nil
+        // galopin keeps it when its flag is not given, and leaves it out when false. Another engine
+        // shows no such choice, so what a Vibe left is kept.
+        if options.engine == "vibe" { policy["noVibeSearch"] = options.noVibeSearch ? true : nil }
         try write(policy, to: path)
     }
 

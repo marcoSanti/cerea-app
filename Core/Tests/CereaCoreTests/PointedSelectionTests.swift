@@ -20,7 +20,7 @@ final class PointedSelectionTests: XCTestCase {
         XCTAssertEqual(state.under, "b")
     }
 
-    func testAPressedTextStaysUntilAPressElsewhere() {
+    func testAPressedTextStaysAlsoThroughAPressOnNoText() {
         state.entered("a")
         state.pressed()
         state.left("a")
@@ -30,9 +30,10 @@ final class PointedSelectionTests: XCTestCase {
         XCTAssertEqual(state.selectable, ["a", "b"])
         state.left("b")
         XCTAssertEqual(state.selectable, ["a"])
-        // A press on no text.
+        // A press on no text: a Copy button, the sidebar.
         state.pressed()
-        XCTAssertEqual(state.selectable, [])
+        XCTAssertEqual(state.selectable, ["a"])
+        XCTAssertEqual(state.held, "a")
     }
 
     func testAPressInAnotherTextMovesTheHold() {
