@@ -60,7 +60,8 @@ struct SidewaysScroll<Content: View>: View {
         Group {
             if wide { scrolling } else { measured }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // With a least width, it is as wide as the room whatever the content wants.
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { widths.room = $0; wide = widths.wide }
     }
 
