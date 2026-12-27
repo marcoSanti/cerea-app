@@ -62,14 +62,22 @@ struct SidewaysScroll<Content: View>: View {
         }
         // With a least width, it is as wide as the room whatever the content wants.
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { widths.room = $0; wide = widths.wide }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { widths.room = $0; settle() }
+    }
+
+    /// Not with the animation of a fold that opens, which would show both for a moment.
+    private func settle() {
+        guard wide != widths.wide else { return }
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { wide = widths.wide }
     }
 
     /// As wide as it wants to be, in a scroll view or not.
     private var measured: some View {
         content
             .fixedSize(horizontal: true, vertical: false)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { widths.content = $0; wide = widths.wide }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { widths.content = $0; settle() }
     }
 
     private var scrolling: some View {

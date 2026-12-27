@@ -983,11 +983,12 @@ extension Walk {
         guard let window else { throw Failure(description: "selecting text: no window") }
         try check("selecting text: not every text is selectable all the time",
                   !SelectableWhenPointed.alwaysSelectable && !NSWorkspace.shared.isVoiceOverEnabled)
-        // Four blocks are one part (`PointedSelection.parts`): each of the three texts begins its own.
+        // Four blocks are one part (`PointedSelection.parts`): each of the four texts begins its own.
         let filler = { (lines: ClosedRange<Int>) in lines.map { "Filler line \($0).\n\n" }.joined() }
-        let reply = filler(1...28) + "Quince marmalade sets firmly when measured twice.\n\n" + filler(29...31)
-            + "```swift\nlet harvest = 4096 // walnut\n```\n\n" + filler(32...34)
-            + "| Crate | Count |\n| --- | --- |\n| tangerine basket | 7 |\n\n" + filler(35...37)
+        let reply = filler(1...28) + "Quince marmalade sets firmly when measured twice.\n\n" + filler(29...29)
+            + "```swift\nlet harvest = 4096 // walnut\n```\n\n" + filler(32...32)
+            + "```\nquinoa" + String(repeating: " wide", count: 60) + "\n```\n\n" + filler(33...33)
+            + "| Crate | Count |\n| --- | --- |\n| tangerine basket | 7 |\n\n" + filler(35...35)
             + (1...4).map { "Closing line \($0)." }.joined(separator: "\n\n")
         store.select(nil)
         await pause(0.5)
@@ -1019,13 +1020,22 @@ extension Walk {
         let frame = scroll.convert(scroll.bounds, to: nil)
         let margin = NSPoint(x: frame.minX + 6, y: frame.midY)
 
-        for (what, word) in [("a paragraph", "marmalade"), ("a code block", "harvest"), ("a table cell", "tangerine")] {
+        for (what, word) in [("a paragraph", "marmalade"), ("a code block", "harvest"),
+                             ("a wide code block", "quinoa"), ("a table cell", "tangerine")] {
             pointer(margin)
             await pause(0.6)
             let text = try place(of: word)
             // Vision's box may begin 2 points before the text, where a press would miss it.
             let from = NSPoint(x: text.minX + 5, y: text.midY), to = NSPoint(x: text.maxX - 1, y: text.midY)
             let most = word.dropFirst(2)
+            if word == "quinoa" {
+                // It keeps to the column and scrolls sideways in it.
+                var view = window.contentView?.hitTest(from), inner: NSScrollView?
+                while let each = view, inner == nil { inner = each as? NSScrollView; view = each.superview }
+                try check("selecting text: a wide code block scrolls in the column",
+                          inner !== scroll && (inner?.documentView?.frame.width ?? 0) > (inner?.frame.width ?? 0) + 100
+                          && inner.map { frame.contains($0.convert($0.bounds, to: nil)) } == true)
+            }
             let around = text.insetBy(dx: -4, dy: -3)
 
             // Looks the same, and stays the same size, when it becomes selectable.
