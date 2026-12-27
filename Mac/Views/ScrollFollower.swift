@@ -228,9 +228,12 @@ struct ScrollFollower: NSViewRepresentable {
             growsUntil = .distantPast
             stick.hold()
             going = true
-            // In case the scrolls never come.
+            // In case the scrolls never come. Asked twice: after a long layout the first may come together
+            // with the scrolls, before they have moved anything.
             let number = holds
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.arrived(number) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.arrived(number) }
+            }
         }
 
         /// The last scroll of the way that `number` (`holds`) began has been asked for, and has had a
@@ -239,7 +242,7 @@ struct ScrollFollower: NSViewRepresentable {
         func arrived(_ number: Int) {
             guard going, holds == number, let now = measure() else { return }
             going = false
-            stick.arrived(offset: now.offset, content: now.content, viewport: now.viewport)
+            stick.arrived(offset: now.offset, content: now.content, viewport: now.viewport, written: live)
             if stick.following { expectGrowth() }
             moved()
         }
