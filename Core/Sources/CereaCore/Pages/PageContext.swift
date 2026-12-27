@@ -23,8 +23,10 @@ public final class PageContext {
     public var sendingMovesHelpers: Bool { version.map(Self.sendingMovesHelpers(version:)) ?? false }
 
     nonisolated static func sendingMovesHelpers(version: String) -> Bool {
-        let parts = version.split(whereSeparator: { !$0.isNumber }).prefix(2).compactMap { Int($0) }
-        return parts.count == 2 && (parts[0], parts[1]) >= (0, 103)
+        let numbers = version.hasPrefix("v") ? version.dropFirst() : version[...]
+        let parts = numbers.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count >= 3, let major = Int(parts[0]), let minor = Int(parts[1]) else { return false }
+        return (major, minor) >= (0, 103)
     }
     /// Raised when chats were changed, here or elsewhere: a page that lists them reads again.
     public internal(set) var chatsRevision = 0

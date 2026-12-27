@@ -205,6 +205,9 @@ server (`Live/Waiting.swift`), shows above the box and can be edited or cancelle
 the reply is stopped or fails; "Stop and send" ends the reply first. A request with no answer is repeated with
 the same id, so a message is stored once. On an older server nothing can be sent while a reply runs.
 
+From Cerea 0.103.0 sending a message moves working helpers to the background, so "Continue in Background" shows only
+on older servers. The API doesn't say this, so the app goes by the server's version (`PageContext.sendingMovesHelpers`).
+
 ## Agent sessions
 The screens draw `AgentsState` (Core/Sources/CereaCore/Agents) and call `AgentsActions`. `LiveDriver.showAgents`
 is the one place they are filled: `Mac/Live/AgentsMapping.swift` turns a session's messages into the chats' view
