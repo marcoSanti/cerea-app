@@ -419,7 +419,7 @@ public struct AgentsState: Equatable, Sendable {
     /// Newest first.
     public var sessions: [AgentRow] = []
     public var subagents: [AgentSubRow] = []
-    /// What each chat's own sessions are doing.
+    /// The chats with a session that works or needs the user; never `.failed`.
     public var chatMarks: [String: AgentRow.Mark] = [:]
     /// The sessions of the cards on screen (`watch`).
     public var chatSessions: [AgentRef: AgentChatSession] = [:]

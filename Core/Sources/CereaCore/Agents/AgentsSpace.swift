@@ -809,8 +809,6 @@ final class AgentsSpace {
 
     // MARK: State
 
-    private static let strength: [AgentRow.Mark] = [.none, .failed, .working, .needsYou]
-
     private func mark(_ record: AgentRecord, _ ref: AgentRef) -> AgentRow.Mark {
         guard isOnline(ref.computer) else { return .none }
         if record.treeState?.known == .waiting_approval
@@ -918,9 +916,13 @@ final class AgentsSpace {
         out.sessions = rows()
         out.subagents = subRows()
         for row in out.sessions {
-            guard let chat = row.chatID, row.mark != .none else { continue }
-            if Self.strength.firstIndex(of: row.mark)! > Self.strength.firstIndex(of: out.chatMarks[chat] ?? .none)! {
-                out.chatMarks[chat] = row.mark
+            guard let chat = row.chatID else { continue }
+            // As on the web, a chat says that a session of it works or needs the user. A failed one says
+            // so on its own row and card, where the reason is: the chat itself did not fail.
+            switch row.mark {
+            case .needsYou: out.chatMarks[chat] = .needsYou
+            case .working where out.chatMarks[chat] == nil: out.chatMarks[chat] = .working
+            default: break
             }
         }
         out.chatSessions = chatSessions()
