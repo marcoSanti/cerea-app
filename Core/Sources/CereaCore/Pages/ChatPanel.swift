@@ -1,6 +1,5 @@
 // What "In This Chat" lists beside what was made: which sessions, what is folded away, and what the
 // button says of work that goes on. Laid out as the web interface's panel.
-#if os(macOS) || os(Linux)
 import Foundation
 
 /// A coding-agent session this chat started or prompted, as its messages record it.
@@ -48,6 +47,8 @@ public struct ChatStartedSession: Equatable, Sendable, Identifiable {
     }
 }
 
+// The rest is the engine's, which iOS does not have; what `LiveState` holds is above.
+#if os(macOS) || os(Linux)
 /// The helpers and background tasks of a chat.
 public struct ChatWorkList: Equatable, Sendable {
     public var subAgents: [SubAgent]
