@@ -218,7 +218,7 @@ struct ChatPanelList: View {
         return PanelRow(symbol: agent.kind == "research" ? "magnifyingglass" : "person.2", title: agent.title,
                         detail: detail, mark: mark, hint: L("Open \(agent.title)"),
                         open: { open(.subAgent(agent.uuid), title: agent.title) }) {
-            if running {
+            if running, store.pages?.sendingMovesHelpers != true {
                 Button(L("Continue in Background")) { Task { await model?.toBackground(subAgent: agent.uuid) } }
                     .disabled(model?.busy.contains(agent.uuid) == true)
             }

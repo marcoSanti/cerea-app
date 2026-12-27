@@ -150,7 +150,7 @@ struct SubAgentView: View {
             HStack(spacing: 8) {
                 Text(verbatim: activity ?? "").textFont(11).foregroundStyle(Color.inkFaint)
                     .lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
-                if phase == .working, agent.kind != .browse, let chat {
+                if phase == .working, agent.kind != .browse, let chat, store?.pages?.sendingMovesHelpers != true {
                     Button(L("Continue in Background")) { toBackground(chat) }
                         .buttonStyle(.link).textFont(11).disabled(moving)
                 }

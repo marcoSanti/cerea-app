@@ -18,6 +18,14 @@ public final class PageContext {
     public internal(set) var revision = 0
     /// The Cerea version (`GET /me`).
     public internal(set) var version: String?
+    /// From Cerea 0.103.0 a message sent while helpers work moves them to the background, so there is no
+    /// button for it. Its API doesn't say so, only the version does.
+    public var sendingMovesHelpers: Bool { version.map(Self.sendingMovesHelpers(version:)) ?? false }
+
+    nonisolated static func sendingMovesHelpers(version: String) -> Bool {
+        let parts = version.split(whereSeparator: { !$0.isNumber }).prefix(2).compactMap { Int($0) }
+        return parts.count == 2 && (parts[0], parts[1]) >= (0, 103)
+    }
     /// Raised when chats were changed, here or elsewhere: a page that lists them reads again.
     public internal(set) var chatsRevision = 0
     /// Raised when a schedule ran.
