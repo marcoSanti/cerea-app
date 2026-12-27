@@ -21,8 +21,8 @@ extension ComputerEngineTests {
     private var installed: [Int32] { read(dir + "/installs").split(separator: "\n").compactMap { Int32($0) } }
 
     private func ownVibe(sign: Bool = false) throws {
-        try write("x", to: support + "/bin/galopin-vibe/venv/bin/python", mode: sign ? 0o700 : 0o600)
-        if sign { try write("x", to: support + "/bin/galopin-vibe/venv/bin/vibe-app-server") }
+        try write("x", to: support + "/bin/galopin-vibe/venv/bin/python", mode: 0o700)
+        if sign { try write("x", to: support + "/bin/galopin-vibe/venv/bin/vibe", mode: 0o700) }
     }
 
     /// Another app's pairing with coding agents, its galopin running.
@@ -443,8 +443,7 @@ extension ComputerEngineTests {
         e.signInToMistral()
         XCTAssertNil(e.state.problem)
         let script = read(try XCTUnwrap(scripts.first).path)
-        XCTAssertTrue(script.contains("exec '\(support)/bin/galopin-vibe/venv/bin/python' -I -c 'import sys;"), script)
-        XCTAssertTrue(script.contains("sys.prefix + \"/bin/vibe-app-server\"])' --setup\n"), script)
+        XCTAssertTrue(script.contains("exec '\(support)/bin/galopin-vibe/venv/bin/vibe' --setup\n"), script)
         keychain.value = .found
         e.refresh()
         await until("asks") { e.state.coding.restartForSignIn && !e.state.busy }

@@ -64,6 +64,10 @@ extension ComputerEngine {
         if lower.contains("needs uv") {
             return "Mistral Vibe needs the program uv. Install it from docs.astral.sh/uv, then try again."
         }
+        // Vibe's own parts are published for Apple silicon only (seen on an Intel Mac, 2026-12-27).
+        if lower.contains("no solution found") && lower.contains("no usable wheels") {
+            return "Mistral Vibe has no version for this Mac's processor. Choose opencode or goose."
+        }
         if lower.contains("no space left") { return "There is not enough free space on this Mac." }
         if lower.contains("checksum mismatch") { return "The download did not match what was expected, so it was not installed. Try again." }
         if lower.contains("could not download") || lower.contains("download stalled") || lower.contains("no such host")

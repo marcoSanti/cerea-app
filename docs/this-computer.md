@@ -129,8 +129,9 @@ chat.computer = computer                        // who is signed in, and the fee
   settings, web search included. When that line follows a plan change, the screen says the change
   isn't complete and offers Restart. The record's `planPending` keeps this until a start connects
   without the line.
-- Mistral sign-in is Vibe's own (`--setup`, opened in Terminal with the app's copy, started through
-  `venv/bin/python`, as an older uv leaves stale interpreter lines in the environment's scripts). The
+- Vibe can't be installed on an Intel Mac: one of its parts (cryptography) is published for Apple
+  silicon only. The screen says so when the install fails.
+- Mistral sign-in is Vibe's own (`--setup`, opened in Terminal with the app's copy). The
   app looks for the keychain items `ai.mistral.vibe` and the older `vibe` (account
   `MISTRAL_API_KEY`), asking for attributes only; a keychain that can't be read is "unknown". The
   account sign-in (`ai.mistral.vibe.oidc`) is not counted: Vibe 3.1.3, which galopin installs, uses

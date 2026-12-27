@@ -346,12 +346,11 @@ extension ComputerEngine {
         watch()
     }
 
-    var vibeVenv: String { env.supportDirectory + "/bin/galopin-vibe/venv" }
+    var vibeProgram: String { env.supportDirectory + "/bin/galopin-vibe/venv/bin/vibe" }
 
     /// The app's copy of Vibe can be started for its sign-in.
     var hasVibeSignIn: Bool {
-        FileManager.default.isExecutableFile(atPath: vibeVenv + "/bin/python")
-            && FileManager.default.fileExists(atPath: vibeVenv + "/bin/vibe-app-server")
+        FileManager.default.isExecutableFile(atPath: vibeProgram)
     }
 
     /// Only while the plan is on; only the keychain item's presence.
