@@ -122,8 +122,8 @@ than the room (`SidewaysScroll`, by `ViewThatFits`), and all have one while word
 find has one place to scroll to.
 
 A selectable text is such a view too, so a transcript's text is selectable only where the user is about to
-select. A message is divided into parts (`.selectablePart()`): each of its cards, and every few blocks of a
-text (`PointedSelection.parts`). The texts in a part (`.selectableWhenPointed()`) are selectable while the
+select. A message is divided into parts (`.selectablePart()`): each of its cards, every few blocks of a text
+(`PointedSelection.parts`), eight items of a list, a table, or each cell of one with more than 40. The texts in a part (`.selectableWhenPointed()`) are selectable while the
 pointer rests on it, and in the part pressed last, which keeps its selection until another is pressed (a press
 on none, or in another window such as a sheet or popover, changes nothing). The size of a part is a balance,
 measured on a heavy chat: following the pointer over each single text costs a scroll about as much as having all

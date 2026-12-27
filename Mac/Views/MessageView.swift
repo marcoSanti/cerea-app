@@ -87,6 +87,7 @@ struct MessageView: View {
             ForEach(blocks, id: \.key) { item in
                 if case .failure(let failure) = item.block {
                     FailureView(failure: failure, blocked: message.retryBlocked) { retry() }
+                        .selectablePart()
                 }
             }
         }

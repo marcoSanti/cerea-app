@@ -37,7 +37,7 @@ public struct PointedSelection<ID: Hashable> {
     }
 
     /// A button went down, on the part under the pointer or on none. It also ends a scroll. On none
-    /// (a Copy button, the sidebar, the toolbar) the selection stays.
+    /// (the sidebar, the toolbar, a message's footer) the selection stays.
     public mutating func pressed() {
         moved()
         if let under { held = under }
@@ -50,18 +50,19 @@ public struct PointedSelection<ID: Hashable> {
     }
 
     /// How a long text is divided into parts, by the bytes of its blocks: up to four blocks, or fewer
-    /// when they are long. A text that grows at its end keeps the parts it has.
-    public static func parts(of weights: [Int]) -> [Range<Int>] {
+    /// when they are long. A block of many texts (a list, a table) is alone: it is divided further. Only
+    /// what comes before a block decides if a part begins with it, so none changes parts as it is written.
+    public static func parts(of blocks: [(weight: Int, alone: Bool)]) -> [Range<Int>] {
         var out: [Range<Int>] = []
         var start = 0, weight = 0
-        for (index, each) in weights.enumerated() {
-            if index > start, index - start >= 4 || weight + each > 1200 {
+        for (index, block) in blocks.enumerated() {
+            if index > start, block.alone || blocks[index - 1].alone || index - start >= 4 || weight >= 1000 {
                 out.append(start..<index)
                 (start, weight) = (index, 0)
             }
-            weight += each
+            weight += block.weight
         }
-        if start < weights.count { out.append(start..<weights.count) }
+        if start < blocks.count { out.append(start..<blocks.count) }
         return out
     }
 }

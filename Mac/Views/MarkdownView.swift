@@ -9,7 +9,6 @@ struct MarkdownText: View {
     var streaming = false
     @Environment(\.textScale) private var scale
     @Environment(\.selectsWhenPointed) private var pointed
-    @Environment(\.selectablePart) private var part
 
     var body: some View {
         let read = MarkdownCache.groups(text, growing: streaming)
@@ -17,10 +16,10 @@ struct MarkdownText: View {
         // A code block is coloured when it closes.
         let open = read.openCode
         VStack(alignment: .leading, spacing: 10) {
-            if pointed, part == nil {
-                ForEach(PointedSelection<Int>.parts(of: groups.map(\.weight)), id: \.lowerBound) { range in
+            if pointed {
+                ForEach(PointedSelection<Int>.parts(of: groups.map { ($0.weight, $0.isMany) }), id: \.lowerBound) { range in
                     VStack(alignment: .leading, spacing: 10) { views(for: groups, in: range, open: open) }
-                        .selectablePart()
+                        .selectablePart(enabled: !groups[range.lowerBound].isMany)
                 }
             } else {
                 views(for: groups, in: groups.indices, open: open)
@@ -40,6 +39,8 @@ struct MarkdownText: View {
     private func inline(_ s: String, keep: Bool = true) -> AttributedString {
         InlineMarkdown.attributed(s, codeSize: ((size - 1) * scale).rounded(), keep: keep)
     }
+
+    private static let itemsInPart = 8
 
     /// A list item's words, and the box of a task in place of its marker.
     static func listText(_ item: MarkdownGroup.Item) -> (text: String, box: String?) {
@@ -62,8 +63,13 @@ struct MarkdownText: View {
         switch group {
         case .list(let items):
             VStack(alignment: .leading, spacing: 5) {
-                ForEach(Array(items.enumerated()), id: \.offset) { i, item in
-                    row(item, at: "\(index)/\(i)", growing: growing && i == items.count - 1)
+                ForEach(Array(stride(from: 0, to: items.count, by: Self.itemsInPart)), id: \.self) { start in
+                    VStack(alignment: .leading, spacing: 5) {
+                        ForEach(start..<min(start + Self.itemsInPart, items.count), id: \.self) { i in
+                            row(items[i], at: "\(index)/\(i)", growing: growing && i == items.count - 1)
+                        }
+                    }
+                    .selectablePart()
                 }
             }
         case .quote(let s):

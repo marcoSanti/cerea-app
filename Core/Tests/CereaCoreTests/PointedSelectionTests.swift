@@ -109,15 +109,27 @@ final class PointedSelectionTests: XCTestCase {
         XCTAssertEqual(state.selectable, ["a"])
     }
 
-    func testALongTextIsDividedAndKeepsItsPartsAsItGrows() {
-        typealias State = PointedSelection<String>
-        XCTAssertEqual(State.parts(of: []), [])
-        XCTAssertEqual(State.parts(of: [5000]), [0..<1])
-        XCTAssertEqual(State.parts(of: [10, 10, 10, 10, 10]), [0..<4, 4..<5])
-        XCTAssertEqual(State.parts(of: [700, 700, 5000, 10]), [0..<1, 1..<2, 2..<3, 3..<4])
+    private func parts(_ weights: [Int], alone: Set<Int> = []) -> [Range<Int>] {
+        PointedSelection<String>.parts(of: weights.enumerated().map { ($1, alone.contains($0)) })
+    }
+
+    func testALongTextIsDivided() {
+        XCTAssertEqual(parts([]), [])
+        XCTAssertEqual(parts([5000]), [0..<1])
+        XCTAssertEqual(parts([10, 10, 10, 10, 10]), [0..<4, 4..<5])
+        XCTAssertEqual(parts([700, 700, 5000, 10]), [0..<2, 2..<3, 3..<4])
+        XCTAssertEqual(parts([10, 10, 10, 10], alone: [1]), [0..<1, 1..<2, 2..<4])
+    }
+
+    func testAGrowingTextKeepsItsParts() {
         let weights = (0..<40).map { ($0 * 379) % 900 }
         for count in 1..<weights.count {
-            let before = State.parts(of: Array(weights.prefix(count))), after = State.parts(of: Array(weights.prefix(count + 1)))
+            let whole = Array(weights.prefix(count)), alone: Set = [5, 6, 20]
+            let before = parts(whole, alone: alone)
+            // The last block grows.
+            for size in [0, 1, 999, 1000, 90_000] { XCTAssertEqual(parts(whole.dropLast() + [size], alone: alone), before) }
+            // Another comes after it.
+            let after = parts(whole + [weights[count]], alone: alone)
             XCTAssertEqual(before.map(\.lowerBound), Array(after.map(\.lowerBound).prefix(before.count)))
             XCTAssertEqual(after.last?.upperBound, count + 1)
         }

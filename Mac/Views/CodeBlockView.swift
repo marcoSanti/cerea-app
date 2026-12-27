@@ -199,6 +199,8 @@ struct TableView: View {
 
     var body: some View {
         let columns = rows.map(\.count).max() ?? 0
+        // Hundreds of cells turned at once would be felt: then each is a part.
+        let large = rows.count * columns > 40
         let rightToLeft = TextDirection.isRightToLeft(rows.first?.joined() ?? "")
         SidewaysScroll(behind: .page, fades: !rightToLeft) {
             TableLayout(columns: columns) {
@@ -206,6 +208,7 @@ struct TableView: View {
                 ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                     ForEach(0..<columns, id: \.self) { column in
                         cell(column < row.count ? row[column] : "", head: index == 0, at: "\(index).\(column)")
+                            .selectablePart(enabled: large)
                     }
                 }
                 ForEach(rows.indices.dropFirst(), id: \.self) { row in
@@ -216,6 +219,7 @@ struct TableView: View {
             .clipShape(RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
         }
         .environment(\.layoutDirection, rightToLeft ? .rightToLeft : .leftToRight)
+        .selectablePart(enabled: !large)
     }
 
     private func cell(_ text: String, head: Bool, at place: String) -> some View {

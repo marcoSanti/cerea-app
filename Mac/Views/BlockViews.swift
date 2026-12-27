@@ -24,8 +24,15 @@ struct BlockView: View {
     }
 
     var body: some View {
-        // A text is divided into parts of its own.
-        if case .markdown = block { shown } else { shown.selectablePart() }
+        shown.selectablePart(enabled: !divided)
+    }
+
+    /// Long texts are divided into parts of their own.
+    private var divided: Bool {
+        switch block {
+        case .markdown, .reasoning, .compaction, .subAgent: true
+        default: false
+        }
     }
 
     @ViewBuilder private var shown: some View {

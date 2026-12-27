@@ -28,6 +28,14 @@ public enum MarkdownGroup: Equatable, Sendable {
         }
     }
 
+    /// Made of many texts.
+    public var isMany: Bool {
+        switch self {
+        case .list, .block(.table): true
+        default: false
+        }
+    }
+
     public static func group(_ blocks: [MarkdownBlock]) -> [MarkdownGroup] {
         var out: [MarkdownGroup] = []
         // Gathered and added whole: adding to what `out` holds would copy it each time.

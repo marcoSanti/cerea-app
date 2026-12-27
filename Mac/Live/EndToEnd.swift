@@ -1066,7 +1066,8 @@ extension Walk {
         pointer(margin)
         await pause(0.6)
         let text = try place(of: "marmalade")
-        let distance: CGFloat = 90
+        // Past the part it is in, which would be selectable by then.
+        let distance: CGFloat = 140
         let under = NSPoint(x: text.minX + 1, y: text.midY - distance)
         pointer(under)
         await pause(0.8)

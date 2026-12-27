@@ -20,11 +20,17 @@ struct SelectablePart: Equatable {
 }
 
 private struct SelectablePartKey: EnvironmentKey { static let defaultValue: SelectablePart? = nil }
+private struct InSelectablePartKey: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
     var selectablePart: SelectablePart? {
         get { self[SelectablePartKey.self] }
         set { self[SelectablePartKey.self] = newValue }
+    }
+    /// Apart from the one above, which changes as the pointer comes and goes.
+    var inSelectablePart: Bool {
+        get { self[InSelectablePartKey.self] }
+        set { self[InSelectablePartKey.self] = newValue }
     }
 }
 
@@ -36,8 +42,8 @@ extension View {
 
     /// In a transcript, a part whose texts become selectable together (`PointedSelection`): small enough
     /// that turning them is not felt, and few enough that following the pointer over them costs a scroll
-    /// nothing. Parts are not put inside one another.
-    func selectablePart() -> some View { modifier(FollowsPointer()) }
+    /// nothing. One inside another is none. `enabled` is false where the content has parts of its own.
+    func selectablePart(enabled: Bool = true) -> some View { modifier(FollowsPointer(enabled: enabled)) }
 }
 
 struct SelectableWhenPointed: ViewModifier {
@@ -65,25 +71,32 @@ struct SelectableWhenPointed: ViewModifier {
 }
 
 private struct FollowsPointer: ViewModifier {
+    let enabled: Bool
     @Environment(\.selectsWhenPointed) private var pointed
+    @Environment(\.inSelectablePart) private var within
     /// VoiceOver reads and selects without a pointer.
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var on = false
     @Namespace private var id
 
-    private var always: Bool {
+    private var follows: Bool {
         #if DEBUG
-        if SelectableWhenPointed.alwaysSelectable { return true }
+        if SelectableWhenPointed.alwaysSelectable { return false }
         #endif
-        return voiceOver
+        return pointed && !within
     }
 
     func body(content: Content) -> some View {
-        if pointed, !always {
+        if follows {
+            // Turned on or off, nothing here changes what the content is.
             content
-                .environment(\.selectablePart, SelectablePart(id: id, on: on))
+                .environment(\.selectablePart, enabled ? SelectablePart(id: id, on: on || voiceOver) : nil)
+                .environment(\.inSelectablePart, enabled)
                 .contentShape(Rectangle())
-                .onHover { over in SelectionPointer.shared.hover(id, over) { on = $0 } }
+                .onHover { over in
+                    if enabled { SelectionPointer.shared.hover(id, over) { on = $0 } }
+                }
+                .onChange(of: enabled) { if !enabled { SelectionPointer.shared.gone(id) } }
                 .onDisappear { SelectionPointer.shared.gone(id) }
         } else {
             content
@@ -147,7 +160,11 @@ private final class SelectionPointer {
     private func applyAtRest() {
         guard state.selectable != on else { return }
         resting?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.apply() }
+        let work = DispatchWorkItem { [weak self] in
+            // A scroll that began meanwhile: the next move asks again.
+            guard let self, !state.scrolling else { return }
+            apply()
+        }
         resting = work
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.rest, execute: work)
     }
