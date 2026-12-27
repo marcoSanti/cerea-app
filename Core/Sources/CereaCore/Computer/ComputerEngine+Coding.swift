@@ -208,6 +208,7 @@ extension ComputerEngine {
         // The same computer to the server, so that what was set up for it stays.
         if options == nil { try? PairingBackup.restore("machine-id", in: directory) }
         choices.accounts[account]?.switching = nil
+        choices.accounts[account]?.seen = PairingStamp.shape(directory)
         // The enrolment wrote the engine's config.
         choices.accounts[account]?.planPending = false
         choices.accounts[account]?.proving = options == nil ? "off" : "on"
@@ -328,7 +329,7 @@ extension ComputerEngine {
         }
     }
 
-    private func halt() async {
+    func halt() async {
         poll?.cancel()
         retire()
         run = .off
@@ -384,6 +385,7 @@ extension ComputerEngine {
             return false
         }
         choices.accounts[account]?.switching = nil
+        choices.accounts[account]?.seen = PairingStamp.shape(record.directory)
         save()
         return true
     }

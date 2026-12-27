@@ -49,6 +49,9 @@ struct ComputerSettingsView: View {
                 .padding(.vertical, 4)
             }
             if let found = computer.leftovers, !needsSignIn { ComputerLeftoversSection(store: store, found: found) }
+            if let twice = computer.listedTwice, connected && !needsSignIn && computer.takeOverInstall == nil {
+                ComputerListedTwiceSection(store: store, twice: twice)
+            }
             if connected && !needsSignIn {
                 folders
                 connectors
@@ -211,9 +214,9 @@ struct ComputerSettingsView: View {
         }
         switch run {
         case .heldByAnother:
-            explanation(L("Something else on this Mac holds this connection, such as the Cerea desktop app or a command in Terminal."))
+            explanation(L("Something else on this Mac holds this connection, such as the Cerea desktop app or a command in Terminal. It starts here again when that lets go."))
         case .failed(let line):
-            explanation(L("The connection kept stopping. Press Start to try again. Its last message:"))
+            explanation(L("The connection didn't start, or kept stopping. Press Start to try again. Its last message:"))
             if !line.isEmpty {
                 Text(verbatim: ComputerWords.plain(line))
                     .textFont(11, design: .monospaced).foregroundStyle(Color.ink)

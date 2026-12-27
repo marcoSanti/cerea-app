@@ -37,6 +37,7 @@ public final class GalopinSupervisor: @unchecked Sendable {
     private let timing: Timing
     private let onLine: @Sendable (String) -> Void
     private let onState: @Sendable (State) -> Void
+    private let mayRestart: @Sendable () -> Bool
     private let queue = DispatchQueue(label: "org.cerea.galopin.supervisor")
 
     private var child: ChildProcess?
@@ -48,11 +49,14 @@ public final class GalopinSupervisor: @unchecked Sendable {
     private var holder: Int32?
     private var refused = false
     private var revoked = false
+    private var held = false
     private var generation = 0
     private var spawnCount = 0
 
     public init(executable: String, arguments: [String], environment: [String: String], timing: Timing = Timing(),
-                onLine: @escaping @Sendable (String) -> Void = { _ in }, onState: @escaping @Sendable (State) -> Void = { _ in }) {
+                onLine: @escaping @Sendable (String) -> Void = { _ in }, onState: @escaping @Sendable (State) -> Void = { _ in },
+                mayRestart: @escaping @Sendable () -> Bool = { true }) {
+        self.mayRestart = mayRestart
         self.executable = executable; self.arguments = arguments; self.environment = environment
         self.timing = timing; self.onLine = onLine; self.onState = onState
     }
@@ -63,6 +67,8 @@ public final class GalopinSupervisor: @unchecked Sendable {
     public var lockHolder: Int32? { queue.sync { holder } }
     /// galopin refused to run because another copy holds this pairing, whether or not it named it.
     public var lockRefused: Bool { queue.sync { refused } }
+    /// `mayRestart` said no: whoever started it looks again first.
+    public var heldBack: Bool { queue.sync { held } }
     /// It exited because this computer was removed or revoked.
     public var exitedRevoked: Bool { queue.sync { revoked } }
     /// How many times a process has been started since `init` (restarts included).
@@ -107,6 +113,7 @@ public final class GalopinSupervisor: @unchecked Sendable {
         holder = nil
         refused = false
         revoked = false
+        held = false
         generation += 1
         let mine = generation
         onLine(Self.startLine)
@@ -164,6 +171,12 @@ public final class GalopinSupervisor: @unchecked Sendable {
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.retry = nil
+            guard self.wantRunning, self.mayRestart() else {
+                self.held = self.wantRunning
+                self.wantRunning = false
+                if self.held { self.set(.gaveUp) }
+                return
+            }
             self.spawn()
         }
         retry = work

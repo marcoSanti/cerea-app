@@ -84,6 +84,8 @@ enum ComputerWords {
              L("For your security, this needs a sign-in from the last 7 days."))
         case .pairingFailed(let why):
             (L("This Mac couldn't be connected."), words(why, or: L("Try again.")))
+        case .listedTwice(let why):
+            return (L("This Mac is still listed twice"), plain(why))
         case .takeOverFailed(let why):
             (L("The existing connection couldn't be used."),
              words(why, or: L("Something started it again. Quit the other app, then try again.")))

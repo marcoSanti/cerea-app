@@ -49,7 +49,7 @@ chat.computer = computer                        // who is signed in, and the fee
   offer still shown. An install that ends without the copy says so. One that uses opencode, while
   opencode isn't found on this Mac, is warned about before "Use It", which stays possible.
 - Beside "Use It", "Connect This Mac on Its Own" makes an ordinary connectors-only pairing in the
-  app's folder and leaves the other one alone. The server then lists this Mac twice.
+  app's folder and leaves the other one alone. The server then lists this Mac twice (see below).
 - Another galopin that holds the pairing is ended only with the user's yes: the process named by the
   pairing's lock file, still the same `galopin run` of this user at the signal. This app's own
   galopin, left running by an earlier launch, is ended without asking, at launch for every recorded
@@ -77,6 +77,44 @@ chat.computer = computer                        // who is signed in, and the fee
   `<directory>.unpaired-<ms>`, with its shared folders and connectors (`mcp.json` stays in it). Of
   another app's directory only `credentials.json` is renamed. Nothing is deleted.
 - Without `API_REVISION` 2 or the right to connectors on computers: `notAllowed`.
+
+## One Mac, one entry
+
+`ComputerEngine+Entry.swift`, `+Twice.swift`. `galopin enroll` in Terminal, on a Mac where this app
+has a pairing, works on the app's pairing and adds coding agents to it. It asks to stop the app's
+galopin, holds the lock while the user signs in, and leaves the same machine id.
+
+- While another galopin holds the pairing and the user hasn't stopped the connection, the lock is
+  looked at every 3 seconds, and the connection is started when it is free. A start that is refused
+  although the lock looked free waits longer each time, at most 48 seconds. Stop, Disconnect,
+  sign-out and quit end it.
+- The record keeps a hash of what names the pairing (server, sign-in provider, client, mode, engine,
+  machine id), never its tokens. Before a start of the app's own pairing, and before galopin's own
+  restart, it is compared. When it differs, the pairing is read again, counts as new (no shared
+  folder until the server lists it for this account; one it doesn't list is set aside), and a missing
+  goose or Vibe is installed first, with its progress. A failed install leaves the connection failed:
+  Install or Start tries again. Stop ends the install.
+- When only the file's bytes differ (renewed tokens, or the same kind of pairing made again), the
+  sign-in provider is asked whose it is. Another account's email sets the credentials aside.
+- A server that can't be reached does not delay the start: the pairing runs without shared folders
+  until the server answers.
+
+## Listed twice
+
+When the app is connected with its own pairing and this Mac has another for the same server, which
+the server lists for this account under another machine id, the page says "This Mac is listed
+twice". It is looked for once after connecting or launching, with the list just read.
+
+- "Keep This App's Connection": after a confirmation, the other galopin is stopped, its computer is
+  removed on the server, and its `credentials.json` is renamed as at Disconnect. A galopin that
+  can't be stopped, or that starts again, means nothing is removed (the question about a background
+  service is asked again where there is one). A removal that fails halfway can be pressed again.
+- "Use the Other One": as "take over", from a connected state: a missing engine is installed, the
+  other galopin is stopped and this app runs that pairing. The app's own computer is removed on the
+  server, and its directory set aside, only once the other one is online here (`replacing` in the
+  record, so a later launch finishes it). Its shared folders and connectors are not moved.
+- "Not Now" is remembered for that other computer and leaves a small link. "Connect This Mac on Its
+  Own" counts as "Not Now".
 
 ## Coding agents
 

@@ -146,7 +146,13 @@ extension Samples {
         installingFirst.busy = true
         installingFirst.takeOverInstall = ComputerState.TakeOverInstall(
             engine: "vibe", line: "Installing Mistral Vibe 2.3.0 (this can take a few minutes)…")
+        var twice = computerState(.connected(.running(online: true)))
+        twice.listedTwice = ComputerState.ListedTwice(other: ComputerState.ExistingPairing(codingAgents: true, inUse: true))
+        var twiceLater = twice
+        twiceLater.listedTwice?.later = true
         return [
+            ("listed-twice", twice),
+            ("listed-twice-later", twiceLater),
             ("existing-needs-engine", installFirst),
             ("existing-installing", installingFirst),
             ("checking", computerState(.checking)),
@@ -183,6 +189,9 @@ extension SampleDriver: ComputerActions {
     func connect() { store.computer = Samples.computerState(.signingIn) }
     func cancelConnect() { store.computer = Samples.computerState(.notConnected(existing: nil)) }
     func takeOver(stopOther: Bool) { store.computer = Samples.computer }
+    func keepThisConnection() { store.computer.listedTwice = nil }
+    func useOtherConnection() { store.computer.listedTwice = nil }
+    func keepBothForNow() { store.computer.listedTwice?.later = true }
     func start() { store.computer.phase = .connected(.running(online: true)) }
     func stop() { store.computer.phase = .connected(.off) }
     func disconnect() { store.computer = Samples.computerState(.notConnected(existing: nil)) }

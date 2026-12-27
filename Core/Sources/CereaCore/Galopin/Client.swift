@@ -27,6 +27,7 @@ public final class GalopinClient: @unchecked Sendable {
         var server: Pairing.Server?
         var timing: GalopinSupervisor.Timing
         var onState: @Sendable (GalopinSupervisor.State) -> Void
+        var mayRestart: @Sendable () -> Bool
     }
 
     /// What the user wanted when it was read: passed on so that a Stop pressed meanwhile is kept.
@@ -147,7 +148,7 @@ public final class GalopinClient: @unchecked Sendable {
         if r.code == 0, !signIn.refused { return .ok }
         if let previous {
             _ = start(server: previous.server, timing: previous.timing, onState: previous.onState, since: asked,
-                      installEngine: false)
+                      installEngine: false, mayRestart: previous.mayRestart)
         }
         if signIn.refused { return .failed("The sign-in address was not on this server's sign-in provider.") }
         return .failed(r.failureReason)
@@ -200,14 +201,16 @@ public final class GalopinClient: @unchecked Sendable {
     @discardableResult
     public func startRun(server: Pairing.Server? = nil, timing: GalopinSupervisor.Timing = .init(),
                          onState: @escaping @Sendable (GalopinSupervisor.State) -> Void = { _ in },
-                         since: Intent? = nil) -> Bool {
-        start(server: server, timing: timing, onState: onState, since: since, installEngine: true)
+                         since: Intent? = nil,
+                         mayRestart: @escaping @Sendable () -> Bool = { true }) -> Bool {
+        start(server: server, timing: timing, onState: onState, since: since, installEngine: true, mayRestart: mayRestart)
     }
 
     /// `installEngine` false: a galopin that was running is started again, with the engine it had.
     private func start(server: Pairing.Server?, timing: GalopinSupervisor.Timing,
                        onState: @escaping @Sendable (GalopinSupervisor.State) -> Void,
-                       since: Intent?, installEngine: Bool) -> Bool {
+                       since: Intent?, installEngine: Bool,
+                       mayRestart: @escaping @Sendable () -> Bool) -> Bool {
         if let server, case .other(let address) = pairing(with: server) {
             onLine("Not starting the connection: this computer is paired with \(address), not this server.")
             return false
@@ -226,10 +229,10 @@ public final class GalopinClient: @unchecked Sendable {
         if closed || asked != generation { lock.unlock(); return false }
         let target = supervisor ?? GalopinSupervisor(
             executable: executable, arguments: GalopinArguments.withCredentials(["run"], home.credentialsFile),
-            environment: environment, timing: timing, onLine: onLine, onState: onState)
+            environment: environment, timing: timing, onLine: onLine, onState: onState, mayRestart: mayRestart)
         if supervisor == nil {
             supervisor = target
-            lastStart = Start(server: server, timing: timing, onState: onState)
+            lastStart = Start(server: server, timing: timing, onState: onState, mayRestart: mayRestart)
         }
         lock.unlock()
         target.start()

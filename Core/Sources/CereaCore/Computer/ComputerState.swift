@@ -54,6 +54,15 @@ public struct ComputerState: Equatable, Sendable {
         }
     }
 
+    /// Another pairing on this Mac for the same server and account, beside this app's own: the
+    /// server lists this Mac twice.
+    public struct ListedTwice: Equatable, Sendable {
+        public var other: ExistingPairing
+        /// The user chose "Not Now" for it: only a small way back is shown.
+        public var later: Bool
+        public init(other: ExistingPairing, later: Bool = false) { self.other = other; self.later = later }
+    }
+
     /// The engine being installed before a pairing is taken over, and the last line of the install.
     public struct TakeOverInstall: Equatable, Sendable {
         public var engine: String
@@ -95,6 +104,8 @@ public struct ComputerState: Equatable, Sendable {
         case signInAgain
         case pairingFailed(String)
         case takeOverFailed(String)
+        /// One of this Mac's two entries could not be removed.
+        case listedTwice(String)
         /// This computer was removed or revoked on the server. The phase is `notConnected`: connect again.
         case removed
         /// The server does not list the pairing (another app's, or one just made) for this account.
@@ -128,6 +139,7 @@ public struct ComputerState: Equatable, Sendable {
     public var codingAgents = false
     public var coding = ComputerCoding()
     public var takeOverInstall: TakeOverInstall? = nil
+    public var listedTwice: ListedTwice? = nil
     public var version = ""
     /// Left by an earlier way of running this computer, and not yet asked about.
     public var leftovers: Leftovers? = nil
@@ -153,6 +165,12 @@ public protocol ComputerActions: AnyObject {
     func cancelConnect()
     /// Uses the pairing another app made here. `stopOther`: the user agreed to stop its galopin.
     func takeOver(stopOther: Bool)
+    /// Listed twice: removes the other connection, on this Mac and on the server.
+    func keepThisConnection()
+    /// Listed twice: uses the other connection, and removes this app's own once that one is up.
+    func useOtherConnection()
+    /// Listed twice: not asked again for this other connection.
+    func keepBothForNow()
     func start()
     func stop()
     /// Stops galopin, removes this computer from the server and forgets the pairing.

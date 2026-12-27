@@ -20,6 +20,7 @@ final class FakeComputers: @unchecked Sendable {
     var computersStatus = 200
     var connectorsStatus = 200
     var patchStatus = 200
+    var deleteStatus = 204
     var patchDelay = 0.0
     private var delayed = false
     var signInAddress = "https://id.example/authorize?x=1"
@@ -73,6 +74,7 @@ final class FakeComputers: @unchecked Sendable {
                 }
                 return json(["items": items, "nextCursor": NSNull()])
             case ("DELETE", "/computers"):
+                if deleteStatus != 204 { return json(["code": "nope", "status": deleteStatus], status: deleteStatus) }
                 deleted.append(r.query["id"] ?? "")
                 computers.removeAll { $0.id == r.query["id"] }
                 return FakeCerea.Reply(status: 204)
