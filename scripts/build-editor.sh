@@ -7,7 +7,7 @@ set -eu
 cd "$(dirname "$0")/../Editor"
 if [ "${1:-}" = "--from" ]; then
   from="$2"
-  for file in markdownEditor.ts markdownEditorTheme.css latexLanguage.ts documentFiles.ts mermaid/config.ts mermaid/render.ts; do
+  for file in markdownEditor.ts picturePlace.ts markdownEditorTheme.css latexLanguage.ts documentFiles.ts mermaid/config.ts mermaid/render.ts; do
     cp "$from/src/lib/utils/$file" "web/$file"
   done
   git -C "$from" rev-parse HEAD > web/CEREA_COMMIT

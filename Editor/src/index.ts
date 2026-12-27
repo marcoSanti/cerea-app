@@ -47,6 +47,8 @@ const FORMULA = ".milkdown-latex-inline-edit";
 /** The picture's caption takes what is typed in it a second after the last key. */
 const CAPTION = ".milkdown-image-block .caption-input";
 const CAPTION_TAKES = 1200;
+/** How long a picture waits for an input method's word to end; less than the app waits for an answer. */
+const COMPOSITION_TAKES = 2000;
 const root = () => document.getElementById("editor") as HTMLElement;
 
 interface Session {
@@ -54,7 +56,9 @@ interface Session {
 	original: string;
 	/** What the editor writes for the document as it was opened. */
 	baseline: string;
-	editor: MarkdownEditor;
+	/** `composing`: an input method's word is open, in the text or in a formula (`../build.mjs`). */
+	editor: MarkdownEditor & { composing(): boolean };
+	readOnly: boolean;
 	/** The document the editor holds, to tell a change from a move of the cursor. */
 	seen: unknown;
 	observer: MutationObserver;
@@ -225,7 +229,7 @@ async function make(opening: Opening) {
 	await drop();
 	labels = opening.labels;
 	upload = opening.upload;
-	const editor = await createMarkdownEditor(
+	const editor = (await createMarkdownEditor(
 		root(),
 		opening.markdown,
 		editorLabels(),
@@ -240,7 +244,7 @@ async function make(opening: Opening) {
 					},
 				}
 			: { showImage }
-	);
+	)) as Session["editor"];
 	editor.setReadonly(opening.readOnly);
 	const started = performance.now();
 	const baseline = editor.getMarkdown();
@@ -251,6 +255,7 @@ async function make(opening: Opening) {
 		original: opening.markdown,
 		baseline,
 		editor,
+		readOnly: opening.readOnly,
 		seen: documentNode(),
 		observer: new MutationObserver(() => look(s)),
 		quiet: 0,
@@ -304,6 +309,7 @@ const api = {
 				report(s);
 			}
 		}
+		s.readOnly = value;
 		s.editor.setReadonly(value);
 	},
 	appearance(dark: boolean, colors: Record<string, string>) {
@@ -311,10 +317,26 @@ const api = {
 		html.classList.toggle("dark", dark);
 		for (const [name, value] of Object.entries(colors)) html.style.setProperty(name, value);
 	},
-	/** The reference of a picture the app stored; answers whether it is in the text now. */
+	/**
+	 * The reference of a picture the app stored; answers whether it is in the text now. The editor puts
+	 * no picture into an input method's word: the reference is given over once the word is done. Where
+	 * that takes too long, or the document is locked or replaced meanwhile, the editor is told to leave
+	 * the picture, and the app places it: it must never do so while the editor still will.
+	 */
 	async pictureAdded(id: number, reference: string): Promise<boolean> {
+		const s = session;
+		const until = performance.now() + COMPOSITION_TAKES;
+		while (s && waiting.has(id) && s.editor.composing()) {
+			if (performance.now() >= until) break;
+			await new Promise((done) => setTimeout(done, 50));
+			if (session !== s || s.readOnly) break;
+		}
 		const upload = waiting.get(id);
 		if (!upload) return false;
+		if (s && (session !== s || s.readOnly || s.editor.composing())) {
+			api.pictureElsewhere(id);
+			return false;
+		}
 		const before = uses(reference);
 		upload.resolve(reference);
 		waiting.delete(id);

@@ -57,58 +57,6 @@ const CHANGES = [
 `, `		featureConfigs: {
 			[Crepe.Feature.Cursor]: { virtual: false },
 `],
-	// A picture arrives once it is stored: it goes where it was pasted or dropped, whatever is
-	// selected by then (`src/picture-place.ts`).
-	[
-		`				view.dispatch(view.state.tr.replaceSelectionWith(node).scrollIntoView());
-`,
-		`				place.put(view, node);
-`,
-	],
-	[
-		`import type { Ctx } from "@milkdown/kit/ctx";
-`,
-		`import type { Ctx } from "@milkdown/kit/ctx";
-import { picturePlaces, takePlace, type Place } from "../src/picture-place";
-`,
-	],
-	[
-		`	await builder.create();
-`,
-		`	builder.editor.use($prose(picturePlaces));
-	await builder.create();
-`,
-	],
-	[
-		`	const insertPictures = async (files: File[]) => {
-`,
-		`	const insertPictures = async (files: File[], place: Place) => {
-`,
-	],
-	[
-		`		event.preventDefault();
-		event.stopPropagation();
-		void insertPictures(files);
-	};
-	const onDragOver`,
-		`		event.preventDefault();
-		event.stopPropagation();
-		void insertPictures(files, takePlace(builder.editor));
-	};
-	const onDragOver`,
-	],
-	[
-		`		event.preventDefault();
-		event.stopPropagation();
-		void insertPictures(files);
-	};
-	const focusEditor`,
-		`		event.preventDefault();
-		event.stopPropagation();
-		void insertPictures(files, takePlace(builder.editor, event));
-	};
-	const focusEditor`,
-	],
 	// All pictures of a paste or a drop are handed over before the first one is waited for, so that
 	// leaving the document loses none; they are still placed in their order.
 	[
@@ -117,6 +65,7 @@ import { picturePlaces, takePlace, type Place } from "../src/picture-place";
 			try {
 				src = await uploadChecked(file);
 			} catch {
+				if (destroyed) return;
 				continue;
 			}
 `,
@@ -130,19 +79,18 @@ import { picturePlaces, takePlace, type Place } from "../src/picture-place";
 			try {
 				src = await stored;
 			} catch {
+				if (destroyed) return;
 				continue;
 			}
 `,
 	],
+	// The page's own script waits for the same input methods as the editor does before it gives a
+	// picture's reference over (`src/index.ts`).
 	[
-		`				place.put(view, node);
-			});
-		}
+		`		getMarkdown: () => front + builder.getMarkdown(),
 `,
-		`				place.put(view, node);
-			});
-		}
-		place.done();
+		`		getMarkdown: () => front + builder.getMarkdown(),
+		composing,
 `,
 	],
 ];

@@ -417,10 +417,15 @@ console.log("ok: several pictures at once, a caption on locking, typing in a for
 	await page.keyboard.type("+c");
 	assert.equal((await flush(page)).markdown, `First line.\n\n${image(1)}\n\nSum $a+b+c$ here.\n`, "a formula being edited");
 
-	// What was selected at the paste is replaced then, not later.
+	// What was selected at the paste stays until the picture arrives, and makes way then.
 	ids = await pasteAt("Take this word\n", "Take this word", 1, () => selectBack(5));
-	assert.match((await flush(page)).markdown, /^Take this ?\n$/, "deleted at the paste");
-	assert.match(await arrive(ids), /^Take this ?\n\n!\[0\]\([^)]*\)\n$/, "selected at the paste");
+	assert.equal((await flush(page)).markdown, "Take this word\n", "kept until the picture is there");
+	assert.match(await arrive(ids), /^Take this ?\n\n!\[0\]\([^)]*\)\n$/, "replaced on arrival");
+
+	// One the app places itself takes nothing away.
+	ids = await pasteAt("Take this word\n", "Take this word", 1, () => selectBack(5));
+	await page.evaluate((id) => window.cerea.pictureElsewhere(id), ids[0]);
+	assert.equal((await flush(page)).markdown, "Take this word\n", "placed elsewhere, the selection stays");
 
 	// Typing goes on where the picture was pasted: it lands before what was typed on a new line.
 	ids = await pasteAt("Start.\n\nEnd.\n", "Start.");
@@ -470,7 +475,80 @@ console.log("ok: several pictures at once, a caption on locking, typing in a for
 	for (const m of await messages(page, "violation")) violations.push(m.what);
 	await page.context().close();
 }
-console.log("ok: a picture goes where it was pasted, past selections, lists and tables, and replaces nothing");
+console.log("ok: a picture goes where it was pasted, past selections, lists and tables; only the selection makes way");
+
+// While an input method's word is open no picture goes in. The answer to the app is final: it comes
+// once the word is done, or says that the app is to place the picture, and then the page never does.
+{
+	const page = await openPage();
+	const ref = `cerea-file:${hash}`;
+	const compose = (selector, type) => page.evaluate(({ selector, type }) =>
+		document.querySelector(selector).dispatchEvent(new CompositionEvent(type, { bubbles: true })), { selector, type });
+	const pasted = async (markdown, text) => {
+		await page.waitForTimeout(400);
+		await open(page, markdown);
+		await page.locator(".ProseMirror").getByText(text).first().click();
+		await page.keyboard.press("End");
+		const had = (await messages(page, "picture")).length;
+		await page.evaluate((png) => {
+			const data = new DataTransfer();
+			data.items.add(new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], "0.png", { type: "image/png" }));
+			document.querySelector(".ProseMirror p").dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+		}, PNG.toString("base64"));
+		await flush(page);
+		return (await messages(page, "picture")).slice(had)[0].id;
+	};
+	const added = (id) => page.evaluate(({ id, ref }) => window.cerea.pictureAdded(id, ref), { id, ref });
+	const count = async () => (await flush(page)).markdown.split(ref).length - 1;
+
+	// A word that is done soon: the answer waits for it.
+	let id = await pasted("Text.\n", "Text.");
+	await compose(".ProseMirror", "compositionstart");
+	let answer = added(id);
+	await page.waitForTimeout(500);
+	assert.equal(await count(), 0, "not into the word");
+	await compose(".ProseMirror", "compositionend");
+	assert.equal(await answer, true, "in once the word is done");
+	assert.equal(await count(), 1);
+
+	// A word that stays open: the app's to place, and the page leaves it also afterwards.
+	id = await pasted("Text.\n", "Text.");
+	await compose(".ProseMirror", "compositionstart");
+	let started = Date.now();
+	assert.equal(await added(id), false, "a long word");
+	assert(Date.now() - started < 3_000, "within the app's wait");
+	await compose(".ProseMirror", "compositionend");
+	await page.waitForTimeout(300);
+	assert.equal(await count(), 0, "never put in later");
+
+	// Locked while it waits.
+	id = await pasted("Text.\n", "Text.");
+	await compose(".ProseMirror", "compositionstart");
+	answer = added(id);
+	await page.waitForTimeout(200);
+	await page.evaluate(() => window.cerea.setReadonly(true));
+	started = Date.now();
+	assert.equal(await answer, false, "locked");
+	await compose(".ProseMirror", "compositionend");
+	await page.waitForTimeout(300);
+	assert.equal(await count(), 0, "never put into a locked document");
+
+	// A word open in a formula is waited for too.
+	id = await pasted("First.\n\nSum $a$ here.\n", "First.");
+	await page.locator(".ProseMirror [data-type=math_inline]").click();
+	await page.locator(".milkdown-latex-inline-edit .ProseMirror").click();
+	await compose(".milkdown-latex-inline-edit .ProseMirror", "compositionstart");
+	answer = added(id);
+	await page.waitForTimeout(500);
+	assert.equal(await count(), 0, "not while the formula composes");
+	await compose(".milkdown-latex-inline-edit .ProseMirror", "compositionend");
+	assert.equal(await answer, true);
+	assert.equal(await count(), 1);
+	assert.deepEqual(await messages(page, "pictureProblem"), [], "none of it is a failure");
+	for (const m of await messages(page, "violation")) violations.push(m.what);
+	await page.context().close();
+}
+console.log("ok: a picture waits for an input method, and the app is told truly whether it is in");
 
 // The longest document the app gives the editor (`EditorPage.longest`), a quarter over, with lists
 // and tables: it opens and hands its text back within the app's waits.
