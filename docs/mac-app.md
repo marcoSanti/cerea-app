@@ -112,6 +112,11 @@ Scrolling what is laid out costs by the number of AppKit views: each turn walks 
 rectangles and hit testing. So a code block, table or formula gets a scroll view of its own only when it is wider
 than the room (`SidewaysScroll`, by `ViewThatFits`).
 
+Opening a chat that is kept in memory shows it in one commit. One that is not there yet shows an empty pane
+with the message box for 150 ms, and only then says that it is loading (`Screen/ChatOpening.swift`): what comes
+within that moment does not flash. No other chat's messages are ever under the new title, and the model picker
+takes the chat's model from the list until the conversation is read.
+
 ## The rail of a long chat
 From three messages of the user on, a thin rail at the right edge has a mark for each (`Screen/MessageRail.swift`,
 `Views/Chat/MessageRailView.swift`). Pointing at a mark shows the message and the start of the answer, a click goes

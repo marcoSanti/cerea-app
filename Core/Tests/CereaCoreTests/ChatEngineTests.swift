@@ -569,6 +569,21 @@ final class ChatEngineTests: EngineTestCase {
         }
     }
 
+    func testAChatStillBeingReadNamesTheModelTheListGivesIt() async throws {
+        await signIn()
+        await until { $0.sidebar.chats.count == 2 }
+        let gate = DispatchSemaphore(value: 0)
+        chats.holdMessages = ("a", gate)
+        engine.open("a")
+        XCTAssertEqual(engine.state.transcript.phase, .loading)
+        XCTAssertEqual(engine.state.composer.modelID, "m1")
+        XCTAssertFalse(engine.state.composer.modelGone)
+        chats.holdMessages = nil
+        gate.signal()
+        await until { $0.transcript.phase == .ready }
+        XCTAssertEqual(engine.state.composer.modelID, "m1")
+    }
+
     func testSendingInANewChatShowsTheMessageAtOnceAndStreams() async throws {
         await signIn()
         chats.holdReplies = true

@@ -128,6 +128,10 @@ extension Account {
 
     private func composer() -> LiveComposer {
         var out = LiveComposer()
+        // Until the conversation is read, the list says its model: the picker keeps its name.
+        let modelID = self.modelID ?? openChat.flatMap { chat in
+            (rows + (searchResults ?? [])).first { $0.id == chat.id }?.model
+        }
         let catalogue = Dictionary(models.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         out.models = models.filter { $0.unlisted != true || $0.id == modelID }.map {
             LiveModel(id: $0.id, name: $0.name, detail: $0.description ?? "", efforts: $0.abilities?.reasoningEfforts ?? [],
@@ -157,7 +161,8 @@ extension Account {
             out.canQueue = queuesOnServer && streaming && chat.loaded
         }
         out.noModels = modelsRead && out.models.isEmpty
-        if modelsRead, !out.models.isEmpty, let modelID, let chat = openChat, !chat.isNew,
+        // Of the conversation as read, not of the list's row.
+        if modelsRead, !out.models.isEmpty, let modelID = self.modelID, let chat = openChat, !chat.isNew,
            !out.models.contains(where: { $0.id == modelID }) {
             if chat.modelSought == modelID { out.modelGone = true }
             else if chat.modelAsked != modelID {

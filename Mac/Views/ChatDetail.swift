@@ -5,13 +5,16 @@ import UniformTypeIdentifiers
 struct ChatDetail: View {
     @Bindable var store: MacStore
     @State private var dropping = false
+    /// The chat whose moment of grace is over (`ChatOpening.grace`).
+    @State private var waited: String?? = nil
 
     private var title: String { store.selection == nil ? L("New Chat") : store.selectedRow?.title ?? "Cerea" }
     /// Only the chat that is selected is ever shown.
-    private var phase: TranscriptPhase {
-        store.transcript.chat == store.selection ? store.transcript.phase : .loading
+    private var pane: ChatOpening {
+        ChatOpening.of(chosen: store.selection, shown: store.transcript.chat, ready: store.transcript.phase == .ready,
+                    failed: store.transcript.phase == .failed, waited: waited == .some(store.selection))
     }
-    private var isNew: Bool { store.selection == nil && store.transcript.messages.isEmpty && phase == .ready }
+    private var isNew: Bool { store.selection == nil && store.transcript.messages.isEmpty && pane == .transcript }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -20,7 +23,9 @@ struct ChatDetail: View {
             if isNew {
                 NewChatView(store: store)
             } else {
-                switch phase {
+                switch pane {
+                case .held:
+                    Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .loading:
                     ProgressView(L("Loading the chat…")).controlSize(.small).textFont(12)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -29,12 +34,13 @@ struct ChatDetail: View {
                                     detail: L("Check the connection and try again."), button: L("Try Again")) {
                         store.actions.open(store.selection)
                     }
-                case .ready:
+                case .transcript:
                     TranscriptView(store: store)
                         // A new view per chat: folds and scroll position do not carry over.
                         .id(store.selection.map { store.renamedChats[$0] ?? $0 })
                 }
-                if phase == .ready {
+                // Also while held, so that nothing at the bottom goes away and comes back.
+                if pane == .transcript || pane == .held {
                     ModelNotices(store: store)
                         .frame(maxWidth: Metrics.column)
                         .padding(.horizontal, Metrics.gutter)
@@ -51,6 +57,11 @@ struct ChatDetail: View {
             store.attach(urls)
             return true
         } isTargeted: { dropping = $0 }
+        .task(id: store.selection) {
+            let chat = store.selection
+            try? await Task.sleep(for: ChatOpening.grace)
+            if !Task.isCancelled { waited = .some(chat) }
+        }
         .navigationTitle(title)
         .modifier(ChatSheets(store: store))
         .toolbar {

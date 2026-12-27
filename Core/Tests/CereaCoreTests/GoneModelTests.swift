@@ -51,7 +51,8 @@ final class GoneModelTests: EngineTestCase {
         serve(model: "m2", .json(#"{"code":"internal","status":500}"#, status: 500))
         await signIn()
         engine.open("a")
-        await until { $0.composer.modelID == "m2" }
+        // Once it is read: before that the list already names the model.
+        await until { $0.composer.modelID == "m2" && $0.transcript.phase == .ready }
         try await settle()
         XCTAssertFalse(states.contains { $0.composer.modelGone })
         // At sign-in, for the chat, and three more times, each after the half minute.

@@ -528,9 +528,12 @@ final class MacStore {
         editing = message.id
     }
 
+    /// The chosen chat is not read yet: what is written now waits in its box.
+    private var opening: Bool { selection != nil && (transcript.chat != selection || transcript.phase != .ready) }
+
     func send() {
         let text = drafts[selection].trimmingCharacters(in: .whitespacesAndNewlines)
-        guard canSend else { return }
+        guard canSend, !opening else { return }
         let chat = selection
         drafts[chat] = ""
         toBottom += 1
@@ -552,7 +555,7 @@ final class MacStore {
 
     func stopAndSend() {
         let text = drafts[selection].trimmingCharacters(in: .whitespacesAndNewlines)
-        guard canSend else { return }
+        guard canSend, !opening else { return }
         let chat = selection
         drafts[chat] = ""
         toBottom += 1
