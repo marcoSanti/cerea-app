@@ -957,9 +957,11 @@ final class ParityRealGTests: ParityRealCase {
         XCTAssertFalse(list.rows.contains { $0.id == one || $0.id == two })
         XCTAssertFalse(chat.state.sidebar.chats.contains { $0.id == one || $0.id == two })
         await list.show(.archived)
-        XCTAssertEqual(Set(list.rows.map(\.id)), Set([one, two]))
+        // Another test of the same server may have left an archived chat of its own.
+        XCTAssertTrue(Set([one, two]).isSubset(of: Set(list.rows.map(\.id))))
         await list.act(.unarchive, on: [one])
-        XCTAssertEqual(list.rows.map(\.id), [two])
+        XCTAssertTrue(list.rows.contains { $0.id == two })
+        XCTAssertFalse(list.rows.contains { $0.id == one })
         await list.show(.chats)
         XCTAssertTrue(list.rows.contains { $0.id == one })
         try await wait("back in the sidebar") { chat.state.sidebar.chats.contains { $0.id == one } }

@@ -17,10 +17,11 @@ try {
 		console.log("drive: signed in for galopin, its listener answered");
 	} else {
 		if (press === "back") {
-			await page.getByRole("link", { name: "Back to the app", exact: true }).click();
+			await page.locator('main a[href^="http://127.0.0.1:"]').first().click();
 		} else {
 			await expect(page.getByTestId("app-sign-in-name")).toHaveText(process.env.CEREA_APP_NAME ?? "Cerea core test");
-			await page.getByRole("button", { name: press === "cancel" ? "Cancel" : "Allow", exact: true }).click();
+			// Not by its words: the page is in the account's language, which a test before may have changed.
+			await page.locator(`button[name="decision"][value="${press === "cancel" ? "cancel" : "allow"}"]`).click();
 		}
 		await expect(page.getByText("You can close this window and return to the app.")).toBeVisible();
 		console.log(`drive: pressed ${press}, the app's listener answered`);
