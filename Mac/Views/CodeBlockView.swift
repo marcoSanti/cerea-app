@@ -37,34 +37,43 @@ struct CopyButton: View {
 /// Scrolls sideways, and fades the far edge while there is more that way: the Mac hides the
 /// scrollbar, and without a sign a wide table just looks cut off.
 ///
-/// Content that fits is laid out as it is, with no scroll view: each one is a handful of AppKit views,
-/// which every turn of a scroll goes through, and most code blocks and tables fit. Which of the two is
-/// decided by the layout itself from the width there is, so a narrower window brings the scroll view in
-/// the same pass, with no state to go round.
-///
-/// While words are searched for, there is only the scroll view: both of the two would carry the ids
-/// the find scrolls to, and it must meet the one shown.
+/// Content that fits has no scroll view: each one is a handful of AppKit views, which every turn of a
+/// scroll goes through, and most code blocks and tables fit. The content is there once, and its own
+/// width is compared with the room there is. `ViewThatFits` would do it without a state, but the
+/// content it shows does not follow when its texts become selectable.
 struct SidewaysScroll<Content: View>: View {
     let behind: Color
     var fades = true
     @ViewBuilder let content: Content
     @State private var more = false
-    @Environment(\.findMarks) private var marks
+    @State private var wide = false
+    @State private var widths = Widths()
+
+    /// Not observed: only which of the two is wider matters.
+    private final class Widths {
+        var content: CGFloat = 0
+        var room: CGFloat = .infinity
+        var wide: Bool { content > room + 0.5 }
+    }
 
     var body: some View {
-        if marks != nil {
-            scrolling
-        } else {
-            ViewThatFits(in: .horizontal) {
-                content.frame(maxWidth: .infinity, alignment: .leading)
-                scrolling
-            }
+        Group {
+            if wide { scrolling } else { measured }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { widths.room = $0; wide = widths.wide }
+    }
+
+    /// As wide as it wants to be, in a scroll view or not.
+    private var measured: some View {
+        content
+            .fixedSize(horizontal: true, vertical: false)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { widths.content = $0; wide = widths.wide }
     }
 
     private var scrolling: some View {
         ScrollView(.horizontal) {
-            content.onGeometryChange(for: Bool.self) { proxy in
+            measured.onGeometryChange(for: Bool.self) { proxy in
                 (proxy.bounds(of: .scrollView)?.maxX ?? .infinity) < proxy.size.width - 1
             } action: { more = $0 }
         }
