@@ -36,6 +36,11 @@ struct CopyButton: View {
 
 /// Scrolls sideways, and fades the far edge while there is more that way: the Mac hides the
 /// scrollbar, and without a sign a wide table just looks cut off.
+///
+/// Content that fits is laid out as it is, with no scroll view: each one is a handful of AppKit views,
+/// which every turn of a scroll goes through, and most code blocks and tables fit. Which of the two is
+/// decided by the layout itself from the width there is, so a narrower window brings the scroll view in
+/// the same pass, with no state to go round.
 struct SidewaysScroll<Content: View>: View {
     let behind: Color
     var fades = true
@@ -43,6 +48,13 @@ struct SidewaysScroll<Content: View>: View {
     @State private var more = false
 
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            content.frame(maxWidth: .infinity, alignment: .leading)
+            scrolling
+        }
+    }
+
+    private var scrolling: some View {
         ScrollView(.horizontal) {
             content.onGeometryChange(for: Bool.self) { proxy in
                 (proxy.bounds(of: .scrollView)?.maxX ?? .infinity) < proxy.size.width - 1

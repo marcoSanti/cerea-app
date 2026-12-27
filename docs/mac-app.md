@@ -108,6 +108,10 @@ same turn that lays the messages out, so it also works under a moving hand and i
 end stays there. Where rows are lazy (more than 200 listed), while a reply grows below, or on the way to a
 message, the view is put back by the message that was first instead.
 
+Scrolling what is laid out costs by the number of AppKit views: each turn walks them for tracking areas, cursor
+rectangles and hit testing. So a code block, table or formula gets a scroll view of its own only when it is wider
+than the room (`SidewaysScroll`, by `ViewThatFits`).
+
 ## The rail of a long chat
 From three messages of the user on, a thin rail at the right edge has a mark for each (`Screen/MessageRail.swift`,
 `Views/Chat/MessageRailView.swift`). Pointing at a mark shows the message and the start of the answer, a click goes
