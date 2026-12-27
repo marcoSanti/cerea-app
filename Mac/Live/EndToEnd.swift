@@ -985,9 +985,9 @@ extension Walk {
                   !SelectableWhenPointed.alwaysSelectable && !NSWorkspace.shared.isVoiceOverEnabled)
         // Four blocks are one part (`PointedSelection.parts`): each of the four texts begins its own.
         let filler = { (lines: ClosedRange<Int>) in lines.map { "Filler line \($0).\n\n" }.joined() }
-        let reply = filler(1...28) + "Quince marmalade sets firmly when measured twice.\n\n" + filler(29...29)
-            + "```swift\nlet harvest = 4096 // walnut\n```\n\n" + filler(32...32)
-            + "```\nquinoa" + String(repeating: " wide", count: 60) + "\n```\n\n" + filler(33...33)
+        let reply = filler(1...28) + "Quince marmalade sets firmly when measured twice.\n\n" + filler(29...31)
+            + "```swift\nlet harvest = 4096 // walnut\n```\n\n" + filler(32...34)
+            + "```\nquinoa" + String(repeating: " wide", count: 60) + "\n```\n\n"
             + "| Crate | Count |\n| --- | --- |\n| tangerine basket | 7 |\n\n" + filler(35...35)
             + (1...4).map { "Closing line \($0)." }.joined(separator: "\n\n")
         store.select(nil)
