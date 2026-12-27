@@ -336,7 +336,8 @@ enum PictureRunner {
         Shot(name: "366-word-simplified", settle: 3, prepare: file("budget.docx")),
         Shot(name: "112-picture", settle: 2, prepare: file("timeline.png")),
         Shot(name: "113-csv-file", settle: 2, prepare: file("orders.csv")),
-        Shot(name: "114-edit-document", prepare: edit("notes")),
+        // The formatted editor's page takes a moment to show the document.
+        Shot(name: "114-edit-document", settle: 4, prepare: edit("notes")),
         Shot(name: "115-edit-table", prepare: edit("tiers")),
         Shot(name: "116-edit-conflict", prepare: edit("notes", .conflict)),
         Shot(name: "117-writing", prepare: { $0.select(SampleArtifacts.writingChat) }),

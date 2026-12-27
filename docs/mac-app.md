@@ -1,6 +1,7 @@
 # The Mac app
 
-Native (SwiftUI/AppKit), for chat. The only web view is the sealed one for HTML artifacts. It uses the public API v3
+Native (SwiftUI/AppKit), for chat. Web views are sealed ones only: for HTML
+artifacts and for the formatted document editor. It uses the public API v3
 (Cerea 0.97.0 or newer), needs macOS 14 or newer and no Apple developer account. The iPhone and iPad app is a
 separate target.
 
@@ -11,6 +12,7 @@ separate target.
 - `Core/Sources/CereaCore/Live/ChatEngine` holds the state of the app as plain values; `Mac/Live` maps it
   one to one to view state and does what needs the Mac (browser, files, notifications, sleep, network).
   Sample data is used only for `--pictures`.
+- `Shared/EditorWebView.swift` shows the formatted document editor, sealed with the same layers (`SealedWebView.seal`).
 - `Shared/SealedWebView.swift` shows HTML artifacts. `MacTests/` loads hostile pages in it on the Mac job, with
   listeners on the same computer.
 - A self-signed certificate: the system's check runs first; only when it fails is the user shown the
@@ -54,6 +56,8 @@ separate target.
   while the assistant writes. An edit that can't be saved when the panel moves on is kept until the document is opened
   again (`UnsavedEdits`); quitting and signing out save it first, and ask when that fails. Changed files (PDFs) are
   never saved by themselves, see below.
+- A Markdown document is edited formatted, with the web interface's own editor (Milkdown Crepe), or as Markdown
+  source; "Formatted" is what Edit opens. See "The formatted editor" below.
 - The newest version of a PDF can be filled in and marked where the server takes new versions (`Core/…/Artifacts/
   FileEdit.swift`, `Shared/PDFMarks.swift`): PDFKit annotations of the kinds the web's editor writes, saved as a new
   version of the file. A signed or encrypted PDF, or a form that only exists as XFA, is only read, and so is the PDF
@@ -92,6 +96,31 @@ separate target.
 - While the model works, the mountain ridge of the web interface stands under the reply
   (`Screen/WorkingRidge.swift` has the art, its timing and where it stands). With Reduce Motion it is still.
 - Dictation records on the Mac and the server writes it down; the recording is removed afterwards.
+
+## The formatted editor
+
+The page is built from `Editor/` into `Mac/Resources/Editor`, which is committed, so building the app needs no Node.
+`Editor/web/` holds Cerea's editor files unchanged, at the commit in `Editor/web/CEREA_COMMIT`, and
+`Editor/package.json` pins Cerea's versions. After a change run `scripts/build-editor.sh` (`--from <cerea checkout>`
+copies the web's files again) and `npm test` in `Editor/`, which tries the built page in Chromium under the app's
+policy and guard scripts: untouched documents come back byte for byte, an edit changes its block only, no request
+leaves (`-- --pictures <folder>` writes light and dark pictures). `LICENSES.txt` in the page's folder lists the
+packages; the build stops at a licence that is not an open-source one.
+
+- The page is served from the app's own scheme with `SealedPolicy.editorPolicy`: no network, no inline or evaluated
+  script, an opaque origin. It is served its own files and the document's pictures (`EditorPage.asset`), which the app
+  fetches with the signed-in client. HTML written in a document is shown as text.
+- The app gives the page the document as a call's argument, never as script. The page answers with typed, bounded
+  messages (`EditorPage.Message`): text changed, a picture added, a link to ask about, a copied code block, an error.
+- `DocumentEditor.text` stays the truth. The page sends changes a quarter of a second after the last key (at most a
+  second apart); Save, Done, leaving, locking and quitting first ask it for what it holds (`DocumentEditor.collect`),
+  and give up after 3 s, which leaves the edit unsaved. A document nothing was done to stays exactly as it was.
+- Mermaid blocks are drawn as the document opens, by the library inside the page; nothing is fetched.
+- Pictures at addresses outside the chat are not loaded; a box says so. Cmd-click on a link, or its address in the
+  link's card, asks before opening. Cmd-F finds in the document.
+- The page is loaded ahead while a document with an Edit button is on screen, and shown once the text is in it.
+- The Markdown is edited instead, with a line saying why, where this macOS can't seal a page, where the editor
+  doesn't start within 10 s or stops, and for a document over 1 MB. That view also has Preview.
 
 ## The rail of a long chat
 From three messages of the user on, a thin rail at the right edge has a mark for each (`Screen/MessageRail.swift`,

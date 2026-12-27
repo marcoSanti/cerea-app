@@ -64,7 +64,7 @@ final class LiveDriver {
         store.notifications = system.notificationSettings
         store.starters = liveStarters()
         connect()
-        MacDelegate.unsavedEdits = { [weak store] in store?.hasUnsavedEdits == true }
+        MacDelegate.unsavedEdits = { [weak store] in store?.mayHaveUnsavedEdits == true }
         MacDelegate.settleEdits = { [weak store] in await store?.settleEdits(goOn: L("Quit Anyway")) ?? true }
         startComputer()
         startAgents()
@@ -337,7 +337,7 @@ final class LiveDriver {
     private func afterEdits(_ goOn: String, keeping: Bool = false, _ then: @escaping @MainActor () -> Void) {
         // Saving or asking already: a second press adds nothing.
         guard !settling else { return }
-        guard store.hasUnsavedEdits else { return then() }
+        guard store.mayHaveUnsavedEdits else { return then() }
         settling = true
         Task { [weak self] in
             let goes = await self?.store.settleEdits(goOn: goOn, keeping: keeping) == true

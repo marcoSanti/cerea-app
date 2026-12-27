@@ -156,7 +156,7 @@ struct ArtifactPane: View {
     var body: some View {
         VStack(spacing: 0) {
             if let editor {
-                EditPane(store: store, editor: editor, latest: artifact.latest)
+                EditPane(store: store, editor: editor, latest: artifact.latest).id(ObjectIdentifier(editor))
             } else {
                 controls
                 bars
@@ -260,7 +260,8 @@ struct ArtifactPane: View {
                     PresentButton(slides: version.type == .slides) { screen in present(on: screen) }
                 }
                 if editable {
-                    Button(L("Edit")) { startEditing() }.controlSize(.small).padding(.leading, 4)
+                    Button(L("Edit")) { store.startEditing(artifact.identifier) }.controlSize(.small).padding(.leading, 4)
+                        .onAppear { if version.type == .markdown { warmEditor() } }
                 }
             }
         }
@@ -350,26 +351,13 @@ struct ArtifactPane: View {
         if text == nil, !Task.isCancelled, wanted == key { unread = key }
     }
 
+    private func warmEditor() {
+        if let folder = EditorSurface.folder(in: .main) { EditorSurface.warm(folder: folder) }
+    }
+
     private func show(_ number: Int) {
         guard number >= 1, number <= count else { return }
         store.present(.artifact(artifact.identifier, version: artifact.pick(number)))
-    }
-
-    private func startEditing() {
-        guard let latest = store.transcript.items.editable(artifact.identifier), let chat = store.transcript.chat else { return }
-        #if DEBUG
-        if store.samplePanel {
-            store.editor = DocumentEditor(sample: artifact.identifier, version: latest)
-            return
-        }
-        #endif
-        guard let context = store.pages else { return }
-        let editor = DocumentEditor(context, conversation: chat, identifier: artifact.identifier, version: latest,
-                                    leaf: store.transcript.leaf)
-        let actions = store.actions
-        editor.changed = { actions.reread() }
-        store.editor = editor
-        editor.start()
     }
 }
 

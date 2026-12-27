@@ -127,6 +127,27 @@ enum PanelContent: Equatable {
 }
 
 extension MacStore {
+    /// The hand edit of a document or a table starts, in the panel.
+    @MainActor func startEditing(_ identifier: String) {
+        guard let latest = transcript.items.editable(identifier), let chat = transcript.chat else { return }
+        #if DEBUG
+        if samplePanel {
+            editor = DocumentEditor(sample: identifier, version: latest)
+            return
+        }
+        #endif
+        guard let context = pages else { return }
+        let editor = DocumentEditor(context, conversation: chat, identifier: identifier, version: latest,
+                                    leaf: transcript.leaf)
+        let actions = self.actions
+        editor.changed = { actions.reread() }
+        self.editor = editor
+        editor.start()
+    }
+
+    /// As `hasUnsavedEdits`, also where the formatted editor may hold a key just typed: it is asked.
+    @MainActor var mayHaveUnsavedEdits: Bool { hasUnsavedEdits || editor?.collect != nil }
+
     /// Ends the edit in the panel. `saving` true saves a document, and keeps what cannot be saved
     /// for when it is opened again; a changed file is only kept, never sent.
     func endEditing(saving: Bool) {
@@ -236,6 +257,8 @@ extension MacStore {
     /// the user would rather not go on. `keeping`: what comes next can be given up, so what could
     /// not be saved stays.
     @MainActor func settleEdits(goOn: String, keeping: Bool = false) async -> Bool {
+        // What the formatted editor still holds comes first.
+        await editor?.collectPending()
         guard hasUnsavedEdits else { return true }
         leaving.cancel()
         // A changed file is saved only when the user says so.

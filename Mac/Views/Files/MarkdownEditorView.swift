@@ -23,7 +23,7 @@ struct MarkdownEditorView: View {
                 }
             }
             if let problem = editor.pictureProblem {
-                PanelNote(text: words(problem), symbol: "exclamationmark.triangle") {
+                PanelNote(text: PictureProblem.words(problem), symbol: "exclamationmark.triangle") {
                     Button(L("Dismiss")) { editor.pictureProblem = nil }.controlSize(.small)
                 }
             }
@@ -69,12 +69,6 @@ struct MarkdownEditorView: View {
                 control.run(.picture(alt: picture.alt, reference: picture.reference))
             }
         }
-    }
-
-    private func words(_ problem: LiveProblem) -> String {
-        problem == .unsupportedFile ? L("Only pictures can be added here.")
-            : problem == .tooLarge ? L("This picture is too large. Pictures can be up to 30 MB.")
-            : L("The picture could not be added.")
     }
 
     private var toolbar: some View {

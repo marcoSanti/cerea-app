@@ -68,10 +68,12 @@ struct FilePanel: View {
             Button(L("Discard"), role: .destructive) { store.discardEdits() }
             if store.editor != nil {
                 Button(L("Copy My Text")) {
-                    store.editor?.takePending()
-                    guard let text = store.editor?.text else { return }
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(text, forType: .string)
+                    guard let editor = store.editor else { return }
+                    Task { @MainActor in
+                        await editor.collectPending()
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(editor.text, forType: .string)
+                    }
                 }
             }
             Button(L("Cancel"), role: .cancel) {}
