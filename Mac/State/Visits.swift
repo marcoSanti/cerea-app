@@ -17,6 +17,9 @@ extension MacStore {
         return .chat(selection)
     }
 
+    var canGoBack: Bool { visits.canGoBack(from: shownPlace) }
+    var canGoForward: Bool { visits.canGoForward(from: shownPlace) }
+
     /// Said before the window goes to `place`.
     func goes(to place: VisitedPlace) {
         guard !retracing else { return }

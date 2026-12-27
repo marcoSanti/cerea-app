@@ -305,6 +305,7 @@ struct RemoveFolderSheet: View {
             guard await model?.remove(worktreeToo: worktreeToo, force: force) == true else { return }
             store.code.sheet = nil
             if store.page == .folder(computer: computer, folder: folderID) { store.page = nil }
+            store.visits.forget(.page(.folder(computer: computer, folder: folderID)))
             store.agentsActions?.reload()
         }
     }

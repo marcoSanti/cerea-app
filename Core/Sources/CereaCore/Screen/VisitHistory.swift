@@ -7,8 +7,9 @@ public struct VisitHistory<Place: Equatable> {
 
     public init(_ current: Place) { self.current = current }
 
-    public var canGoBack: Bool { !back.isEmpty }
-    public var canGoForward: Bool { !forward.isEmpty }
+    /// `from` is what is shown, as for `goBack`: what was deleted may have left the place before it.
+    public func canGoBack(from: Place) -> Bool { back.contains { $0 != from } }
+    public func canGoForward(from: Place) -> Bool { forward.contains { $0 != from } }
 
     /// The user goes to `place`. `from` is what is really shown, which may have changed without them: a
     /// new chat got its id, or what was open was deleted.

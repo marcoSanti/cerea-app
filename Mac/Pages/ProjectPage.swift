@@ -81,7 +81,10 @@ private struct ProjectContent: View {
             #endif
         }
         .onChange(of: context.chatsRevision) { _, _ in Task { await model.chats.load() } }
-        .onChange(of: model.deleted) { _, gone in if gone { store.page = .projects } }
+        .onChange(of: model.deleted) { _, gone in if gone {
+            store.page = .projects
+            store.visits.forget(.page(.project(id)))
+        } }
     }
 
     private var subtitle: String? {

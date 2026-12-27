@@ -149,7 +149,6 @@ struct ResourceBackButton: View {
             Label(title, systemImage: "chevron.left").textFont(12)
         }
         .buttonStyle(.link)
-        .keyboardShortcut("[", modifiers: .command)
         .confirmationDialog(L("Discard your changes?"), isPresented: $asking) {
             Button(L("Discard"), role: .destructive, action: back)
             Button(L("Keep Editing"), role: .cancel) {}

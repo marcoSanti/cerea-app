@@ -300,9 +300,9 @@ struct MacCommands: Commands {
             .disabled(store.page != nil || store.openHead == nil && !store.lastReplyHasText)
             Divider()
             Button(L("Back")) { show { store.goBack() } }
-                .keyboardShortcut("[").disabled(!signedIn || !store.visits.canGoBack)
+                .keyboardShortcut("[").disabled(!signedIn || !store.canGoBack)
             Button(L("Forward")) { show { store.goForward() } }
-                .keyboardShortcut("]").disabled(!signedIn || !store.visits.canGoForward)
+                .keyboardShortcut("]").disabled(!signedIn || !store.canGoForward)
             Button(L("Previous Chat")) { show { store.step(-1) } }
                 .keyboardShortcut(.upArrow, modifiers: [.command, .option]).disabled(!signedIn)
             Button(L("Next Chat")) { show { store.step(1) } }

@@ -233,8 +233,8 @@ final class MacStore {
         set {
             guard newValue != shownPage else { return }
             if newValue != nil, !mayLeaveFile({ [weak self] in self?.page = newValue }) { return }
-            // Without a page the chat under it is there again.
-            goes(to: newValue.map(VisitedPlace.page) ?? .chat(selection))
+            // Without a page the chat under it is there again, or a session just started on it.
+            goes(to: newValue.map(VisitedPlace.page) ?? openHead.map { .session($0.ref) } ?? .chat(selection))
             shownPage = newValue
             pairingShown = false
             if newValue != nil { pageOpened() }

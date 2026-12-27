@@ -9,13 +9,13 @@ final class VisitHistoryTests: XCTestCase {
         XCTAssertEqual(h.goBack(from: "session"), "folder")
         XCTAssertEqual(h.goBack(from: "folder"), "computers")
         XCTAssertEqual(h.goForward(from: "computers"), "folder")
-        XCTAssertTrue(h.canGoForward)
+        XCTAssertTrue(h.canGoForward(from: "folder"))
         h.visit("tools")
-        XCTAssertFalse(h.canGoForward, "another way was taken")
+        XCTAssertFalse(h.canGoForward(from: "tools"), "another way was taken")
         XCTAssertEqual(h.goBack(from: "tools"), "folder")
         XCTAssertEqual(h.goBack(from: "folder"), "computers")
         XCTAssertEqual(h.goBack(from: "computers"), "chat")
-        XCTAssertFalse(h.canGoBack)
+        XCTAssertFalse(h.canGoBack(from: "chat"))
     }
 
     /// What is shown changed without the user going anywhere.
@@ -37,6 +37,15 @@ final class VisitHistoryTests: XCTestCase {
         XCTAssertEqual(h.goBack(from: "c"), "b")
         XCTAssertEqual(h.goBack(from: "b"), "made", "the two visits of b beside each other are one")
         XCTAssertEqual(h.goBack(from: "made"), "a")
+    }
+
+    /// A session opened from a chat is deleted, and the chat is shown again.
+    func testNothingToGoBackToAfterADeletion() {
+        var h = VisitHistory("chat")
+        h.visit("session")
+        h.forget("session")
+        XCTAssertFalse(h.canGoBack(from: "chat"))
+        XCTAssertNil(h.goBack(from: "chat"))
     }
 
     func testItDoesNotGrowForever() {

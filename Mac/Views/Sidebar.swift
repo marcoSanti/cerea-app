@@ -236,6 +236,7 @@ private struct BranchRow<Note: View>: View {
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityValue(show != nil ? "" : open ? L("Expanded") : L("Collapsed"))
             note()
             Button { open.toggle() } label: {
                 Image(systemName: "chevron.right").textFont(9, .semibold).foregroundStyle(Color.inkFaint)
@@ -708,9 +709,12 @@ private struct ComputersSection: View {
             switch agents.phase {
             case .hidden:
                 if store.computersOpen {
-                    quiet(L("No computers yet"), button: L("Pair a Computer…")) {
+                    // One for connectors only is there, and runs no agents.
+                    quiet(agents.others.isEmpty ? L("No computers yet") : L("No computer runs agents yet"),
+                          button: L("Pair a Computer…")) {
                         store.page = .agentsStart
-                        store.pairingShown = true
+                        // Not while the question about a changed file is up.
+                        if store.page == .agentsStart { store.pairingShown = true }
                     }
                 }
             case .loading:
