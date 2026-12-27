@@ -1023,7 +1023,9 @@ extension Walk {
             pointer(margin)
             await pause(0.6)
             let text = try place(of: word)
-            let from = NSPoint(x: text.minX + 1, y: text.midY), to = NSPoint(x: text.maxX - 1, y: text.midY)
+            // Vision's box may begin 2 points before the text, where a press would miss it.
+            let from = NSPoint(x: text.minX + 5, y: text.midY), to = NSPoint(x: text.maxX - 1, y: text.midY)
+            let most = word.dropFirst(2)
             let around = text.insetBy(dx: -4, dy: -3)
 
             // Looks the same, and stays the same size, when it becomes selectable.
@@ -1048,10 +1050,10 @@ extension Walk {
 
             drag(from, to)
             await pause(0.8)
-            try check("selecting text: a drag selects in \(what)", copied()?.contains(word) == true)
+            try check("selecting text: a drag selects in \(what)", copied()?.contains(most) == true)
             pointer(margin)
             await pause(0.8)
-            try check("selecting text: \(what) keeps it when the pointer has left", copied()?.contains(word) == true)
+            try check("selecting text: \(what) keeps it when the pointer has left", copied()?.contains(most) == true)
         }
 
         // A press right after a scroll, without a move: the text that came under the pointer is not
@@ -1068,7 +1070,7 @@ extension Walk {
         let text = try place(of: "marmalade")
         // Past the part it is in, which would be selectable by then.
         let distance: CGFloat = 140
-        let under = NSPoint(x: text.minX + 1, y: text.midY - distance)
+        let under = NSPoint(x: text.minX + 5, y: text.midY - distance)
         pointer(under)
         await pause(0.8)
         let clip = scroll.contentView
@@ -1081,7 +1083,7 @@ extension Walk {
         try check("selecting text: the transcript scrolled", abs(abs(clip.bounds.origin.y - before) - distance) < 1)
         await pause(0.3)
         let late = SelectableWhenPointed.lateTurns, prompt = SelectableWhenPointed.promptTurns
-        drag(under, NSPoint(x: under.x + text.width - 2, y: under.y))
+        drag(under, NSPoint(x: under.x + text.width - 6, y: under.y))
         await pause(0.8)
         let got = copied()
         try check("selecting text: a press right after a scroll selects (copied \(got ?? "nothing"), "
