@@ -256,7 +256,6 @@ struct ScrollFollower: NSViewRepresentable {
                 guard inside() else { return }
             }
             userUntil = Date().addingTimeInterval(0.4)
-            if event.type == .leftMouseDown || event.type == .leftMouseDragged { place = nil }
             checkTopAfterHand()
             rail?.userMoved()
         }
