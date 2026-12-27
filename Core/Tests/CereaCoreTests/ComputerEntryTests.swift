@@ -36,11 +36,14 @@ extension ComputerEngineTests {
                        directory + "/credentials.json.running", flag]
         try p.run()
         others.append(p)
-        // The app's galopin, if it runs on this pairing.
-        if let holder = InstanceLock.holder(credentialsFile: directory + "/credentials.json")?.pid,
-           holder != p.processIdentifier, runs.contains(holder) || directory == own { kill(holder, SIGTERM) }
+        // The app's galopin, if it runs on this pairing. It may not have the lock yet: the engine says
+        // "online" once galopin is started and the server lists the computer, so it is asked for again.
+        var ended: Set<Int32> = []
         await until("the terminal holds the pairing") {
-            InstanceLock.holder(credentialsFile: directory + "/credentials.json")?.pid == p.processIdentifier
+            let holder = InstanceLock.holder(credentialsFile: directory + "/credentials.json")?.pid
+            if let holder, holder != p.processIdentifier, runs.contains(holder) || directory == own,
+               ended.insert(holder).inserted { kill(holder, SIGTERM) }
+            return holder == p.processIdentifier
         }
         return p
     }
