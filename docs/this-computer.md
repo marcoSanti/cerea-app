@@ -154,35 +154,40 @@ twice". It is looked for once after connecting or launching, with the list just 
 
 ## The user's own providers
 
-- The form that turns coding agents on has one switch for Vibe, "Use my own Mistral plan"
-  (`--allow-opencode-provider` and `--allow-free-models`); "Keep opencode's own providers" and
-  "Allow free models" for opencode; "Allow free models" for goose. galopin refuses opencode's own
-  providers together with a project's own setup, so the form and the arguments take only one.
-- galopin keeps free models allowed when the flag is left out, so the choices are also written into
-  `policy.json` before the enrolment.
-- For Vibe the plan also turns on its web search, which is billed to the user's Mistral account even
-  when a session uses the server's models. For opencode, keeping its providers shows nothing new by
-  itself: Cerea lists their models only with "Allow free models".
-- For a Vibe pairing, taken over or not, the plan is switched in "Coding agents": the two fields of
-  `policy.json` are written (every other field stays) and the connection is restarted, which
-  interrupts agent sessions. No sign-in; a stopped connection stays stopped. A policy that is
+These follow the galopin of Cerea 0.102.0 (Cerea PR 930). An older one lists a Vibe's Mistral models only
+with `--allow-free-models` too, and refuses `--no-vibe-search`: `scripts/cerea-pin` has to move to 0.102.0 before this is released.
+
+- The form that turns coding agents on has "Use my own Mistral plan" for Vibe
+  (`--allow-opencode-provider`, which is enough to list and use Mistral's models), with "Disable Vibe's web
+  search" under it (`--no-vibe-search`); "Keep opencode's own providers" (the same flag) and "Allow free
+  models" for opencode; "Allow free models" for goose. galopin refuses opencode's own providers together
+  with a project's own setup, so the form and the arguments take only one.
+- galopin keeps free models allowed, and the search off, when the flags are left out, so the choices are
+  also written into `policy.json` before the enrolment (`noVibeSearch` is left out when false).
+- For Vibe the plan also turns on its web search when it is signed in to Mistral, unless disabled. It is
+  billed to the user's Mistral account even when a session uses the server's models.
+- A Vibe's `allowFreeModels` is not written by the plan. One the user allowed outside the app stays (the
+  record's `ownFreeModels` remembers it while the plan is on). Both fields true, as app 0.6.1 wrote them,
+  is read as the plan alone, and switching it off clears both.
+- For a Vibe pairing, taken over or not, the plan and its web search are switched in "Coding agents":
+  `allowEngineProviders` or `noVibeSearch` is written into `policy.json` (every other field stays, but for
+  the above) and the connection is restarted, which interrupts agent sessions. No sign-in; a stopped connection stays stopped. A policy that is
   missing or can't be read is left as it is.
 - While another galopin holds the pairing, the plan is not switched and nothing is written: that
   process keeps the settings it started with.
 - galopin reads `policy.json` at every start, but rewrites Vibe's config only when the server's
   model list can be fetched then; otherwise it logs "model refresh skipped" and Vibe keeps the old
-  settings, web search included. When that line follows a plan change, the screen says the change
+  settings (only turning web search off holds at every start). When that line follows a plan change, or
+  turning the search on, the screen says the change
   isn't complete and offers Restart. The record's `planPending` keeps this until a start connects
   without the line.
 - Vibe can't be installed on an Intel Mac: one of its parts (cryptography) is published for Apple
   silicon only. The screen says so when the install fails.
-- Mistral sign-in is Vibe's own (`--setup`, opened in Terminal with the app's copy). The
-  app looks for the keychain items `ai.mistral.vibe` and the older `vibe` (account
-  `MISTRAL_API_KEY`), asking for attributes only; a keychain that can't be read is "unknown". The
-  account sign-in (`ai.mistral.vibe.oidc`) is not counted: Vibe 3.1.3, which galopin installs, uses
-  it only with an environment variable galopin strips. It counts once galopin installs Vibe 3.2.9 or
-  later. Vibe remembers a missing sign-in, so when one appears after the connection started, the
-  screen offers to restart it.
+- Mistral sign-in is Vibe's own (`--setup`, opened in Terminal with the app's copy). The app looks for
+  the keychain item of the account sign-in (service `ai.mistral.vibe.oidc`, which Vibe 3.2.9 makes) and
+  of an API key (`ai.mistral.vibe` and the older `vibe`, account `MISTRAL_API_KEY`), asking for
+  attributes only; a keychain that can't be read is "unknown". Vibe remembers a missing sign-in, so when
+  one appears after the connection started, the screen offers to restart it.
 
 ## Engines and coding tools
 

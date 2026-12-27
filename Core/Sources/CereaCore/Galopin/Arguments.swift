@@ -28,6 +28,8 @@ public enum GalopinArguments {
         /// The engine's own providers (opencode, Vibe). Not with `allowProjectConfig`, which wins.
         public var allowEngineProviders = false
         public var allowFreeModels = false
+        /// `--no-vibe-search`. galopin keeps it from an earlier enrolment when the flag is left out.
+        public var noVibeSearch = false
 
         public init(agent: Bool, flow: Flow = .auto, engine: String? = nil, group: String? = nil, defaultGroup: Bool = false,
                     noTerminal: Bool = false, noFiles: Bool = false, allowProjectConfig: Bool = false,
@@ -68,6 +70,7 @@ public enum GalopinArguments {
             if o.allowProjectConfig { a.append("--allow-project-config") }
             else if o.allowEngineProviders { a.append("--allow-opencode-provider") }
             if o.allowFreeModels { a.append("--allow-free-models") }
+            if o.noVibeSearch { a.append("--no-vibe-search") }
             for r in o.workspaceRoots { a += ["--workspace-root", expandHome(r, home: home)] }
             for d in o.safeDirs { a += ["--safe-dir", expandHome(d, home: home)] }
         }

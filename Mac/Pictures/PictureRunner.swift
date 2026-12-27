@@ -786,7 +786,6 @@ enum PictureRunner {
                 var vibe = store.computer.coding.options
                 vibe.choose(engine: "vibe")
                 vibe.ownProviders = true
-                vibe.freeModels = true
                 store.computerAgentsForm = vibe
                 await pause(1.2)
                 if let sheet = settings.attachedSheet { try capture(sheet, to: folder, name: "249-agents-choices-vibe-\(look)") }

@@ -143,9 +143,9 @@ The page is built from `Editor/` into `Mac/Resources/Editor`, which is committed
 `Editor/package.json` pins Cerea's versions. Where the app needs something else, `Editor/build.mjs` changes the text
 while building and stops when the file no longer has it: the editor's own "Markdown updated" is listened to only
 when asked for, the drawn cursor is off, all pictures of a paste are handed to the app before the first is
-waited for, and each goes where it was pasted or dropped, whatever is selected by the time it arrives
-(`Editor/src/picture-place.ts`: a selection in the text goes at the moment of pasting, a selected picture or formula
-stays, and a paste in a table cell goes behind the table). After a change run `scripts/build-editor.sh` (`--from <cerea checkout>`
+waited for, and the page's script can ask whether an input method's word is open. Where a picture goes is Cerea's
+own (`Editor/web/picturePlace.ts`): where it was pasted or dropped, whatever is selected by the time it arrives;
+text selected at the paste stays until then and makes way only when the picture arrives. After a change run `scripts/build-editor.sh` (`--from <cerea checkout>`
 copies the web's files again) and `npm test` in `Editor/`, which tries the built page in Chromium under the app's
 policy and guard scripts: untouched documents come back byte for byte, an edit changes its block only, no request
 leaves, what a field still holds or an answer that comes late arrives, and a long document of lists and tables opens
@@ -170,6 +170,9 @@ page's folder lists the packages; the build stops at a licence that is not an op
 - A picture that arrives when its view has gone, or while the document is locked, waits and is put at the end of the
   text, or where the Markdown view's cursor is. One the page did not clearly answer for is added only if the text
   does not show it.
+- No picture is put into an input method's word. The page gives the editor its reference once the word is done;
+  after 2 s, or when the document is locked or replaced meanwhile, it tells the editor to leave the picture, and the
+  app places it.
 - Mermaid blocks are drawn as the document opens, by the library inside the page; nothing is fetched.
 - Pictures at addresses outside the chat are not loaded; a box says so. Cmd-click on a link, or its address in the
   link's card, asks before opening. Cmd-F finds in the document.

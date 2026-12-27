@@ -45,10 +45,13 @@ enum AgentPolicy {
     }
 
     /// The form's starting values for this pairing. "Any folder" is never one of them.
-    static func options(directory: String, fallbackEngine: String) -> ComputerCoding.Options {
+    static func options(directory: String, fallbackEngine: String,
+                        ownFreeModels: Bool = false) -> ComputerCoding.Options {
         var out = ComputerCoding.Options()
         out.engine = fallbackEngine
+        var agents = false
         if let credentials = object(directory + "/credentials.json"), credentials["mode"] as? String != "connectors" {
+            agents = true
             if let engine = credentials["engine"] as? String, ComputerCoding.engineIDs.contains(engine) {
                 out.engine = engine
             } else {
@@ -59,11 +62,15 @@ enum AgentPolicy {
             }
         }
         let policy = object(file(directory))
-        out.ownProviders = out.engine == "vibe" ? policy?["allowEngineProviders"] as? Bool == true
-            : out.engine == "opencode" && opencodeKeepsProviders(directory)
-        // On a Vibe's policy they belong to its plan: not another engine's choice.
+        let providers = policy?["allowEngineProviders"] as? Bool
+        // An older galopin records it for Vibe only.
+        out.ownProviders = out.engine == "vibe" ? providers == true
+            : out.engine == "opencode" && (providers ?? opencodeKeepsProviders(directory))
+        // Both on a Vibe are what an earlier version of this app wrote for the plan alone, and
+        // what a connectors-only pairing has left of it is no other engine's choice.
         out.freeModels = policy?["allowFreeModels"] as? Bool == true
-            && (out.engine == "vibe" || policy?["allowEngineProviders"] as? Bool != true)
+            && (providers != true || (out.engine == "vibe" ? ownFreeModels : agents))
+        out.noVibeSearch = policy?["noVibeSearch"] as? Bool == true
         guard let policy else { return out }
         out.terminals = policy["terminal"] as? String == "allowed"
         out.files = policy["files"] as? String != "off"
@@ -85,6 +92,8 @@ enum AgentPolicy {
         // galopin keeps free models allowed when the flag is not given.
         policy["allowEngineProviders"] = options.ownProviders
         policy["allowFreeModels"] = options.freeModels
+        // galopin keeps it when its flag is not given, and leaves it out when false.
+        policy["noVibeSearch"] = options.noVibeSearch ? true : nil
         try write(policy, to: path)
     }
 
@@ -100,13 +109,31 @@ enum AgentPolicy {
     /// Whether there is a policy that can be changed.
     static func readable(directory: String) -> Bool { object(file(directory)) != nil }
 
+    /// Whether `allowFreeModels` is on without the plan: then it is the user's own choice.
+    static func freeModelsWithoutPlan(directory: String) -> Bool {
+        let policy = object(file(directory))
+        return policy?["allowFreeModels"] as? Bool == true && policy?["allowEngineProviders"] as? Bool != true
+    }
+
     /// Vibe's own Mistral plan, which galopin reads at every start. Every other field stays.
     /// Without a policy that can be read nothing is written: a new one would not be galopin's.
-    static func setOwnPlan(directory: String, on: Bool) throws {
+    /// Switched off, `allowFreeModels` goes too unless the user chose it: earlier versions of this
+    /// app wrote it with the plan.
+    static func setOwnPlan(directory: String, on: Bool, keepFreeModels: Bool) throws {
+        try change(directory) { policy in
+            policy["allowEngineProviders"] = on
+            if !on, !keepFreeModels, policy["allowFreeModels"] != nil { policy["allowFreeModels"] = false }
+        }
+    }
+
+    static func setVibeSearch(directory: String, on: Bool) throws {
+        try change(directory) { $0["noVibeSearch"] = on ? nil : true }
+    }
+
+    private static func change(_ directory: String, _ edit: (inout [String: Any]) -> Void) throws {
         let path = file(directory)
         guard var policy = object(path) else { throw CocoaError(.fileReadCorruptFile) }
-        policy["allowEngineProviders"] = on
-        policy["allowFreeModels"] = on
+        edit(&policy)
         try write(policy, to: path)
     }
 

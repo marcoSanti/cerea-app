@@ -26,10 +26,12 @@ public struct ComputerCoding: Equatable, Sendable {
         public var anyFolder = false
         /// The folders agents may open, when not any.
         public var folders: [String] = []
-        /// The engine's own providers beside the server's (opencode, Vibe).
+        /// The engine's own providers beside the server's (opencode, Vibe). Their models are listed.
         public var ownProviders = false
-        /// Models from providers other than the server's are listed and accepted.
+        /// opencode's free models, and on a Vibe only what the user allowed outside the app.
         public var freeModels = false
+        /// Vibe's web search stays off although its own providers are kept.
+        public var noVibeSearch = false
 
         public init() {}
 
@@ -39,23 +41,24 @@ public struct ComputerCoding: Equatable, Sendable {
             engine = new
             ownProviders = false
             freeModels = false
+            noVibeSearch = false
             if new != "opencode" { projectConfig = false }
         }
 
-        /// The choices as the engine takes them. Vibe has one switch for both, and only a
-        /// project's setup or opencode's own providers can be kept, not both.
+        /// The choices as the engine takes them. Only a project's setup or opencode's own
+        /// providers can be kept, not both.
         public var fitted: Options {
             var out = self
             switch engine {
             case "vibe":
-                out.ownProviders = ownProviders && freeModels
-                out.freeModels = out.ownProviders
                 out.projectConfig = false
             case "goose":
                 out.ownProviders = false
                 out.projectConfig = false
+                out.noVibeSearch = false
             default:
                 if projectConfig { out.ownProviders = false }
+                out.noVibeSearch = false
             }
             return out
         }
