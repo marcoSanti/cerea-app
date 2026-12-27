@@ -20,9 +20,6 @@ permissions:
 env:
   # Builds galopin (scripts/bundle-deps.sh): the Go release Cerea's own images build it with.
   GO_VERSION: "1.24.13"
-  # For now: scripts/cerea-pin holds a Cerea older than the 0.102.0 that scripts/bundle-deps.sh asks
-  # for. This line goes with the change that moves the pin.
-  CEREA_PIN_OLD: "1"
 
 concurrency:
   group: app-${{ github.ref }}

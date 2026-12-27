@@ -155,8 +155,8 @@ twice". It is looked for once after connecting or launching, with the list just 
 ## The user's own providers
 
 These follow the galopin of Cerea 0.102.0 (Cerea PR 930). An older one lists a Vibe's Mistral models only
-with `--allow-free-models` too, and refuses `--no-vibe-search`: `scripts/cerea-pin` has to move to 0.102.0 before this is released:
-`scripts/bundle-deps.sh` stops on an older one unless `CEREA_PIN_OLD=1`, which the workflow sets until then.
+with `--allow-free-models` too, and refuses `--no-vibe-search`, so `scripts/bundle-deps.sh` stops on an
+older `scripts/cerea-pin` unless `CEREA_PIN_OLD=1`.
 
 - The form that turns coding agents on has "Use my own Mistral plan" for Vibe
   (`--allow-opencode-provider`, which is enough to list and use Mistral's models), with "Disable Vibe's web

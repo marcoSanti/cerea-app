@@ -83,7 +83,7 @@ private struct ProjectContent: View {
         .onChange(of: context.chatsRevision) { _, _ in Task { await model.chats.load() } }
         .onChange(of: model.deleted) { _, gone in if gone {
             store.page = .projects
-            store.visits.forget(.page(.project(id)))
+            store.visits.forget(.page(.project(model.id)))
         } }
     }
 
