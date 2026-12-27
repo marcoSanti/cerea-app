@@ -116,7 +116,7 @@ private struct MessageFollowsPointer: ViewModifier {
                 case .ended: SelectionPointer.shared.left(parts)
                 }
             }
-            .onDisappear { SelectionPointer.shared.left(parts) }
+            .onDisappear { SelectionPointer.shared.removed(parts) }
     }
 }
 
@@ -149,7 +149,7 @@ private struct FollowsPointer: ViewModifier {
                             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(messageSpace)) } action: {
                                 SelectionPointer.shared.placed(id, at: $0, in: message) { on = $0 }
                             }
-                            .onDisappear { message.frames[id] = nil }
+                            .onDisappear { message.frames[id] = nil; message.turn[id] = nil }
                     }
                 }
                 .onChange(of: enabled) { if !enabled { SelectionPointer.shared.gone(id) } }
@@ -195,11 +195,11 @@ private final class SelectionPointer {
         if message !== parts {
             message?.pointer = nil
             message = parts
-            underWindow = NSApp.window(withWindowNumber: NSWindow.windowNumber(at: NSEvent.mouseLocation,
-                                                                             belowWindowWithWindowNumber: 0))
+            seeWindow()
         }
         // While it scrolls, nothing but where the pointer is: `settled` does the rest.
         guard !state.scrolling else { return }
+        seeWindow()
         measure()
         find()
     }
@@ -209,6 +209,18 @@ private final class SelectionPointer {
         guard message === parts else { return }
         message = nil
         find()
+    }
+
+    /// Its row is no longer laid out: should it come back, its parts say anew where they are.
+    func removed(_ parts: MessageParts) {
+        if measured === parts { measured = nil }
+        parts.measured = false
+        left(parts)
+    }
+
+    private func seeWindow() {
+        underWindow = NSApp.window(withWindowNumber: NSWindow.windowNumber(at: NSEvent.mouseLocation,
+                                                                         belowWindowWithWindowNumber: 0))
     }
 
     /// Where a part is in its message, once that is measured and each time it changes.
@@ -372,7 +384,7 @@ private final class SelectionPointer {
             if state.under != nil, let underWindow, event.window !== underWindow { return }
             // A press so soon after a scroll that the parts under it are not known yet: it goes to the
             // plain text, which nothing may replace under the button.
-            untilUp = measured !== message
+            untilUp = message.map { measured !== $0 || $0.frames.isEmpty } ?? false
             measure()
             find()
             state.pressed()
