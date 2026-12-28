@@ -241,7 +241,7 @@ struct LiveMapping {
         case .answered(.cancelled): .answered(L("Cancelled"))
         case .expired: .expired
         }
-        let asked = AskedCommand.of(ask.arguments)
+        let asked = AskedCommand.of(ask.arguments, tool: ask.tool)
         let this = L("this exact command")
         let actions = ask.actions.map {
             ActionState(id: $0.id, label: $0.label, help: $0.help.map { asked.help($0, covers: ask.covers, thisCommand: this) },
@@ -252,14 +252,14 @@ struct LiveMapping {
                 FactState(label: reply.label, value: reply.flag.map { $0 ? L("Yes") : L("No") } ?? Self.shown(reply.text))
             }
         // Said here only where the button's own words don't.
-        if let always = ask.always, !ask.actions.contains(where: { $0.help?.contains(ask.covers.joined(separator: ", ")) == true }) {
+        if let always = ask.always, !ask.actions.contains(where: { $0.help.flatMap { AskedCommand.list(in: $0, of: ask.covers) } != nil }) {
             facts.append(FactState(label: always, value: asked.covers(ask.covers, thisCommand: this).joined(separator: "\n")))
         }
         let by = ask.source
         let risks = ask.risks.map { RiskState($0.label, warns: $0.warns) }
         if ask.fields.isEmpty {
             return .approval(ApprovalState(id: ask.id, title: ask.title, askedBy: by, notes: ask.notes, facts: facts,
-                                           risks: risks, message: ask.message, arguments: ask.arguments, url: ask.url,
+                                           risks: risks, message: ask.message, asked: asked, url: ask.url,
                                            picture: ask.picture, actions: actions, expires: ask.expires, status: status))
         }
         // The server may give one sentence as title, message and field help: it is shown once.
@@ -274,7 +274,7 @@ struct LiveMapping {
         question.notes = ask.notes
         question.facts = facts
         question.risks = risks
-        question.arguments = ask.arguments
+        question.asked = asked
         question.expires = ask.expires
         question.picture = ask.picture
         question.stepped = ask.stepped

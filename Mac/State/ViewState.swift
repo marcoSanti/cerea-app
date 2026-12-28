@@ -343,7 +343,7 @@ struct ApprovalState: Identifiable, Equatable {
     var facts: [FactState] = []
     var risks: [RiskState] = []
     var message: String? = nil
-    var arguments: String? = nil
+    var asked = AskedCommand()
     var url: String? = nil
     var picture: Data? = nil
     var actions: [ActionState]
@@ -387,7 +387,7 @@ struct QuestionState: Identifiable, Equatable {
     var notes: [String] = []
     var facts: [FactState] = []
     var risks: [RiskState] = []
-    var arguments: String? = nil
+    var asked = AskedCommand()
     var expires: Date? = nil
     var picture: Data? = nil
     var stepped = false

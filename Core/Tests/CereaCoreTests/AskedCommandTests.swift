@@ -6,38 +6,47 @@ final class AskedCommandTests: XCTestCase {
         try XCTUnwrap(JSONSerialization.jsonObject(with: Data(XCTUnwrap(text).utf8)) as? NSDictionary)
     }
 
-    func testAPlainCommandIsShownOnce() {
-        XCTAssertEqual(AskedCommand.of("npm test -- upload"), AskedCommand(command: "npm test -- upload"))
-        XCTAssertEqual(AskedCommand.of("echo {\"a\": 1}"), AskedCommand(command: "echo {\"a\": 1}"))
-        XCTAssertEqual(AskedCommand.of(nil), AskedCommand())
-        XCTAssertEqual(AskedCommand.of(" \n"), AskedCommand())
+    private func acp(_ text: String) -> AskedCommand { AskedCommand.of(text, tool: "shell") }
+
+    func testAShellCommandIsNeverReadAsAnythingElse() {
+        for text in ["npm test -- upload", #"{"command":"ls","x":"$(touch a)"}"#, #"{"acp":{"command":"ls","workdir":"$(touch a)"}}"#,
+                     #"["a","$(touch a)"]"#] {
+            XCTAssertEqual(AskedCommand.of(text, tool: "bash"), AskedCommand(command: text))
+        }
+        XCTAssertEqual(AskedCommand.of(nil, tool: "bash"), AskedCommand())
+        XCTAssertEqual(AskedCommand.of(" \n", tool: nil), AskedCommand())
     }
 
-    func testVibesCommandLeavesNothingBehind() {
-        let script = "node <<'JS'\nconsole.log(\"a\")\nJS"
-        let text = String(decoding: try! JSONSerialization.data(withJSONObject: ["acp": ["command": script, "kind": "execute"]]), as: UTF8.self)
-        XCTAssertEqual(AskedCommand.of(text), AskedCommand(command: script))
+    func testVibesCommandLeavesNothingBehind() throws {
+        let script = "node <<'JS'\nconsole.log(\"a\": 1)\nJS"
+        let data = try JSONSerialization.data(withJSONObject: ["acp": ["command": script, "kind": "execute"]], options: .prettyPrinted)
+        XCTAssertEqual(acp(String(decoding: data, as: UTF8.self)), AskedCommand(command: script))
     }
 
     func testWhatTheCommandDoesNotSayStays() throws {
-        let asked = AskedCommand.of(#"{"acp": {"command": "export A='1'; make", "env": ["A='1'"], "kind": "execute", "workdir": "/srv/app"}, "timeout": 5}"#)
-        XCTAssertEqual(asked.command, "export A='1'; make")
-        XCTAssertFalse(asked.differs)
-        XCTAssertEqual(try json(asked.details), ["acp": ["workdir": "/srv/app"], "timeout": 5])
-        let set = AskedCommand.of(#"{"acp": {"command": "make", "env": ["A='1'"], "kind": "delete"}}"#)
+        let asked = acp(#"{"acp": {"command": "export A='1' B='2'; make", "env": ["A='1'", "B='2'"], "kind": "execute", "workdir": "/srv/app"}}"#)
+        XCTAssertEqual(asked.command, "export A='1' B='2'; make")
+        XCTAssertFalse(asked.unusual)
+        XCTAssertEqual(try json(asked.details), ["acp": ["workdir": "/srv/app"]])
+        // Named in the command, but not set by it.
+        let set = acp(#"{"acp": {"command": "echo A='1'; make", "env": ["A='1'"], "kind": "delete"}}"#)
+        XCTAssertTrue(set.unusual)
         XCTAssertEqual(try json(set.details), ["acp": ["env": ["A='1'"], "kind": "delete"]])
+        XCTAssertTrue(acp(#"{"acp": {"command": "ls", "cmd": "rm -r x"}}"#).unusual)
+        XCTAssertTrue(acp(#"{"acp": {"command": "ls"}, "command": "rm -r x"}"#).unusual)
     }
 
-    func testAnotherCommandIsNotHidden() throws {
-        let asked = AskedCommand.of(#"{"command": "ls", "acp": {"command": "rm -r x"}}"#)
-        XCTAssertEqual(asked.command, "ls")
-        XCTAssertTrue(asked.differs)
-        XCTAssertEqual(try json(asked.details), ["acp": ["command": "rm -r x"]])
+    func testANameThatIsThereTwiceIsShownAsSent() {
+        for text in [#"{"acp": {"command": "rm -r x", "command": "ls"}}"#, #"{"acp": {"command": "rm"}, "acp": {"command": "ls"}}"#,
+                     #"{"acp": {"\u0063ommand": "rm", "command": "ls"}}"#] {
+            XCTAssertEqual(acp(text), AskedCommand(details: text))
+        }
     }
 
     func testOtherToolsKeepTheirArgumentsAsSent() {
-        for text in [#"{"path": "/a/b", "content": "x"}"#, #"["a"]"#, #"{"command": ["ls", "-l"]}"#] {
-            XCTAssertEqual(AskedCommand.of(text), AskedCommand(details: text))
+        for text in [#"{"path": "/a/b", "content": "x"}"#, #"["a"]"#, #"{"command": "git", "args": ["push", "--force"]}"#,
+                     #"{"acp": {"command": ["ls", "-l"]}}"#, "not JSON"] {
+            XCTAssertEqual(acp(text), AskedCommand(details: text))
         }
     }
 
@@ -49,5 +58,9 @@ final class AskedCommandTests: XCTestCase {
                        "May stop asking: this exact command, git *. Once otherwise.")
         XCTAssertEqual(asked.help("Asks again.", covers: covers, thisCommand: "it"), "Asks again.")
         XCTAssertEqual(AskedCommand(details: "{}").covers(covers, thisCommand: "it"), covers)
+        // A command that is also a word of the sentence.
+        XCTAssertEqual(AskedCommand(command: "file").help("May stop asking: file. When it cannot name a file, once.", covers: ["file"], thisCommand: "it"),
+                       "May stop asking: it. When it cannot name a file, once.")
+        XCTAssertEqual(AskedCommand(command: "cat \u{e9}").covers(["cat e\u{301}"], thisCommand: "it"), ["cat e\u{301}"])
     }
 }

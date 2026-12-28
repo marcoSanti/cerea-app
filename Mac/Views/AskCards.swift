@@ -129,11 +129,10 @@ private struct AskDetails: View {
     let url: String?
     let picture: Data?
     let risks: [RiskState]
-    let arguments: String?
+    let asked: AskedCommand
     @State private var large = false
 
     var body: some View {
-        let asked = AskedCommand.of(arguments)
         ForEach(notes, id: \.self) { note in
             Label {
                 Text(verbatim: plain(note)).selectableWhenPointed().fixedSize(horizontal: false, vertical: true)
@@ -147,7 +146,7 @@ private struct AskDetails: View {
                 .directed(by: message)
         }
         if let command = asked.command {
-            MonoBox(title: L("Command"), text: plain(command), lines: 12)
+            MonoBox(title: L("Command"), text: plain(command), lines: 12).foldPlace("command")
         }
         if !facts.isEmpty {
             Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 4) {
@@ -186,12 +185,12 @@ private struct AskDetails: View {
             }
         }
         if let details = asked.details {
-            FoldRow(startsOpen: asked.differs) {
-                Text(L("Show details")).textFont(12)
-            } content: {
-                MonoBox(title: L("Arguments"), text: plain(PlainText.arguments(details)), lines: nil)
+            let box = MonoBox(title: L("Arguments"), text: plain(PlainText.arguments(details)), lines: 12)
+                .foldPlace("arguments")
+            // Only what goes with a command waits behind a click: without one this is all there is to read.
+            if asked.command == nil || asked.unusual { box } else {
+                FoldRow { Text(L("Show details")).textFont(12) } content: { box }.foldPlace("details")
             }
-            .foldPlace("arguments")
         }
     }
 }
@@ -286,7 +285,7 @@ struct ApprovalCard: View {
 
     private var details: AskDetails {
         AskDetails(notes: approval.notes, message: approval.message, facts: approval.facts, url: approval.url,
-                   picture: approval.picture, risks: approval.risks, arguments: approval.arguments)
+                   picture: approval.picture, risks: approval.risks, asked: approval.asked)
     }
 
     var body: some View {
@@ -395,7 +394,7 @@ struct QuestionCard: View {
 
     private var details: AskDetails {
         AskDetails(notes: question.notes, message: question.message, facts: question.facts, url: question.url,
-                   picture: question.picture, risks: question.risks, arguments: question.arguments)
+                   picture: question.picture, risks: question.risks, asked: question.asked)
     }
 
     var body: some View {

@@ -240,7 +240,7 @@ extension Samples {
                             FactState(label: "Folder", value: "~/code/shop-api"),
                             FactState(label: "Mode", value: "Build: it can edit files and run commands")],
                     risks: ["Runs commands", "Changes files"],
-                    arguments: "{\n  \"machine\": \"studio-mac\",\n  \"workspace\": \"/Users/ada/code/shop-api\",\n  \"mode\": \"build\",\n  \"prompt\": \"Run the test suite with npm test. Fix only flaky tests, and tell me what you changed before committing anything.\"\n}",
+                    asked: AskedCommand.of("{\n  \"machine\": \"studio-mac\",\n  \"workspace\": \"/Users/ada/code/shop-api\",\n  \"mode\": \"build\",\n  \"prompt\": \"Run the test suite with npm test. Fix only flaky tests, and tell me what you changed before committing anything.\"\n}", tool: "agent_start"),
                     actions: [
                         ActionState(id: "deny", label: "Deny", role: .deny),
                         ActionState(id: "chat", label: "Allow for This Chat", help: "Asks again for actions that delete or publish."),

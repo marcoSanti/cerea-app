@@ -82,7 +82,10 @@ enum SampleAgents {
     static var waitingCard: ChatSessionState {
         ChatSessionState(state: .needsYou, asks: [.approval(ApprovalState(
             id: "s-delegated/a1", title: "Run a command", askedBy: "bash", notes: [], facts: [], risks: [],
-            message: nil, arguments: "{\"acp\": {\"command\": \"node <<'JS'\\n" + (1...30).map { "console.log(\($0))\\n" }.joined() + "JS\", \"workdir\": \"/Users/ada/code/shop-app\"}}", url: nil, picture: nil,
+            message: nil, asked: AskedCommand(
+                command: "node <<'JS'\n" + (1...30).map { "console.log(\($0))\n" }.joined() + "JS",
+                details: "{\n  \"acp\": {\n    \"workdir\": \"/Users/ada/code/shop-app\"\n  }\n}"),
+            url: nil, picture: nil,
             actions: [ActionState(id: "0", label: "Allow Once", help: nil, role: .primary),
                       ActionState(id: "1", label: "Deny", help: nil, role: .deny)],
             expires: nil, status: .open))])
@@ -161,7 +164,7 @@ enum SampleAgents {
                                         facts: [FactState(label: "Folder", value: "/Users/ada/code/shop-app")],
                                         risks: [RiskState("Changes files"), RiskState("Internet")],
                                         message: "Upgrade the payment library to its newest version",
-                                        arguments: "{\n  \"command\": \"npm install paylib@latest --save-exact\"\n}",
+                                        asked: AskedCommand(command: "npm install paylib@latest --save-exact"),
                                         actions: [ActionState(id: "deny", label: "Deny", role: .deny),
                                                   ActionState(id: "once", label: "Allow once", role: .primary),
                                                   ActionState(id: "always", label: "Always allow (this session)")])),
