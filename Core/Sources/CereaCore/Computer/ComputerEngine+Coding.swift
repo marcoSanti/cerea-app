@@ -234,6 +234,7 @@ extension ComputerEngine {
             let code = try await api.pairingCode()
             guard mine == epoch else { return }
             pairCode = code
+            coding.confirmsHere = true
         } catch {
             guard mine == epoch else { return }
             if case .reauthRequired(let renewal)? = error as? SignInError {
@@ -244,6 +245,12 @@ extension ComputerEngine {
                 coding.confirmsHere = false
             }
         }
+    }
+
+    func confirmIfAsked() {
+        guard confirmsWhenAsked, coding.confirmation == .waiting, coding.switching == nil, case .running = run else { return }
+        confirmsWhenAsked = false
+        confirmThisMac()
     }
 
     public func confirmThisMac() {
@@ -264,6 +271,7 @@ extension ComputerEngine {
             }
             await halt()
             guard mine == epoch else { return }
+            codeGiven = env.pacing.uptime()
             await resumeConnection()
             if mine == epoch { pairCode = nil }
         }
@@ -479,8 +487,16 @@ extension ComputerEngine {
             coding.confirmation = .unknown
         } else if row?.pending == true {
             coding.confirmation = .waiting
+            // Long enough for the new connection to have shown its code.
+            if let since = codeGiven, row?.online == true, env.pacing.uptime() - since > 15 {
+                codeGiven = nil
+                problem = .agents("Your server still waits for a confirmation. Try again, or confirm this Mac in the browser.")
+            }
+            confirmIfAsked()
         } else if row?.agents?.used == true {
             coding.confirmation = .confirmed
+            codeGiven = nil
+            confirmsWhenAsked = false
         } else {
             coding.confirmation = row?.agents?.switchable == true ? .switchedOff : .unknown
         }

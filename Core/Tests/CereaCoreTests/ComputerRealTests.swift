@@ -177,6 +177,7 @@ final class ComputerRealTests: XCTestCase {
         XCTAssertEqual(row.count, 1, "the same computer: \(row)")
         XCTAssertEqual(row.first?["id"] as? String, id)
         let waits = computer.state.coding.confirmation == .waiting
+        print("computer: \(waits ? "waits for the browser" : "confirmed by its code")")
         XCTAssertEqual(row.first?["pending"] as? Bool, waits)
         let policy = try String(contentsOfFile: dir + "/support/galopin/policy.json", encoding: .utf8)
         XCTAssertTrue(policy.contains("cereacomputer-") && policy.contains("\"denied\""), policy)

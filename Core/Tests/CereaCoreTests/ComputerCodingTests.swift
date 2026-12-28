@@ -151,6 +151,33 @@ extension ComputerEngineTests {
         XCTAssertNil(e.reauthentication)
     }
 
+    func testACodeTheServerDidNotTakeIsSaid() async throws {
+        try codingWorld()
+        server.set { $0.pairCode = "once-4" }
+        let e = try await switchedOn()
+        let started = starts.count
+        e.confirmThisMac()
+        await until("started again") { self.starts.count == started + 1 && e.state.phase == online && !e.state.busy }
+        XCTAssertNil(e.state.problem)
+        uptime.advance(16)
+        await until("said") { e.state.problem != nil }
+        guard case .agents(let why) = e.state.problem else { return XCTFail("\(e.state.problem as Any)") }
+        XCTAssertTrue(why.contains("still waits"), why)
+        XCTAssertEqual(e.state.coding.confirmation, .waiting)
+    }
+
+    func testASignInMadeBeforeTheServerSaidItWaitsStillConfirms() async throws {
+        try codingWorld()
+        server.set { $0.pairCode = "once-5"; $0.reauth = true }
+        let e = try await switchedOn()
+        e.coding.confirmation = .unknown
+        server.set { $0.reauth = false }
+        let started = starts.count
+        e.signedInAgain()
+        await until("started with the code") { self.starts.count == started + 1 && !e.state.busy }
+        XCTAssertEqual(starts.last?.hasSuffix("|once-5"), true)
+    }
+
     func testSwitchingOnIsRefusedWithoutAnEngineAndNothingChanges() async throws {
         try codingWorld(opencode: false)
         let e = await connected(codingEnvironment())

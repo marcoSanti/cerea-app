@@ -287,6 +287,11 @@ struct ComputerCodingSections: View {
         Button(L("Cancel")) { actions?.cancelAgents() }.buttonStyle(AppButtonStyle())
     }
 
+    /// The code goes to galopin as it starts again: with the connection off there is nothing to confirm yet.
+    private var runs: Bool {
+        if case .connected(.running) = computer.phase { true } else { false }
+    }
+
     @ViewBuilder private var confirmation: some View {
         switch coding.confirmation {
         case .unknown:
@@ -298,7 +303,7 @@ struct ComputerCodingSections: View {
             HStack(spacing: 8) {
                 if coding.confirmsHere {
                     Button(L("Confirm This Mac")) { actions?.confirmThisMac() }.buttonStyle(AppButtonStyle(kind: .primary))
-                        .disabled(computer.busy && !computer.confirming)
+                        .disabled((computer.busy && !computer.confirming) || !runs)
                 }
                 openWeb(L("Confirm in the Browser"), kind: coding.confirmsHere ? .plain : .primary)
             }

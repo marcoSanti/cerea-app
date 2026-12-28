@@ -109,6 +109,10 @@ public final class ComputerEngine: ComputerActions {
     var wanted: [String: Bool] = [:]
     /// Confirming this Mac waits for a recent sign-in too.
     var wantsConfirmation = false
+    /// That sign-in was made before the server said that this Mac waits: confirmed once it does.
+    var confirmsWhenAsked = false
+    /// When a waiting Mac was started with a code, until the server says what became of it.
+    var codeGiven: TimeInterval?
     /// For the next start of galopin only: never written to a file or the log.
     var pairCode: String?
     var problem: ComputerState.Problem?
@@ -270,7 +274,7 @@ public final class ComputerEngine: ComputerActions {
         owner = ""; server = nil; allowed = nil; checked = false; existing = nil; computer = nil
         folders = []; files = nil; listed = []; codingAgents = false; run = .off; signingIn = false
         changing = []; next = [:]; misses = 0; unlistedSince = nil; wanted = [:]; problem = nil; reauthentication = nil; working = 0
-        wantsConfirmation = false; pairCode = nil; coding.confirmsHere = true
+        wantsConfirmation = false; confirmsWhenAsked = false; codeGiven = nil; pairCode = nil; coding.confirmsHere = true
         log.clear()
     }
 
@@ -1553,7 +1557,8 @@ public final class ComputerEngine: ComputerActions {
         for (id, on) in waiting { Task { await set(id, enabled: on) } }
         if wantsConfirmation {
             wantsConfirmation = false
-            confirmThisMac()
+            confirmsWhenAsked = true
+            confirmIfAsked()
         }
         changed()
     }
