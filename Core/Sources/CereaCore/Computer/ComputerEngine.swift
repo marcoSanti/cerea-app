@@ -107,6 +107,10 @@ public final class ComputerEngine: ComputerActions {
     var enrolments = 0
     /// Switches the server refused for want of a recent sign-in, to set after it.
     var wanted: [String: Bool] = [:]
+    /// Confirming this Mac waits for a recent sign-in too.
+    var wantsConfirmation = false
+    /// For the next start of galopin only: never written to a file or the log.
+    var pairCode: String?
     var problem: ComputerState.Problem?
     var working = 0
 
@@ -266,6 +270,7 @@ public final class ComputerEngine: ComputerActions {
         owner = ""; server = nil; allowed = nil; checked = false; existing = nil; computer = nil
         folders = []; files = nil; listed = []; codingAgents = false; run = .off; signingIn = false
         changing = []; next = [:]; misses = 0; unlistedSince = nil; wanted = [:]; problem = nil; reauthentication = nil; working = 0
+        wantsConfirmation = false; pairCode = nil; coding.confirmsHere = true
         log.clear()
     }
 
@@ -911,9 +916,11 @@ public final class ComputerEngine: ComputerActions {
         let shape = record.takenOver ? nil : PairingStamp.shape(directory)
         let unchanged: @Sendable () -> Bool = { shape == nil || PairingStamp.shape(directory) == shape }
         let changedState: @Sendable () -> Void = { [weak self] in Task { @MainActor [weak self] in self?.supervisorChanged() } }
+        let once = pairCode.map { ["GALOPIN_PAIR_CODE": $0] } ?? [:]
+        pairCode = nil
         let started = await offMain {
             client.startRun(server: server, timing: supervision, onState: { _ in changedState() }, since: intent,
-                            mayRestart: unchanged)
+                            once: once, mayRestart: unchanged)
         }
         guard mine == epoch, self.client === client else { return }
         if !started { run = .off }
@@ -1544,6 +1551,10 @@ public final class ComputerEngine: ComputerActions {
         let waiting = wanted
         wanted = [:]
         for (id, on) in waiting { Task { await set(id, enabled: on) } }
+        if wantsConfirmation {
+            wantsConfirmation = false
+            confirmThisMac()
+        }
         changed()
     }
 

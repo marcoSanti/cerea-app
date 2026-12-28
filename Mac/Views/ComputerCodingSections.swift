@@ -294,8 +294,14 @@ struct ComputerCodingSections: View {
             note(L("Waiting for your server to say whether this Mac is confirmed."))
         case .waiting:
             status(L("Waiting for your confirmation"), symbol: "exclamationmark.circle.fill", color: .warn)
-            note(L("Agents can't use this Mac until you confirm it in the web interface. Its folders and connectors wait too."))
-            openWeb(L("Confirm in the Browser"), kind: .primary)
+            note(L("Agents can't use this Mac until you confirm it. Its folders and connectors wait too."))
+            HStack(spacing: 8) {
+                if coding.confirmsHere {
+                    Button(L("Confirm This Mac")) { actions?.confirmThisMac() }.buttonStyle(AppButtonStyle(kind: .primary))
+                        .disabled(computer.busy && !computer.confirming)
+                }
+                openWeb(L("Confirm in the Browser"), kind: coding.confirmsHere ? .plain : .primary)
+            }
         case .confirmed:
             status(L("On, and confirmed"), symbol: "checkmark.circle.fill", color: .ok)
         case .switchedOff:

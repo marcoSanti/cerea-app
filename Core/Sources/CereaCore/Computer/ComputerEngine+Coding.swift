@@ -216,9 +216,57 @@ extension ComputerEngine {
         unprovenSince = nil
         await readFolders()
         guard mine == epoch else { return }
+        // Turning them on here, signed in, is the confirmation. Without a code the server waits for one.
+        if options != nil, choices.accounts[account]?.off == false { await takePairCode() }
+        guard mine == epoch else { return }
         await startIfWanted()
+        pairCode = nil
         await readServer()
         watch()
+    }
+
+    /// Asked for when it is used, not ahead: the server ends unused ones.
+    private func takePairCode() async {
+        let mine = epoch
+        pairCode = nil
+        guard let api = account?.client else { return }
+        do {
+            let code = try await api.pairingCode()
+            guard mine == epoch else { return }
+            pairCode = code
+        } catch {
+            guard mine == epoch else { return }
+            if case .reauthRequired(let renewal)? = error as? SignInError {
+                wantsConfirmation = true
+                reauthentication = renewal
+                problem = .signInAgain
+            } else if let status = (error as? APIError)?.status, [403, 404, 405].contains(status) {
+                coding.confirmsHere = false
+            }
+        }
+    }
+
+    public func confirmThisMac() {
+        guard coding.confirmation == .waiting, coding.switching == nil, case .running = run else { return }
+        problem = nil
+        enqueue { [weak self] in
+            guard let self else { return }
+            let mine = epoch
+            await takePairCode()
+            guard mine == epoch else { return }
+            guard pairCode != nil else {
+                if !coding.confirmsHere, let page = codingState.confirmationURL {
+                    env.openBrowser(page)
+                } else if problem == nil {
+                    problem = .agents("Your server could not be asked. Try again, or confirm this Mac in the browser.")
+                }
+                return
+            }
+            await halt()
+            guard mine == epoch else { return }
+            await resumeConnection()
+            if mine == epoch { pairCode = nil }
+        }
     }
 
     private static func pairOptions(_ o: ComputerCoding.Options) -> GalopinArguments.PairOptions {

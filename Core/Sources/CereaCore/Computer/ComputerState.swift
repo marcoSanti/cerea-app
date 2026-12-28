@@ -195,6 +195,8 @@ public protocol ComputerActions: AnyObject {
     func disableAgents()
     /// The user says the browser is signed in to the account signed in here (`coding.signInFirst`).
     func confirmBrowserSignIn()
+    /// Confirms this computer for coding agents, or opens the page that does.
+    func confirmThisMac()
     /// Stops switching coding agents; the connection stays as it was.
     func cancelAgents()
     func installEngine(_ id: String)

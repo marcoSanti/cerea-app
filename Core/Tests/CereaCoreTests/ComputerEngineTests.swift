@@ -12,6 +12,11 @@ final class FakeComputers: @unchecked Sendable {
     /// Connectors on the computers: (computer, name on it, enabled, status).
     var connectors: [(computer: String, server: String, enabled: Bool, status: String)] = []
     var reauth = false
+    /// The answer to a request for a pairing code; nil on a server that has none.
+    var pairCode: String?
+    var pairStatus = 200
+    private var codesSeen = 0
+    var codesAsked: Int { locked { codesSeen } }
     var noComputers = false
     /// What the list says about a computer's coding agents, by its id.
     var agents: [String: (pending: Bool, used: Bool, switchable: Bool)] = [:]
@@ -84,6 +89,16 @@ final class FakeComputers: @unchecked Sendable {
                     return item
                 }
                 return json(["items": items, "nextCursor": NSNull()])
+            case ("POST", "/computers/pairing-code"):
+                codesSeen += 1
+                if reauth {
+                    var reply = json(["code": "reauth_required", "status": 401], status: 401)
+                    reply.headers.append("WWW-Authenticate: Bearer error=\"insufficient_user_authentication\", max_age=\"600\"")
+                    return reply
+                }
+                guard let pairCode else { return json(["code": "not_found", "status": 404], status: 404) }
+                if pairStatus != 200 { return json(["code": "nope", "status": pairStatus], status: pairStatus) }
+                return json(["code": pairCode, "expiresAt": "2030-01-01T00:00:00.000Z"])
             case ("DELETE", "/computers"):
                 if deleteStatus != 204 { return json(["code": "nope", "status": deleteStatus], status: deleteStatus) }
                 deleted.append(r.query["id"] ?? "")
@@ -247,6 +262,7 @@ final class ComputerEngineTests: APITestCase {
           perl -e 'open(F, ">&=9"); exit(flock(F, 6) ? 0 : 1)' || { echo "error: another galopin is already running with this pairing (PID $(cat "$creds.running"))"; exit 1; }
           echo $$ > "$creds.running"
           echo $$ >> $D/runs
+          echo "$*|$GALOPIN_PAIR_CODE" >> $D/codes
           echo "paired as \(Self.machine) token=abc123"
           [ -f $D/norefresh ] && echo "galopin: warning: model refresh skipped: discovery failed"
           [ -f $D/nolink ] || echo "link: connected (device c1, status active)"

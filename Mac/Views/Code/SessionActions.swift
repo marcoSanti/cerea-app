@@ -277,12 +277,16 @@ private struct ContextPopover: View {
                 .fixedSize(horizontal: false, vertical: true)
         case .ready:
             if model.usage?.available == true, let figures = model.usage?.session {
-                let currency = model.usage?.currency ?? ""
-                row(L("Cost of this session"), (figures.cost ?? "") + " " + currency)
-                row(L("Requests"), (figures.requests ?? 0).formatted())
-                row(L("Tokens sent"), (figures.promptTokens ?? 0).formatted())
-                row(L("From the cache"), (figures.cachedPromptTokens ?? 0).formatted())
-                row(L("Tokens written"), (figures.completionTokens ?? 0).formatted())
+                // The gateway's own count, apart from the engine's above: the two differ a little.
+                let sent = TurnWords.tokens(figures.promptTokens ?? 0)
+                let written = TurnWords.tokens(figures.completionTokens ?? 0)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(L("Cost")).textFont(12, .semibold).accessibilityAddTraits(.isHeader)
+                    row(L("This session"), TurnWords.cost(figures.cost, currency: model.usage?.currency))
+                    Text(L("\(sent) in · \(written) out")).textFont(11).foregroundStyle(Color.inkMuted)
+                    Text(L("Cost and tokens of the requests this session sent through the gateway."))
+                        .textFont(11).foregroundStyle(Color.inkMuted).fixedSize(horizontal: false, vertical: true)
+                }
             } else {
                 Text(L("No cost figures for this session.")).textFont(11).foregroundStyle(Color.inkMuted)
             }

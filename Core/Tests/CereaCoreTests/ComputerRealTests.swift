@@ -169,17 +169,19 @@ final class ComputerRealTests: XCTestCase {
         options.folders = [code]
         options.terminals = false
         computer.enableAgents(options)
-        try await wait("waiting for the confirmation", 90) {
-            computer.state.coding.confirmation == .waiting && computer.state.coding.switching == nil && !computer.state.busy
+        // Servers from 0.105.0 take the app's word for it; an older one waits for the browser.
+        try await wait("the server's word", 90) {
+            [.waiting, .confirmed].contains(computer.state.coding.confirmation) && computer.state.coding.switching == nil && !computer.state.busy
         }
         var row = try await mine()
         XCTAssertEqual(row.count, 1, "the same computer: \(row)")
         XCTAssertEqual(row.first?["id"] as? String, id)
-        XCTAssertEqual(row.first?["pending"] as? Bool, true)
+        let waits = computer.state.coding.confirmation == .waiting
+        XCTAssertEqual(row.first?["pending"] as? Bool, waits)
         let policy = try String(contentsOfFile: dir + "/support/galopin/policy.json", encoding: .utf8)
         XCTAssertTrue(policy.contains("cereacomputer-") && policy.contains("\"denied\""), policy)
 
-        try await ask("confirmComputer", ["id": id])
+        if waits { try await ask("confirmComputer", ["id": id]) }
         computer.computerFeed()
         try await wait("the confirmation is noticed", 90) { computer.state.coding.confirmation == .confirmed }
         XCTAssertNil(computer.state.problem)

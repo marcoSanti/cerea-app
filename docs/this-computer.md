@@ -130,8 +130,12 @@ twice". It is looked for once after connecting or launching, with the list just 
 - Switching on makes the pairing again with agents (`galopin enroll`); the computer keeps its machine
   id. The options are those chosen on the screen: terminals and files on, saving files off, no folder
   until one is picked, and any folder only when the user says so.
-- The user confirms the computer on the web (the server refuses apps). The screen says it waits and
-  opens the page; the confirmation is read from `GET /computers`.
+- Switching on here is the confirmation. After the enrolment the app asks the server for a one-time code
+  (`POST /computers/pairing-code`, only for this user, 15 minutes) and starts galopin with it in
+  `GALOPIN_PAIR_CODE`. Only that first process gets it; it is in no argument, file or log.
+- A computer that waits all the same has **Confirm This Mac**, which asks for a code and starts galopin
+  again. When the server has no codes, or refuses one, it is confirmed in the browser as before.
+  The state is read from `GET /computers`.
 - Switching off makes a connectors-only pairing and keeps the same computer. Options are changed by
   switching off and on; only Vibe's own plan is also changed in place (below).
 - Only the app's own pairing is switched: one taken over from another program is left as it is.

@@ -198,18 +198,20 @@ public final class GalopinClient: @unchecked Sendable {
     /// update can pin a newer one). Refuses another server's pairing. Blocks while installing.
     /// Does nothing after quit, or when Stop was pressed after `since` (by default, now).
     /// False when galopin was not started for one of these reasons.
+    /// `once`: environment for the first process only, such as a pairing code.
     @discardableResult
     public func startRun(server: Pairing.Server? = nil, timing: GalopinSupervisor.Timing = .init(),
                          onState: @escaping @Sendable (GalopinSupervisor.State) -> Void = { _ in },
-                         since: Intent? = nil,
+                         since: Intent? = nil, once: [String: String] = [:],
                          mayRestart: @escaping @Sendable () -> Bool = { true }) -> Bool {
-        start(server: server, timing: timing, onState: onState, since: since, installEngine: true, mayRestart: mayRestart)
+        start(server: server, timing: timing, onState: onState, since: since, installEngine: true, once: once,
+              mayRestart: mayRestart)
     }
 
     /// `installEngine` false: a galopin that was running is started again, with the engine it had.
     private func start(server: Pairing.Server?, timing: GalopinSupervisor.Timing,
                        onState: @escaping @Sendable (GalopinSupervisor.State) -> Void,
-                       since: Intent?, installEngine: Bool,
+                       since: Intent?, installEngine: Bool, once: [String: String] = [:],
                        mayRestart: @escaping @Sendable () -> Bool) -> Bool {
         if let server, case .other(let address) = pairing(with: server) {
             onLine("Not starting the connection: this computer is paired with \(address), not this server.")
@@ -229,7 +231,7 @@ public final class GalopinClient: @unchecked Sendable {
         if closed || asked != generation { lock.unlock(); return false }
         let target = supervisor ?? GalopinSupervisor(
             executable: executable, arguments: GalopinArguments.withCredentials(["run"], home.credentialsFile),
-            environment: environment, timing: timing, onLine: onLine, onState: onState, mayRestart: mayRestart)
+            environment: environment, once: once, timing: timing, onLine: onLine, onState: onState, mayRestart: mayRestart)
         if supervisor == nil {
             supervisor = target
             lastStart = Start(server: server, timing: timing, onState: onState, mayRestart: mayRestart)

@@ -34,6 +34,8 @@ public final class GalopinSupervisor: @unchecked Sendable {
     private let executable: String
     private let arguments: [String]
     private let environment: [String: String]
+    /// Given to the first process only, never to a restarted one.
+    private var once: [String: String]
     private let timing: Timing
     private let onLine: @Sendable (String) -> Void
     private let onState: @Sendable (State) -> Void
@@ -53,11 +55,12 @@ public final class GalopinSupervisor: @unchecked Sendable {
     private var generation = 0
     private var spawnCount = 0
 
-    public init(executable: String, arguments: [String], environment: [String: String], timing: Timing = Timing(),
+    public init(executable: String, arguments: [String], environment: [String: String], once: [String: String] = [:],
+                timing: Timing = Timing(),
                 onLine: @escaping @Sendable (String) -> Void = { _ in }, onState: @escaping @Sendable (State) -> Void = { _ in },
                 mayRestart: @escaping @Sendable () -> Bool = { true }) {
         self.mayRestart = mayRestart
-        self.executable = executable; self.arguments = arguments; self.environment = environment
+        self.executable = executable; self.arguments = arguments; self.environment = environment; self.once = once
         self.timing = timing; self.onLine = onLine; self.onState = onState
     }
 
@@ -117,8 +120,10 @@ public final class GalopinSupervisor: @unchecked Sendable {
         generation += 1
         let mine = generation
         onLine(Self.startLine)
+        let given = environment.merging(once) { _, new in new }
+        once = [:]
         let next = ChildProcess(
-            executable: executable, arguments: arguments, environment: environment,
+            executable: executable, arguments: arguments, environment: given,
             onLine: { [weak self] line in self?.received(line) },
             onExit: { [weak self] exit in self?.queueExit(exit, generation: mine) })
         do {

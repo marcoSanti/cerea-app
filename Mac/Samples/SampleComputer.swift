@@ -235,6 +235,7 @@ extension SampleDriver: ComputerActions {
     func launchTool(_ id: String, folder: String) {}
     func setOwnPlan(_ on: Bool) { store.computer.coding.ownPlan = on }
     func setVibeSearch(_ on: Bool) { store.computer.coding.options.noVibeSearch = !on }
+    func confirmThisMac() { store.computer.coding.confirmation = .confirmed }
     func restartConnection() { store.computer.coding.restartForSignIn = false }
     func signInToMistral() {}
     func answerLeftovers(remove: Bool) { store.computer.leftovers = nil }

@@ -145,6 +145,8 @@ public struct ComputerCoding: Equatable, Sendable {
     public var canSignIn = false
     /// The sign-in was found after the connection started without one.
     public var restartForSignIn = false
+    /// This app can confirm it; false once the server has said that only the browser can.
+    public var confirmsHere = true
     /// The page where a computer with coding agents is confirmed.
     public var confirmationURL: URL?
 

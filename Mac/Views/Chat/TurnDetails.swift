@@ -36,8 +36,18 @@ enum TurnWords {
         guard cost.allSatisfy({ $0.isNumber || $0 == "." }), let value = Decimal(string: cost, locale: Locale(identifier: "en_US_POSIX")) else {
             return ToolSteps.line(cost, max: 40)
         }
-        guard let currency, currency.count == 3 else { return cost }
+        guard let currency, currency.count == 3 else {
+            // Servers write a zero with all its decimals ("0.000000000000").
+            let number = value.formatted(.number.precision(.fractionLength(2...6)))
+            return ToolSteps.line([number, currency ?? ""].filter { !$0.isEmpty }.joined(separator: " "), max: 40)
+        }
         return value.formatted(.currency(code: currency).precision(.fractionLength(2...6)))
+    }
+
+    /// A token count in thousands once it is large, as the web interface shows it beside a cost.
+    static func tokens(_ count: Int) -> String {
+        guard count >= 1000 else { return count.formatted() }
+        return L("\((Double(count) / 1000).formatted(.number.precision(.fractionLength(0...1))))k")
     }
 
     static func kind(_ type: String, _ count: Int) -> String {

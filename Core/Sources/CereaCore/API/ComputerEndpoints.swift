@@ -48,6 +48,14 @@ extension CereaClient {
         try await perform(Call(method: "POST", path: ["computers", "confirm"], body: try Self.json(["id": .string(id)])))
     }
 
+    /// A one-time code for a computer this user is turning coding agents on for: a galopin started
+    /// with it needs no confirmation in the browser. Works for 15 minutes. Older servers have none.
+    public func pairingCode() async throws -> String {
+        struct Answer: Decodable { var code: String }
+        let answer: Answer = try await decode(Call(method: "POST", path: ["computers", "pairing-code"]))
+        return answer.code
+    }
+
     public func setAgentUse(computer id: String, _ used: Bool) async throws {
         try await perform(Call(method: "PATCH", path: ["computers"],
                                body: try Self.json(["id": .string(id), "agents": .bool(used)])))

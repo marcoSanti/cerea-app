@@ -73,6 +73,84 @@ extension ComputerEngineTests {
         await until("switched off there") { e.state.coding.confirmation == .switchedOff }
     }
 
+    /// How each galopin was started: its arguments and the code it was given.
+    private var starts: [String] { read(dir + "/codes").split(separator: "\n").map(String.init) }
+
+    func testSwitchingOnHereConfirmsWithACodeOnlyTheFirstStartGets() async throws {
+        try codingWorld()
+        server.set { $0.pairCode = "once-1" }
+        let e = await connected(codingEnvironment())
+        XCTAssertEqual(server.codesAsked, 0, "connectors only: no code")
+        row(pending: false, used: true)
+        e.enableAgents(options)
+        await until("on") { e.state.coding.confirmation == .confirmed && e.state.coding.switching == nil && !e.state.busy && e.state.phase == online }
+        XCTAssertEqual(starts, ["run --creds \(credentialsFile)|", "run --creds \(credentialsFile)|once-1"])
+        XCTAssertFalse(e.state.log.joined().contains("once-1"))
+        XCTAssertFalse(read(support + "/this-computer.json").contains("once-1"))
+        // galopin ends by itself and is started again: without it.
+        kill(try XCTUnwrap(runs.last), SIGKILL)
+        await until("started again") { starts.count == 3 }
+        XCTAssertEqual(starts.last?.hasSuffix("|"), true)
+        e.restartConnection()
+        await until("restarted") { starts.count == 4 && e.state.phase == online && !e.state.busy }
+        XCTAssertEqual(starts.last?.hasSuffix("|"), true)
+        XCTAssertEqual(server.codesAsked, 1)
+        // Off again asks for none.
+        row(pending: false, used: false)
+        e.disableAgents()
+        await until("off") { !e.state.codingAgents && e.state.coding.switching == nil && !e.state.busy && e.state.phase == online }
+        XCTAssertEqual(server.codesAsked, 1)
+    }
+
+    func testAWaitingMacIsConfirmedHereWithoutPairingAgain() async throws {
+        try codingWorld()
+        server.set { $0.pairCode = "once-2"; $0.pairStatus = 500 }
+        let e = try await switchedOn()
+        XCTAssertTrue(e.state.coding.confirmsHere)
+        let enrolled = enrolls.count, started = starts.count, asked = server.codesAsked
+        // The server does not answer: said, and the connection stays up.
+        e.confirmThisMac()
+        await until("said") { e.state.problem != nil && !e.state.busy }
+        XCTAssertEqual(server.codesAsked, asked + 1)
+        XCTAssertEqual(starts.count, started)
+        server.set { $0.pairStatus = 200; $0.agents["c1"] = (false, true, false) }
+        e.confirmThisMac()
+        await until("confirmed") { e.state.coding.confirmation == .confirmed && e.state.phase == online && !e.state.busy }
+        XCTAssertNil(e.state.problem)
+        XCTAssertEqual(starts.count, started + 1)
+        XCTAssertEqual(starts.last?.hasSuffix("|once-2"), true)
+        XCTAssertEqual(enrolls.count, enrolled)
+        // Confirmed: nothing to do.
+        e.confirmThisMac()
+        XCTAssertFalse(e.state.busy)
+        XCTAssertEqual(server.codesAsked, asked + 2)
+    }
+
+    func testAServerWithoutCodesIsConfirmedInTheBrowser() async throws {
+        try codingWorld()
+        let e = try await switchedOn()
+        XCTAssertFalse(e.state.coding.confirmsHere)
+        XCTAssertNil(e.state.problem)
+        let page = try XCTUnwrap(e.state.coding.confirmationURL), started = starts.count
+        e.confirmThisMac()
+        await until("opened") { opened.last == page && !e.state.busy }
+        XCTAssertEqual(starts.count, started)
+    }
+
+    func testConfirmingWaitsForARecentSignIn() async throws {
+        try codingWorld()
+        server.set { $0.pairCode = "once-3"; $0.reauth = true }
+        let e = try await switchedOn()
+        XCTAssertEqual(e.state.problem, .signInAgain)
+        XCTAssertNotNil(e.reauthentication)
+        XCTAssertEqual(starts.last?.hasSuffix("|"), true)
+        server.set { $0.reauth = false; $0.agents["c1"] = (false, true, false) }
+        e.signedInAgain()
+        await until("confirmed") { e.state.coding.confirmation == .confirmed && e.state.phase == online && !e.state.busy }
+        XCTAssertEqual(starts.last?.hasSuffix("|once-3"), true)
+        XCTAssertNil(e.reauthentication)
+    }
+
     func testSwitchingOnIsRefusedWithoutAnEngineAndNothingChanges() async throws {
         try codingWorld(opencode: false)
         let e = await connected(codingEnvironment())
