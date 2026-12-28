@@ -241,14 +241,20 @@ struct LiveMapping {
         case .answered(.cancelled): .answered(L("Cancelled"))
         case .expired: .expired
         }
+        let asked = AskedCommand.of(ask.arguments)
+        let this = L("this exact command")
         let actions = ask.actions.map {
-            ActionState(id: $0.id, label: $0.label, help: $0.help,
+            ActionState(id: $0.id, label: $0.label, help: $0.help.map { asked.help($0, covers: ask.covers, thisCommand: this) },
                         role: $0.role == .deny ? .deny : $0.role == .primary ? .primary : .allow)
         }
-        let facts = ask.facts.compactMap { $0.count == 2 ? FactState(label: $0[0], value: $0[1]) : nil }
+        var facts = ask.facts.compactMap { $0.count == 2 ? FactState(label: $0[0], value: $0[1]) : nil }
             + ask.replies.map { reply in
                 FactState(label: reply.label, value: reply.flag.map { $0 ? L("Yes") : L("No") } ?? Self.shown(reply.text))
             }
+        // Said here only where the button's own words don't.
+        if let always = ask.always, !ask.actions.contains(where: { $0.help?.contains(ask.covers.joined(separator: ", ")) == true }) {
+            facts.append(FactState(label: always, value: asked.covers(ask.covers, thisCommand: this).joined(separator: "\n")))
+        }
         let by = ask.source
         let risks = ask.risks.map { RiskState($0.label, warns: $0.warns) }
         if ask.fields.isEmpty {

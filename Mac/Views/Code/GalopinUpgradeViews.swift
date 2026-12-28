@@ -8,6 +8,12 @@ extension MacStore {
         guard let id = self.computer.machineID else { return false }
         return computer.machineID == id
     }
+
+    /// Its galopin is the app's own, and not another one that holds this Mac's pairing.
+    func runsHere(_ computer: AgentComputer) -> Bool {
+        if case .connected(.heldByAnother) = self.computer.phase { return false }
+        return isThisMac(computer)
+    }
 }
 
 /// The line under a computer in the sidebar while its galopin is outdated, or an upgrade has
@@ -74,7 +80,7 @@ struct GalopinUpgradeSheet: View {
     private var found: AgentComputer? { store.agents.computer(computer) }
     private var advice: UpgradeAdvice? {
         guard let found, let info = found.galopin else { return nil }
-        return GalopinUpgrade.advice(info, thisMac: store.isThisMac(found))
+        return GalopinUpgrade.advice(info, thisMac: store.runsHere(found))
     }
 
     var body: some View {

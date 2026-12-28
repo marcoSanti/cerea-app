@@ -143,7 +143,6 @@ twice". It is looked for once after connecting or launching, with the list just 
   with the browser still signed in there would need no confirmation. Before the next change the
   user says that the browser is signed in as the account used in the app. A new machine id is not
   used: the right account would get a second computer, without its connector switches.
-  One left behind (the app quit in between) is removed at the next look.
 - A pairing that can't be put back after an unfinished switch is not run, and no folder is added,
   until putting it back works (tried at the next look and by Start).
 - Terminals off also refuses slash commands that run shell (`--no-command-shell`).

@@ -82,7 +82,7 @@ enum SampleAgents {
     static var waitingCard: ChatSessionState {
         ChatSessionState(state: .needsYou, asks: [.approval(ApprovalState(
             id: "s-delegated/a1", title: "Run a command", askedBy: "bash", notes: [], facts: [], risks: [],
-            message: nil, arguments: "npm test -- upload", url: nil, picture: nil,
+            message: nil, arguments: "{\"acp\": {\"command\": \"node <<'JS'\\n" + (1...30).map { "console.log(\($0))\\n" }.joined() + "JS\", \"workdir\": \"/Users/ada/code/shop-app\"}}", url: nil, picture: nil,
             actions: [ActionState(id: "0", label: "Allow Once", help: nil, role: .primary),
                       ActionState(id: "1", label: "Deny", help: nil, role: .deny)],
             expires: nil, status: .open))])

@@ -131,10 +131,7 @@ public final class WaitingListModel {
             card.id = id
             card.status = answering.contains(id) ? .sending : .open
             Self.mark(&card, ask.card)
-            if let covers = ask.alwaysCovers, !covers.isEmpty,
-               let always = ask.card.actions.first(where: { $0.content?["scope"]?.string == "always" }) {
-                card.facts.append([always.label, covers.joined(separator: "\n")])
-            }
+            AgentsSpace.cover(&card, ask)
             return WaitingItem(id: id, place: .session(AgentRef(computer: ask.computerId, agent: ask.agentId)),
                                title: ask.agentTitle ?? "",
                                computer: computers.first { $0.id == ask.computerId }?.name, card: card)

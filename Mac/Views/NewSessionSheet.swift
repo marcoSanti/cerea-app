@@ -69,7 +69,7 @@ struct NewSessionSheet: View {
                         choices(L("Engine"), start.engines, start.engine) { id in choose { $0.engine = id } }
                     }
                 }
-                let modes = AgentModes.toStart(start.modes, permissions: start.permissions)
+                let modes = AgentModes.toStart(start.modes, permissions: start.permissions, current: start.mode)
                 if !modes.isEmpty {
                     row(L("Mode")) {
                         choices(L("Mode"), modes, start.mode) { id in choose { $0.mode = id } }

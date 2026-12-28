@@ -419,10 +419,14 @@ extension AgentsSpace {
         for i in card.actions.indices where ask.card.actions.indices.contains(i) {
             card.actions[i].id = actionID(ask.card, i)
         }
-        if let covers = ask.alwaysCovers, !covers.isEmpty,
-           let always = ask.card.actions.first(where: { $0.content?["scope"]?.string == "always" }) {
-            card.facts.append([always.label, covers.joined(separator: "\n")])
-        }
+        cover(&card, ask)
+    }
+
+    static func cover(_ card: inout LiveAsk, _ ask: AgentAsk) {
+        guard let covers = ask.alwaysCovers, !covers.isEmpty,
+              let always = ask.card.actions.first(where: { $0.content?["scope"]?.string == "always" }) else { return }
+        card.always = always.label
+        card.covers = covers
     }
 
     private func transcript(_ view: SessionView) -> [LiveMessage] {

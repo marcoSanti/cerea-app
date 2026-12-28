@@ -54,6 +54,8 @@ public struct CereaClient: Sendable {
         var request = URLRequest(url: url)
         request.httpMethod = call.method
         request.timeoutInterval = call.timeout
+        // The words the server writes, such as an approval's, are in the app's language, not the Mac's.
+        request.setValue(Bundle.main.preferredLocalizations.first ?? "en", forHTTPHeaderField: "Accept-Language")
         for (name, value) in call.headers { request.setValue(value, forHTTPHeaderField: name) }
         if let body = call.body {
             request.httpBody = body

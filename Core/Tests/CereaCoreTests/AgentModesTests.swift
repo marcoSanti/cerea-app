@@ -43,12 +43,15 @@ final class AgentModesTests: XCTestCase {
 
     func testANewSessionChoosesOnlyWhatThePermissionsDoNot() {
         func start(_ modes: [AgentChoice], _ permissions: AgentPermissions) -> [String] {
-            AgentModes.toStart(modes, permissions: permissions).map(\.id)
+            AgentModes.toStart(modes, permissions: permissions,
+                               current: AgentsSpace.mode(for: permissions, of: modes)).map(\.id)
         }
         XCTAssertEqual(start(choices("build", "plan"), .auto), [])
         XCTAssertEqual(start(choices("build", "plan", "docs"), .auto), ["build", "docs"])
         XCTAssertEqual(start(choices("build", "plan", "docs"), .plan), ["plan", "docs"])
         XCTAssertEqual(start(choices("ask", "auto"), .plan), ["ask", "auto"])
+        // Without a plan agent it starts in build, which is then in the list.
+        XCTAssertEqual(start(choices("build", "docs"), .plan), ["build", "docs"])
     }
 
     func testWhatThePermissionsSwitchTo() {

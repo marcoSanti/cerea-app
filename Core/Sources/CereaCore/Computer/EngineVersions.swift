@@ -28,9 +28,9 @@ enum EngineVersions {
         return "\(program)\n\(path)\n\(changed)\n\((of[.size] as? NSNumber)?.int64Value ?? 0)"
     }
 
-    /// Blocks. The last word of `--version`, as galopin reads it; nil when it doesn't run.
+    /// Blocks, for as long as galopin would: macOS looks through a new program first. The last word of `--version`, as galopin reads it; nil when it doesn't run.
     static func ask(_ program: String, environment: [String: String]) -> String? {
-        let said = Command.run(executable: program, arguments: ["--version"], environment: environment, timeout: 60)
+        let said = Command.run(executable: program, arguments: ["--version"], environment: environment, timeout: 120)
         guard said.code == 0, let last = said.output.split(whereSeparator: \.isWhitespace).last,
               last.first?.isNumber == true || last.first == "v" else { return nil }
         return String(last.first == "v" ? last.dropFirst() : last)

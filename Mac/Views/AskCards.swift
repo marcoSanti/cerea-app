@@ -2,7 +2,7 @@ import AppKit
 import CereaCore
 import SwiftUI
 
-/// What an approval shows is never read as Markdown, never cut, and hides no character.
+/// What an approval shows is never read as Markdown and hides no character. What is folded says so.
 private func plain(_ text: String) -> String { PlainText.visible(text) }
 
 /// An optional line with something to read: an empty one would draw its frame around nothing.
@@ -55,6 +55,8 @@ private struct AskFrame<Content: View, Details: View>: View {
         }
         .background { if open { AskAnchor(id: id) } }
         .accessibilityElement(children: .contain)
+        // Several can stand in one list.
+        .foldPlace(id)
     }
 
     private var open: Bool { status == .open || status == .sending }
@@ -131,6 +133,7 @@ private struct AskDetails: View {
     @State private var large = false
 
     var body: some View {
+        let asked = AskedCommand.of(arguments)
         ForEach(notes, id: \.self) { note in
             Label {
                 Text(verbatim: plain(note)).selectableWhenPointed().fixedSize(horizontal: false, vertical: true)
@@ -142,6 +145,9 @@ private struct AskDetails: View {
                 .selectableWhenPointed()
                 .fixedSize(horizontal: false, vertical: true)
                 .directed(by: message)
+        }
+        if let command = asked.command {
+            MonoBox(title: L("Command"), text: plain(command), lines: 12)
         }
         if !facts.isEmpty {
             Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 4) {
@@ -179,7 +185,14 @@ private struct AskDetails: View {
                 }
             }
         }
-        if let arguments { MonoBox(title: L("Arguments"), text: plain(PlainText.arguments(arguments)), lines: nil) }
+        if let details = asked.details {
+            FoldRow(startsOpen: asked.differs) {
+                Text(L("Show details")).textFont(12)
+            } content: {
+                MonoBox(title: L("Arguments"), text: plain(PlainText.arguments(details)), lines: nil)
+            }
+            .foldPlace("arguments")
+        }
     }
 }
 

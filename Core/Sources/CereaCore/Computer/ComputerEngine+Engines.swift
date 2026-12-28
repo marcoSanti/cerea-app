@@ -132,6 +132,9 @@ extension ComputerEngine {
         Task { @MainActor [weak self] in
             guard let self else { return }
             let failure = await install(id)
+            // Asked again, also where the file stayed the same.
+            engineVersions = [:]; engineVersionsAsked = []
+            readEngines()
             guard mine == epoch else { return }
             if let failure { problem = .engine(failure) }
             // Coding agents that stopped for want of this engine are tried again.

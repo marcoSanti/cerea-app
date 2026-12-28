@@ -213,7 +213,8 @@ final class AgentsSessionTests: AgentsEngineCase {
         await until { _ in card != nil }
         let ask = try XCTUnwrap(card)
         XCTAssertEqual(ask.arguments, "rm -rf build && make")
-        XCTAssertEqual(ask.facts.last, ["Always allow", "rm *\nls *"])
+        XCTAssertEqual(ask.always, "Always allow")
+        XCTAssertEqual(ask.covers, ["rm *", "ls *"])
         XCTAssertNil(ask.askedBy)
         engine.answer(ask.id, action: ask.actions[1].id, values: [:], of: ref)
         await wait("the answer") { !agents.calls("POST /agents/approvals").isEmpty }

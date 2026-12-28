@@ -550,7 +550,8 @@ extension ComputerEngineTests {
             try write("#!/bin/sh\n# galopin-setup: \(id) (written by 'galopin setup \(id)')\nexec galopin launch \(id)\n", to: file, mode: 0o700)
         }
         try write("#!/bin/sh\n", to: shims + "/vibe", mode: 0o700)
-        ComputerEngine.removeOldCommands(support: support)
+        let e = engine(codingEnvironment())
+        defer { e.shutdown() }
         XCTAssertFalse(exists(support + "/shims/claude-galopin"))
         XCTAssertFalse(exists(shims + "/claude"))
         XCTAssertFalse(exists(shims + "/opencode"))

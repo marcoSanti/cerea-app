@@ -405,6 +405,9 @@ public struct LiveAsk: Identifiable, Equatable, Sendable {
     public var risks: [LiveRisk] = []
     public var message: String? = nil
     public var arguments: String? = nil
+    /// The label of the "always" this offers, and what it would let through from now on.
+    public var always: String? = nil
+    public var covers: [String] = []
     public var url: String? = nil
     public var picture: Data? = nil
     public var fields: [LiveField] = []

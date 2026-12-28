@@ -25,9 +25,10 @@ public enum AgentModes {
     }
 
     /// What a new session can start in: the mode of its permissions stands for itself, so it is no choice alone.
-    public static func toStart(_ modes: [AgentChoice], permissions: AgentPermissions) -> [AgentChoice] {
+    public static func toStart(_ modes: [AgentChoice], permissions: AgentPermissions,
+                               current: String?) -> [AgentChoice] {
         let own = driven(by: permissions, of: modes)
-        let out = modes.filter { $0.id == own || !driven.contains($0.id) }
+        let out = modes.filter { $0.id == own || $0.id == current || !driven.contains($0.id) }
         return out.count > 1 ? out : []
     }
 
