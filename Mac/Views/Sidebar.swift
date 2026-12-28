@@ -552,7 +552,6 @@ private struct ChatRow: View {
     }
 }
 
-/// What a session's row is found by, to scroll to it: it can be in the list and under "Computers".
 /// Where a chat or session belongs, at the end of its row: its project or its computer.
 private struct PlaceBadge: View {
     let name: String
@@ -580,6 +579,7 @@ private struct PlaceBadge: View {
     }
 }
 
+/// What a session's row is found by, to scroll to it: it can be in the list and under "Computers".
 private struct SessionRowID: Hashable {
     var ref: AgentRef
     var inComputers: Bool
