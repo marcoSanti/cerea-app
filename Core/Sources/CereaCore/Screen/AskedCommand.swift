@@ -2,8 +2,9 @@ import Foundation
 
 /// What an approval asks for: the command once, and the rest of the arguments apart from it.
 ///
-/// The user allows what this shows, so a command is taken only from the two shapes the server sends
-/// one in: the text itself for `bash`, and `acp.command`, where galopin puts that of goose and Vibe.
+/// The user allows what this shows, so a command is taken only from the shapes the server sends one
+/// in: the text itself, for `bash` and for what an "always" would store as it is, and `acp.command`,
+/// where servers up to 0.104.0 leave that of goose and Vibe.
 /// Every other call is shown as it was sent.
 public struct AskedCommand: Equatable, Sendable {
     public var command: String?
@@ -16,10 +17,10 @@ public struct AskedCommand: Equatable, Sendable {
         self.command = command; self.details = details; self.unusual = unusual
     }
 
-    public static func of(_ arguments: String?, tool: String?) -> AskedCommand {
+    public static func of(_ arguments: String?, tool: String?, covers: [String] = []) -> AskedCommand {
         guard let arguments, arguments.contains(where: { !$0.isWhitespace }) else { return AskedCommand() }
         // Never read as JSON: a shell runs a text like {"command": "ls", "x": "$(…)"} too.
-        if tool?.lowercased() == "bash" { return AskedCommand(command: arguments) }
+        if tool?.lowercased() == "bash" || covers.contains(where: { same($0, arguments) }) { return AskedCommand(command: arguments) }
         let asSent = AskedCommand(details: arguments)
         guard var object = (try? JSONSerialization.jsonObject(with: Data(arguments.utf8))) as? [String: Any],
               keys(object) == writtenKeys(arguments),

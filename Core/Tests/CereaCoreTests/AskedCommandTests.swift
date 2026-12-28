@@ -17,6 +17,13 @@ final class AskedCommandTests: XCTestCase {
         XCTAssertEqual(AskedCommand.of(" \n", tool: nil), AskedCommand())
     }
 
+    func testTheTextAnAlwaysWouldStoreIsTheCommand() {
+        for text in ["rm -rf build", "{\"acp\":{\"command\":\"ls\"}}"] {
+            XCTAssertEqual(AskedCommand.of(text, tool: "execute", covers: ["git *", text]), AskedCommand(command: text))
+        }
+        XCTAssertEqual(AskedCommand.of("rm -rf build", tool: "execute", covers: ["rm *"]), AskedCommand(details: "rm -rf build"))
+    }
+
     func testVibesCommandLeavesNothingBehind() throws {
         let script = "node <<'JS'\nconsole.log(\"a\": 1)\nJS"
         let data = try JSONSerialization.data(withJSONObject: ["acp": ["command": script, "kind": "execute"]], options: .prettyPrinted)

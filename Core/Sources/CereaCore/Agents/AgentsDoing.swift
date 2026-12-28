@@ -790,7 +790,7 @@ extension AgentsSpace {
     }
 
     /// As the web: `plan` for Plan and `build` otherwise, when there are such.
-    static func mode(for permissions: AgentPermissions, of modes: [AgentChoice]) -> String? {
+    nonisolated static func mode(for permissions: AgentPermissions, of modes: [AgentChoice]) -> String? {
         let wanted = permissions == .plan ? "plan" : "build"
         return modes.first { $0.id == wanted }?.id ?? modes.first?.id
     }

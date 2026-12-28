@@ -241,7 +241,7 @@ struct LiveMapping {
         case .answered(.cancelled): .answered(L("Cancelled"))
         case .expired: .expired
         }
-        let asked = AskedCommand.of(ask.arguments, tool: ask.tool)
+        let asked = AskedCommand.of(ask.arguments, tool: ask.tool, covers: ask.covers)
         let this = L("this exact command")
         let actions = ask.actions.map {
             ActionState(id: $0.id, label: $0.label, help: $0.help.map { asked.help($0, covers: ask.covers, thisCommand: this) },
