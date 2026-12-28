@@ -328,7 +328,8 @@ public final class ComputerEngine: ComputerActions {
         let made = GalopinClient(executable: binaries.galopin, home: home,
                                  environment: withToolDirectories(home.environment(base: env.processEnvironment,
                                                                                   nodeBinDirectory: binaries.node)),
-                                 onLine: { [link] in log.add($0); link.received($0) })
+                                 // The log tells the engine, which then reads the link: the link is first.
+                                 onLine: { [link] in link.received($0); log.add($0) })
         client = made
         return made
     }
