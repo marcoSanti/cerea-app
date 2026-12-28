@@ -63,7 +63,7 @@ struct SidebarView: View {
                         if !sessions.isEmpty {
                             SectionHeading(title: L("Agent Sessions"))
                             ForEach(sessions) { row in
-                                SessionListRow(store: store, row: row) { focusList() }
+                                SessionListRow(store: store, row: row, inSearch: true) { focusList() }
                             }
                         }
                     } else {
@@ -474,19 +474,8 @@ private struct ChatRow: View {
                 }
                 Spacer(minLength: 2)
                 if let projectBadge, !over {
-                    HStack(spacing: 2) {
-                        Image(systemName: "folder").textFont(9)
-                        // Beside a mark there is no room for a name that can be read.
-                        if chat.mark == .none && sessions == .none {
-                            Capped(cap: 70 * scale) {
-                                Text(verbatim: projectBadge).textFont(11).lineLimit(1).truncationMode(.tail)
-                            }
-                        }
-                    }
-                    .foregroundStyle(selected ? Color.inkMuted : Color.inkFaint)
-                    .help(projectBadge)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(L("Project: \(projectBadge)"))
+                    PlaceBadge(name: projectBadge, symbol: "folder", named: chat.mark == .none && sessions == .none,
+                               selected: selected, label: L("Project: \(projectBadge)"))
                 }
                 if over {
                     // Room for the menu button drawn above the row.
@@ -564,6 +553,33 @@ private struct ChatRow: View {
 }
 
 /// What a session's row is found by, to scroll to it: it can be in the list and under "Computers".
+/// Where a chat or session belongs, at the end of its row: its project or its computer.
+private struct PlaceBadge: View {
+    let name: String
+    let symbol: String
+    /// Beside a mark there is no room for a name that can be read: the symbol alone, with the name in its help.
+    let named: Bool
+    let selected: Bool
+    let label: String
+    @Environment(\.textScale) private var scale
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Image(systemName: symbol).textFont(9)
+            if named {
+                Capped(cap: 70 * scale) {
+                    Text(verbatim: name).textFont(11).lineLimit(1).truncationMode(.tail)
+                }
+            }
+        }
+        // The faint grey is too weak on the selected fill.
+        .foregroundStyle(selected ? Color.inkMuted : Color.inkFaint)
+        .help(name)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+    }
+}
+
 private struct SessionRowID: Hashable {
     var ref: AgentRef
     var inComputers: Bool
@@ -574,6 +590,8 @@ private struct SessionListRow: View {
     let row: AgentRow
     /// Under its computer and folder, whose names it needn't repeat.
     var inComputers = false
+    /// In the search results the computer's whole name is under the title, as a chat's project is.
+    var inSearch = false
     var indent: CGFloat = 0
     var startedByParent = false
     let focusList: () -> Void
@@ -607,7 +625,7 @@ private struct SessionListRow: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: row.title).textFont(13, selected ? .medium : .regular).lineLimit(1)
                         .truncationMode(.tail).foregroundStyle(Color.ink)
-                    if !inComputers {
+                    if inSearch {
                         HStack(spacing: 4) {
                             Image(systemName: "desktopcomputer").textFont(9).accessibilityHidden(true)
                             Text(verbatim: row.computer).textFont(11).lineLimit(1)
@@ -616,6 +634,10 @@ private struct SessionListRow: View {
                     }
                 }
                 Spacer(minLength: 2)
+                if !inComputers && !inSearch && !over {
+                    PlaceBadge(name: row.computer, symbol: "desktopcomputer", named: row.mark == .none,
+                               selected: selected, label: L("Computer: \(row.computer)"))
+                }
                 if over {
                     Color.clear.frame(width: 18, height: 1)
                 } else {

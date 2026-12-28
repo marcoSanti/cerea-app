@@ -494,6 +494,7 @@
     "Computer is offline: deleted when it is back, with any sessions it started": {},
     "Computer removed": {},
     "Computer's default": {},
+    "Computer: %@": {},
     "Computers": {},
     "Computers and agent sessions need a sign-in from the last 7 days. Your chats keep working, and so do your computers.": {},
     "Computers couldn't be loaded": {},
