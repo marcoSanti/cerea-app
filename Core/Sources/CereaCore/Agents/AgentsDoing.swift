@@ -549,6 +549,8 @@ extension AgentsSpace {
             let done = await attempt({
                 try await client.updateAgent(ref, field: "permissions", value: .string(wire.rawValue))
             })
+            // Before the messages that wait are free: they are for the mode that goes with it.
+            if case .success = done { await follow(wanted, view) }
             let newest = view.permissions.end(number)
             switch done {
             case .success: view.permissions.taken(wire)
@@ -584,6 +586,19 @@ extension AgentsSpace {
         }
         view.permissions.last = Task { _ = await task.value }
         return task
+    }
+
+    /// The permissions are set: `plan` runs under Plan and `build` otherwise, as on the web.
+    private func follow(_ permissions: AgentPermissions, _ view: SessionView) async {
+        let client = client, ref = view.ref
+        let modes = view.modes.map { AgentChoice(id: $0.id, name: $0.label) }
+        guard let record = record(ref) ?? view.record, view.parent == nil,
+              let mode = AgentModes.toFollow(permissions, current: record.modeId, of: modes) else { return }
+        switch await attempt({ try await client.updateAgent(ref, field: "mode", value: .string(mode)) }) {
+        case .success: edit(ref) { $0.modeId = mode }
+        case .failure(let error): show(.setting, error: error)
+        case nil: break
+        }
     }
 
     private func notTaken(_ wanted: AgentPermissions, _ view: SessionView, _ error: any Error, only: String?) {

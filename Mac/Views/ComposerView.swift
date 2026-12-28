@@ -230,7 +230,9 @@ struct ComposerView: View {
                           session: true, select: { store.agentsActions?.setModel($0, of: ref) },
                           selectEffort: { store.agentsActions?.setEffort($0, of: ref) })
             }
-            if session.modes.count > 1 { ModeMenu(store: store, session: session, compact: compact) }
+            let modes = AgentModes.offered(session.modes, current: session.modeID, engine: session.engineID,
+                                           permissions: session.permissions, subagent: session.readOnly)
+            if !modes.isEmpty { ModeMenu(store: store, session: session, modes: modes, compact: compact) }
             if let permissions = session.permissions { permissionsButton(permissions, ref: ref, compact: compact) }
             Spacer(minLength: 8)
             if let used = session.contextUsed { ContextButton(store: store, session: session, used: used) }

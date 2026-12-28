@@ -797,6 +797,24 @@ final class AgentsReviewTests: AgentsEngineCase {
         XCTAssertEqual(asked, ["deny"])
     }
 
+    private var changes: [[String: String]] {
+        agents.calls("PATCH /agents").map { $0.body.compactMapValues { $0 as? String }.filter { ["permissions", "mode"].contains($0.key) } }
+    }
+
+    func testThePermissionsSwitchBetweenPlanAndBuildBeforeAMessageGoes() async throws {
+        agents.modes = [["id": "build", "label": "Build"], ["id": "plan", "label": "Plan"]]
+        serve(); make()
+        await openSession()
+        await until { $0.open?.modes.count == 2 }
+        engine.setPermissions(.plan, of: ref)
+        XCTAssertTrue(engine.send("Look only", to: ref))
+        await wait("sent") { sends.count == 1 }
+        XCTAssertEqual(changes, [["permissions": "deny"], ["mode": "plan"]])
+        engine.setPermissions(.allow, of: ref)
+        await wait("back") { changes.count == 4 }
+        XCTAssertEqual(changes.suffix(2), [["permissions": "allow"], ["mode": "build"]])
+    }
+
     func testAMessageSentWhileThePermissionsChangeIsHeldWhenTheyAreNotTaken() async throws {
         let gate = await sendWhileChanging(refused: true)
         gate.signal()

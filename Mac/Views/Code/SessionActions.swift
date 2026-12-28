@@ -135,12 +135,14 @@ struct SessionNotices: View {
 struct ModeMenu: View {
     let store: MacStore
     let session: SessionState
+    /// Those worth offering (`AgentModes`); the one it is in may not be among them.
+    let modes: [AgentChoice]
     let compact: Bool
 
     var body: some View {
         let current = session.modes.first { $0.id == session.modeID }
         Menu {
-            ForEach(session.modes) { mode in
+            ForEach(modes) { mode in
                 Toggle(isOn: Binding(get: { mode.id == session.modeID },
                                      set: { if $0 { store.agentsDo { $0.setMode(mode.id, of: session.ref) } } })) {
                     Text(verbatim: mode.name)
