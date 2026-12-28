@@ -40,19 +40,19 @@ extension Samples {
         coding.changeable = true
         coding.confirmation = .unknown
         coding.engines = [
-            ComputerCoding.Engine(id: "opencode", name: "opencode", installed: true, installable: false),
-            ComputerCoding.Engine(id: "goose", name: "goose", installed: true, installable: true),
+            ComputerCoding.Engine(id: "opencode", name: "opencode", installed: true, installable: false, version: "2.6.0"),
+            ComputerCoding.Engine(id: "goose", name: "goose", installed: true, installable: true,
+                                  version: "1.9.0", update: "1.10.0"),
             ComputerCoding.Engine(id: "vibe", name: "Vibe", installed: false, installable: true,
                                   elsewhere: NSHomeDirectory() + "/.local/bin/vibe"),
         ]
         coding.tools = [
-            ComputerCoding.Tool(id: "opencode", name: "opencode", installed: true, byDefault: false),
-            ComputerCoding.Tool(id: "goose", name: "goose", installed: true, byDefault: false),
-            ComputerCoding.Tool(id: "vibe", name: "Vibe", installed: false, byDefault: false),
-            ComputerCoding.Tool(id: "claude", name: "Claude Code", installed: true, byDefault: false),
+            ComputerCoding.Tool(id: "opencode", name: "opencode", installed: true),
+            ComputerCoding.Tool(id: "goose", name: "goose", installed: true),
+            ComputerCoding.Tool(id: "vibe", name: "Vibe", installed: false),
+            ComputerCoding.Tool(id: "claude", name: "Claude Code", installed: true),
         ]
         coding.options.folders = ["/Users/ada/Projects/launch"]
-        coding.shimDirectory = "/Users/ada/Library/Application Support/Cerea/computer/shims/galopin-shims"
         coding.confirmationURL = URL(string: "https://chat.example.org/code")
         return coding
     }
@@ -106,13 +106,11 @@ extension Samples {
         return [("signed-in", signedIn), ("signed-out", signedOut), ("restart", restart)]
     }
 
-    /// The coding tools, one of them set up to always use Cerea.
+    /// The coding tools.
     static var toolStates: [(String, ComputerState)] {
         var plain = codingStates[5].1
         plain.coding.engines = []
-        var always = plain
-        always.coding.tools[3].byDefault = true
-        return [("plain", plain), ("always", always)]
+        return [("plain", plain)]
     }
 
     /// The question about an old background service, and about the retired connector app.
@@ -240,9 +238,6 @@ extension SampleDriver: ComputerActions {
     func restartConnection() { store.computer.coding.restartForSignIn = false }
     func signInToMistral() {}
     func answerLeftovers(remove: Bool) { store.computer.leftovers = nil }
-    func setToolDefault(_ id: String, _ on: Bool) {
-        if let i = store.computer.coding.tools.firstIndex(where: { $0.id == id }) { store.computer.coding.tools[i].byDefault = on }
-    }
 
     func stopEngineInstall() {
         for i in store.computer.coding.engines.indices { store.computer.coding.engines[i].working = nil }

@@ -41,12 +41,22 @@ final class AgentModesTests: XCTestCase {
         XCTAssertEqual(offered(choices("default", "plan"), "plan", "acp:claude"), ["default"])
     }
 
+    func testANewSessionChoosesOnlyWhatThePermissionsDoNot() {
+        func start(_ modes: [AgentChoice], _ permissions: AgentPermissions) -> [String] {
+            AgentModes.toStart(modes, permissions: permissions).map(\.id)
+        }
+        XCTAssertEqual(start(choices("build", "plan"), .auto), [])
+        XCTAssertEqual(start(choices("build", "plan", "docs"), .auto), ["build", "docs"])
+        XCTAssertEqual(start(choices("build", "plan", "docs"), .plan), ["plan", "docs"])
+        XCTAssertEqual(start(choices("ask", "auto"), .plan), ["ask", "auto"])
+    }
+
     func testWhatThePermissionsSwitchTo() {
         let modes = choices("build", "plan", "docs")
         XCTAssertEqual(AgentModes.toFollow(.plan, current: "build", of: modes), "plan")
         XCTAssertEqual(AgentModes.toFollow(.auto, current: "plan", of: modes), "build")
         XCTAssertEqual(AgentModes.toFollow(.plan, current: nil, of: modes), "plan")
-        XCTAssertNil(AgentModes.toFollow(.ask, current: "build", of: modes))
+        XCTAssertEqual(AgentModes.toFollow(.ask, current: "build", of: modes), "build")
         XCTAssertNil(AgentModes.toFollow(.plan, current: "docs", of: modes))
         XCTAssertNil(AgentModes.toFollow(.plan, current: "ask", of: choices("ask", "approve")))
     }

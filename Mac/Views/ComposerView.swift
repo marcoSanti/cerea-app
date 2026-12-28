@@ -264,7 +264,8 @@ struct ComposerView: View {
                 ForEach(AgentPermissions.allCases, id: \.self) { choice in
                     Button {
                         choosingPermissions = false
-                        if choice != current { store.agentsActions?.setPermissions(choice, of: ref) }
+                        // Also the one it has: that puts right a session whose mode does not go with it.
+                        store.agentsActions?.setPermissions(choice, of: ref)
                     } label: {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Image(systemName: "checkmark").textFont(11, .semibold)

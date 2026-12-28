@@ -29,7 +29,6 @@ struct ComputerCodingSections: View {
     private var tools: some View {
         Section {
             ForEach(coding.tools, id: \.rowID) { tool in toolRow(tool) }
-            if coding.tools.contains(where: \.byDefault) { path }
         } header: {
             Text(L("Coding tools"))
         } footer: {
@@ -48,31 +47,9 @@ struct ComputerCodingSections: View {
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 4)
-            if tool.installed || tool.byDefault {
-                // The words are beside the switch: a form's toggle would push them to the far side.
-                Text(L("Always use Cerea")).textFont(11).accessibilityHidden(true)
-                Toggle(L("Always use Cerea"), isOn: Binding(get: { tool.byDefault },
-                                                            set: { actions?.setToolDefault(tool.id, $0) }))
-                    .labelsHidden().toggleStyle(.switch).controlSize(.mini)
-                    .accessibilityLabel(L("Always use Cerea for \(tool.name)"))
-                    .disabled(computer.busy)
-            }
             Button(L("Open…")) { open(tool) }.buttonStyle(AppButtonStyle())
                 .accessibilityLabel(L("Open \(tool.name) in Terminal"))
                 .disabled(!tool.installed)
-        }
-    }
-
-    private var path: some View {
-        let line = "export PATH=\"\(coding.shimDirectory):$PATH\""
-        return VStack(alignment: .leading, spacing: 6) {
-            note(L("To finish, add this line to your shell profile, such as ~/.zshrc. It puts Cerea's commands first."))
-            Text(verbatim: line).textFont(11, design: .monospaced).textSelection(.enabled)
-                .environment(\.layoutDirection, .leftToRight)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.sunken, in: RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
-            CopyButton(text: line, label: L("Copy the line"), showsTitle: true)
         }
     }
 
@@ -112,7 +89,7 @@ struct ComputerCodingSections: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: engine.name).textFont(13, .medium)
                 if let line = engine.working {
-                    Text(verbatim: line.isEmpty ? L("Installing…") : ComputerWords.plain(line))
+                    Text(verbatim: line.isEmpty ? (engine.installed ? L("Updating…") : L("Installing…")) : ComputerWords.plain(line))
                         .textFont(11).foregroundStyle(Color.inkMuted).lineLimit(2).truncationMode(.middle)
                 } else if let note = engine.note {
                     Text(verbatim: ComputerWords.plain(note)).textFont(11).foregroundStyle(Color.inkMuted).lineLimit(2)
@@ -120,7 +97,7 @@ struct ComputerCodingSections: View {
                     Text(L("Cerea needs its own copy. The one at \((path as NSString).abbreviatingWithTildeInPath) is not used here, and stays as it is."))
                         .textFont(11).foregroundStyle(Color.inkMuted).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text(engine.installed ? L("Installed") : L("Not installed"))
+                    Text(verbatim: installed(engine))
                         .textFont(11).foregroundStyle(engine.installed ? Color.inkMuted : Color.inkFaint)
                 }
             }
@@ -133,7 +110,7 @@ struct ComputerCodingSections: View {
                     Button(L("Stop")) { actions?.stopEngineInstall() }.buttonStyle(AppButtonStyle())
                         .accessibilityLabel(L("Stop installing \(engine.name)"))
                 }
-            } else if engine.installable {
+            } else if engine.installable, !engine.installed || engine.update != nil {
                 Button(engine.installed ? L("Update") : L("Install")) { actions?.installEngine(engine.id) }
                     .buttonStyle(AppButtonStyle())
                     .accessibilityLabel(engine.installed ? L("Update \(engine.name)") : L("Install \(engine.name)"))
@@ -142,6 +119,13 @@ struct ComputerCodingSections: View {
                 Link(L("How to Install It"), destination: ComputerLinks.opencode).textFont(12)
             }
         }
+    }
+
+    private func installed(_ engine: ComputerCoding.Engine) -> String {
+        guard engine.installed else { return L("Not installed") }
+        guard let version = engine.version else { return L("Installed") }
+        guard let update = engine.update, !update.isEmpty, update != version else { return L("Installed, version \(version)") }
+        return L("Installed, version \(version). Cerea works with \(update).")
     }
 
     // MARK: Coding agents
@@ -449,9 +433,6 @@ struct ComputerAgentsSheet: View {
     private var permissions: some View {
         Section(L("What this Mac allows")) {
             Toggle(L("Terminals: open a shell on this Mac from Cerea"), isOn: value(\.terminals))
-            Toggle(L("Browse files"), isOn: value(\.files))
-            Toggle(L("Save files from the file browser"), isOn: value(\.saveFiles))
-                .disabled(!options.files)
             Toggle(L("Use a project's own opencode setup, which can run programs"), isOn: value(\.projectConfig))
                 .disabled(options.engine != "opencode" || options.ownProviders)
         }

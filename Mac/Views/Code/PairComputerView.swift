@@ -176,11 +176,6 @@ struct PairComputerView: View {
         lines(L("Workspace folders"),
               L("Only these folders, and what is below them, can be opened; with none listed, any can. One a line."),
               $choices.workspaceRoots)
-        option(L("No file explorer"), L("This computer's workspace files are not shown in Cerea."), $choices.noFiles)
-        if !choices.noFiles {
-            option(L("Edit files from Cerea"), L("Text files can be opened and saved in the file browser."),
-                   $choices.allowFileWrite)
-        }
         lines(L("Hide files"),
               L("Files matching these patterns are hidden too, besides the built-in list of secrets. One a line."),
               $choices.fileDeny)

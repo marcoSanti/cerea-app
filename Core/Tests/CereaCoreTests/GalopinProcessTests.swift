@@ -242,7 +242,7 @@ final class GalopinProcessTests: XCTestCase {
         XCTAssertEqual(opened.list, ["id.example"])
         let log = try String(contentsOfFile: args, encoding: .utf8).split(separator: "\n").map(String.init)
         XCTAssertEqual(log, ["engine install goose",
-                             "enroll --creds \(home.credentialsFile) --cerea https://c.example --loopback --engine goose"])
+                             "enroll --creds \(home.credentialsFile) --cerea https://c.example --loopback --engine goose --allow-file-write"])
     }
 
     func testStartRunRefusesAnotherServersPairing() throws {

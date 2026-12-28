@@ -23,7 +23,6 @@ screen: it can come later, and nothing below prevents it.
 | Downloads, pasted pictures | one folder | can stay: cleared at launch; clear at a switch too |
 | Web pages' data (artifacts, sealed pages) | not kept | stays not kept; check it at the switch |
 | Connected computer (`this-computer.json`, `galopin/`, `galopin-<hash>/`) | already per account and server | nothing to move; galopin of the server left is stopped before the next starts |
-| "Always use Cerea" commands | one `shims/` folder | they belong to one server; the screen says which, and only there can they be changed |
 | Engines installed, start at login, answers about an old setup | one | stay shared |
 
 Server ids are made by the app, never taken from a server or from what the user typed, because they

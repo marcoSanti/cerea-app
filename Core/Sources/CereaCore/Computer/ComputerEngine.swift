@@ -60,6 +60,9 @@ public final class ComputerEngine: ComputerActions {
     var browserChecked = false
     /// The engine install under way, apart from the connection so that it can be stopped alone.
     var engineInstall: GalopinClient?
+    /// What engines said their version is, by `EngineVersions.stamp`; nil for one that didn't say.
+    var engineVersions: [String: String?] = [:]
+    var engineVersionsAsked: Set<String> = []
     /// Counts the installs the user stopped from the list of engines.
     var engineStops = 0
     /// A take-over is asked for or under way, and the engine it installs first.
@@ -120,6 +123,7 @@ public final class ComputerEngine: ComputerActions {
     public init(environment: ComputerEnvironment) {
         env = environment
         choices = ComputerChoices.read(environment.supportDirectory)
+        Self.removeOldCommands(support: environment.supportDirectory)
         log = ComputerLog { [weak self] in
             Task { @MainActor [weak self] in
                 self?.settlePlan()
@@ -401,7 +405,6 @@ public final class ComputerEngine: ComputerActions {
 
     /// Nothing of the pairing is remembered or shown any more.
     func drop() {
-        if let record { removeToolDefaultsLater(of: record) }
         choices.accounts[owner] = nil
         save()
         computer = nil; folders = []; files = nil; listed = []; codingAgents = false
@@ -1329,7 +1332,6 @@ public final class ComputerEngine: ComputerActions {
             return
         }
         guard mine == epoch else { return }
-        await removeToolDefaults()
         retire()
         await stopped()
         guard mine == epoch else { return }

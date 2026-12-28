@@ -7,7 +7,6 @@ extension ComputerEngine {
     var codingState: ComputerCoding {
         var out = coding
         out.changeable = connected.map { !$0.takenOver } ?? false
-        out.shimDirectory = shimsDirectory
         out.signInFirst = browserCheck
         out.planIncomplete = coding.ownPlan != nil && record?.planPending == true && link.refreshSkipped
         out.confirmationURL = account.map { $0.client.session.server.appendingPathComponent("code") }
@@ -52,8 +51,6 @@ extension ComputerEngine {
         if coding.ownPlan != true { coding.restartForSignIn = false }
         if !codingAgents {
             coding.confirmation = .unknown
-            // Left when the app quit between a confirmed switch off and their removal.
-            if record.proving == nil, record.switching == nil { removeToolDefaultsLater(of: record) }
         }
     }
 
@@ -235,8 +232,6 @@ extension ComputerEngine {
         // A repository's slash commands can run shell snippets: that goes with terminals.
         out.noCommandShell = !o.terminals
         out.allowCommandShell = o.terminals
-        out.noFiles = !o.files
-        out.saveFiles = o.files && o.saveFiles
         out.allowProjectConfig = o.projectConfig
         out.workspaceRoots = o.anyFolder ? [] : o.folders
         out.allowEngineProviders = o.ownProviders
@@ -457,8 +452,6 @@ extension ComputerEngine {
             unprovenSince = nil
             if proving == "off" {
                 await readFolders()
-                // Switched off, the tools no longer work through this pairing.
-                await removeToolDefaults()
             }
             return
         }

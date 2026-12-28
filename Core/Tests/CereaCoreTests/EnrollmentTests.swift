@@ -24,18 +24,17 @@ final class EnrollmentTests: XCTestCase {
         choices.noAgentTools = true
         choices.allowOpencodeProvider = true
         choices.workspaceRoots = " /home/me/my projects \n\n/srv/o'brien"
-        choices.allowFileWrite = false
         choices.fileDeny = "*.secret"
         choices.noDefaultFileDeny = true
         XCTAssertEqual(choices.flags, [
             "--engine goose", "--max-terminals 2", "--allow-project-config", "--no-command-shell",
             "--no-background-subagents", "--no-agent-tools",
-            "--workspace-root '/home/me/my projects'", "--workspace-root '/srv/o'\"'\"'brien'", "--no-file-write",
+            "--workspace-root '/home/me/my projects'", "--workspace-root '/srv/o'\"'\"'brien'",
             "--file-deny '*.secret'", "--no-default-file-deny",
         ])
         XCTAssertTrue(choices.command(server: "https://c.example").hasPrefix(
             "curl -fsSL 'https://c.example/galopin/install.sh' | sh -s -- --engine goose &&\n"))
-        XCTAssertEqual(choices.advancedChanged, 10)
+        XCTAssertEqual(choices.advancedChanged, 9)
     }
 
     func testVibesSearchIsDisabledOnlyWithItsOwnProviders() {
@@ -70,10 +69,8 @@ final class EnrollmentTests: XCTestCase {
         var choices = AgentEnrollment()
         choices.allowTerminal = false
         choices.maxTerminals = 3
-        choices.noFiles = true
-        choices.allowFileWrite = false
         choices.installOpencode = true
-        XCTAssertEqual(choices.flags, ["--default-group", "--no-terminal", "--no-files"])
+        XCTAssertEqual(choices.flags, ["--default-group", "--no-terminal"])
         XCTAssertTrue(choices.command(server: "https://c.example").contains("| sh -s -- --with-opencode &&"))
         XCTAssertEqual(AgentEnrollment.download("SHA256SUMS", server: "https://c.example/"),
                        "https://c.example/galopin/SHA256SUMS")

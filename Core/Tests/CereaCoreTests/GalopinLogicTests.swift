@@ -17,7 +17,7 @@ final class GalopinLogicTests: XCTestCase {
                               "--client-id", "c", "--connectors-only"])
         let agent = GalopinArguments.enroll(address: "https://c.example", options: .init(agent: true), home: "/h",
                                             issuer: "i", clientID: "c", gateway: "https://g.example")
-        XCTAssertEqual(Array(agent.suffix(2)), ["--gateway", "https://g.example"])
+        XCTAssertEqual(Array(agent.suffix(3)), ["--gateway", "https://g.example", "--allow-file-write"])
     }
 
     func testALockRefusalIsKnownWithOrWithoutAPID() {
@@ -34,7 +34,7 @@ final class GalopinLogicTests: XCTestCase {
                                                  workspaceRoots: ["~/Documents/CereaTrial"])
         XCTAssertEqual(GalopinArguments.enroll(address: "https://c.example", options: agent, replace: true, home: "/h"),
                        ["enroll", "--cerea", "https://c.example", "--yes", "--engine", "goose", "--group", "g1", "--no-terminal",
-                        "--workspace-root", "/h/Documents/CereaTrial"])
+                        "--allow-file-write", "--workspace-root", "/h/Documents/CereaTrial"])
     }
 
     func testCredentialsArgumentPosition() {

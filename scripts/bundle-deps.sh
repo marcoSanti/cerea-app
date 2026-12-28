@@ -5,6 +5,7 @@
 #
 #   OUT/Helpers/galopin    built from the Cerea commit in scripts/cerea-pin
 #   OUT/Resources/node     the Node.js that commit's desktop app pins, checked by SHA-256
+#   OUT/Resources/engine-pins.json  the goose and Vibe versions that galopin installs
 #   OUT/Resources/licenses
 #
 # Runs on macOS and Linux; needs git, curl, jq and Go 1.24 or newer. scripts/embed-deps.sh puts OUT
@@ -87,6 +88,12 @@ tar -xzf "$tarball" -C "$node" --strip-components=1
 for p in include share CHANGELOG.md README.md lib/node_modules/corepack bin/corepack; do rm -rf "${node:?}/$p"; done
 # What the app checks its copy of Node against (CereaCore's StableCopy).
 printf '%s\n%s\n' "$(sha256 "$node/bin/node")" "$node_version" >"$node/.node-sha256"
+
+# The goose and Vibe this galopin installs: the app offers an update only for another version.
+jq -n --arg goose "$(tr -d '[:space:]' <"$src/agent/packaging/goose-version")" \
+  --arg vibe "$(tr -d '[:space:]' <"$src/agent/packaging/vibe-version")" \
+  --arg lock "$(sha256 "$src/agent/packaging/vibe-requirements.txt")" \
+  '{goose: $goose, vibe: $vibe, vibeLock: $lock}' >"$out/Resources/engine-pins.json"
 
 licenses="$out/Resources/licenses"
 cp "$src/LICENSE" "$licenses/galopin-LICENSE.txt"

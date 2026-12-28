@@ -141,8 +141,7 @@ struct GalopinUpgradeSheet: View {
             }
             words(L("galopin restarts on this computer and it goes offline for about a minute. Its pairing and settings are kept."))
         case .comesWithThisApp:
-            words(L("This galopin comes with the app and is updated with it: update Cerea on this Mac."))
-            releases
+            words(L("This galopin is part of the Cerea app on this Mac, and the next version of the app brings a newer one. There is nothing to install or remove."))
         case .desktopApp:
             words(L("galopin comes with the Cerea app on that computer and is updated with it: install the latest build there."))
             releases

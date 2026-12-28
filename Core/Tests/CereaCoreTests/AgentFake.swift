@@ -39,6 +39,8 @@ final class FakeAgents: @unchecked Sendable {
     private func locked<T>(_ body: () -> T) -> T { lock.lock(); defer { lock.unlock() }; return body() }
     func edit(_ body: (FakeAgents) -> Void) { locked { body(self) } }
 
+    /// The routes in the order they were asked for, those of `these` only.
+    func order(_ these: String...) -> [String] { locked { log.map(\.route).filter(these.contains) } }
     func calls(_ route: String) -> [(query: [String: String], body: [String: Any])] {
         locked { log.filter { $0.route == route }.map { ($0.query, $0.body) } }
     }
@@ -123,6 +125,7 @@ final class FakeAgents: @unchecked Sendable {
             if let i = index() {
                 if let name = body["name"] { agents[computer]![i]["title"] = name }
                 if let permissions = body["permissions"] { agents[computer]![i]["permissions"] = permissions }
+                if let mode = body["mode"] { agents[computer]![i]["modeId"] = mode }
                 if let model = body["model"] { agents[computer]![i]["modelId"] = model }
             }
             return .json("{}")

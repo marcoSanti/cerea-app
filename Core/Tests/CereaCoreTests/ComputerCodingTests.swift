@@ -54,7 +54,7 @@ extension ComputerEngineTests {
         await until("waiting") { e.state.coding.confirmation == .waiting && e.state.coding.switching == nil && !e.state.busy }
         XCTAssertTrue(e.state.codingAgents)
         XCTAssertEqual(enrolls.count, 2)
-        for flag in ["--yes", "--engine opencode", "--default-group", "--no-file-write", "--allow-terminal", "--allow-command-shell",
+        for flag in ["--yes", "--engine opencode", "--default-group", "--allow-file-write", "--allow-terminal", "--allow-command-shell",
                      "--workspace-root \(home)/code", "--creds \(credentialsFile)", "--loopback"] {
             XCTAssertTrue(enrolls[1].contains(flag), "\(flag): \(enrolls[1])")
         }
@@ -273,20 +273,19 @@ extension ComputerEngineTests {
     }
 
     func testAPolicyKeepsWhatTheFormDoesNotShow() throws {
-        try write(#"{"files":"off","projectConfig":"allowed","workspaceRoots":["/a"],"permission":{"deny":["web"]},"terminal":"denied"}"#,
+        try write(#"{"files":"off","fileWrite":"denied","projectConfig":"allowed","workspaceRoots":["/a"],"permission":{"deny":["web"]},"terminal":"denied"}"#,
                   to: own + "/policy.json")
         let read = AgentPolicy.options(directory: own, fallbackEngine: "goose")
         XCTAssertEqual(read.folders, ["/a"])
-        XCTAssertFalse(read.files)
         XCTAssertFalse(read.terminals)
         var chosen = read
-        chosen.files = true
         chosen.projectConfig = false
         chosen.anyFolder = true
         try AgentPolicy.align(directory: own, with: chosen)
         let text = try String(contentsOfFile: own + "/policy.json", encoding: .utf8)
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
         XCTAssertEqual(object["files"] as? String, "read")
+        XCTAssertEqual(object["fileWrite"] as? String, "allowed")
         XCTAssertEqual(object["projectConfig"] as? String, "denied")
         XCTAssertEqual(object["workspaceRoots"] as? [String], [])
         XCTAssertEqual((object["permission"] as? [String: Any])?["deny"] as? [String], ["web"])
@@ -412,8 +411,6 @@ extension ComputerEngineTests {
         try codingWorld()
         try write("#!/bin/sh\n", to: home + "/tools/claude", mode: 0o700)
         let e = try await switchedOn()
-        e.setToolDefault("claude", true)
-        await until("set up") { tool(e, "claude")?.byDefault == true && !e.state.busy }
         try write(shared, to: shares)
         row(pending: false, used: true)
         e.disableAgents()
@@ -425,7 +422,6 @@ extension ComputerEngineTests {
         let e = try await unprovenOff()
         XCTAssertFalse(exists(shares), "the new pairing may be another account's")
         XCTAssertTrue(e.state.foldersHeld, "the empty list is not a loss")
-        XCTAssertEqual(tool(e, "claude")?.byDefault, true)
         let folder = home + "/code"
         e.addFolder(folder, write: true)
         XCTAssertEqual(e.state.problem, .folder("Your server hasn't confirmed the last change yet. Try again when this Mac is connected."))
@@ -436,7 +432,7 @@ extension ComputerEngineTests {
         XCTAssertEqual(enrolls.count, enrolled)
         row(pending: false, used: false)
         try await look(e)
-        await until("proven") { exists(shares) && !exists(e.state.coding.shimDirectory + "/claude") }
+        await until("proven") { exists(shares) && !e.state.foldersHeld }
         XCTAssertEqual(read(shares), shared)
         XCTAssertFalse(e.state.foldersHeld)
         XCTAssertFalse(exists(own + "/before-switch"))
@@ -464,53 +460,24 @@ extension ComputerEngineTests {
         XCTAssertEqual(read(shares), shared)
     }
 
-    func testAChangeTheServerNeverShowsPutsTheFoldersAndCommandsBack() async throws {
+    func testAChangeTheServerNeverShowsPutsTheFoldersBack() async throws {
         let e = try await unprovenOff()
         try await look(e)
         uptime.advance(61)
         try await look(e)
         await until("put back") { e.state.codingAgents && !e.state.busy }
         XCTAssertEqual(read(shares), shared)
-        XCTAssertTrue(exists(e.state.coding.shimDirectory + "/claude"))
     }
 
-    func testCommandsLeftAfterASwitchOffAreRemovedAtTheNextLook() async throws {
-        let e = try await unprovenOff()
-        let shim = e.state.coding.shimDirectory + "/claude"
-        e.shutdown()
-        // As a quit leaves it: confirmed, the command not yet removed.
-        var choices = ComputerChoices.read(support)
-        choices.accounts["s\nu1"]?.proving = nil
-        try choices.write(support)
-        PairingBackup.discard(own)
-        XCTAssertTrue(exists(shim))
-        let again = engine(codingEnvironment())
-        await until("removed") { again.state.phase == online && !exists(shim) }
-    }
-
-    func testAFailedTurnOffKeepsTheCommands() async throws {
+    func testAFailedTurnOffKeepsTheFolders() async throws {
         try codingWorld()
         let e = try await switchedOn()
-        e.setToolDefault("claude", true)
-        await until("set up") { tool(e, "claude")?.byDefault == true && !e.state.busy }
         try write(shared, to: shares)
         try write("", to: dir + "/enrollfails")
         e.disableAgents()
         await until("failed") { e.state.problem != nil && e.state.coding.switching == nil && !e.state.busy }
         XCTAssertTrue(e.state.codingAgents)
-        XCTAssertTrue(exists(e.state.coding.shimDirectory + "/claude"))
         XCTAssertEqual(read(shares), shared)
-    }
-
-    func testARemovedComputerTakesItsCommandsAway() async throws {
-        try codingWorld()
-        let e = try await switchedOn()
-        e.setToolDefault("claude", true)
-        await until("set up") { tool(e, "claude")?.byDefault == true && !e.state.busy }
-        let shim = e.state.coding.shimDirectory + "/claude"
-        try write("", to: dir + "/revoke")
-        await until("removed") { e.state.problem == .removed && !exists(shim) }
-        XCTAssertFalse(exists(support + "/shims/claude-galopin"))
     }
 
     func testTerminalsOffAlsoRefusesShellInSlashCommands() async throws {
@@ -575,44 +542,22 @@ extension ComputerEngineTests {
         XCTAssertEqual(e.state.problem, .tool("The folder is not there."))
     }
 
-    func testAToolSetUpToAlwaysUseCereaUsesThisPairing() async throws {
-        try codingWorld()
-        try write("#!/bin/sh\n", to: home + "/tools/claude", mode: 0o700)
-        let e = try await switchedOn()
-        e.setToolDefault("claude", true)
-        await until("set up") { tool(e, "claude")?.byDefault == true && !e.state.busy }
-        let shim = e.state.coding.shimDirectory + "/claude"
-        XCTAssertTrue(read(shim).contains("launch claude --creds '\(credentialsFile)' -- "), read(shim))
-        XCTAssertTrue(FileManager.default.isExecutableFile(atPath: shim))
-        // The command runs this pairing, with the user's arguments after it.
-        let run = Process()
-        run.executableURL = URL(fileURLWithPath: shim)
-        run.arguments = ["--help"]
-        try run.run()
-        run.waitUntilExit()
-        XCTAssertTrue(read(dir + "/launched").contains("launch claude --creds \(credentialsFile) -- --help"),
-                      read(dir + "/launched"))
-        e.setToolDefault("claude", false)
-        await until("removed") { tool(e, "claude")?.byDefault == false && !e.state.busy }
-        XCTAssertFalse(exists(shim))
-
-        // Switching coding agents off takes the commands away.
-        e.setToolDefault("claude", true)
-        await until("set up again") { tool(e, "claude")?.byDefault == true && !e.state.busy }
-        row(pending: false, used: false)
-        e.disableAgents()
-        await until("off") { !e.state.codingAgents && e.state.coding.switching == nil && !e.state.busy }
-        XCTAssertFalse(exists(shim))
-    }
-
-    func testAFileOfTheUsersIsSaidAndLeft() async throws {
-        try codingWorld()
-        let e = try await switchedOn()
-        try write("", to: dir + "/foreign")
-        e.setToolDefault("claude", true)
-        await until("refused") { e.state.problem != nil && !e.state.busy }
-        guard case .tool(let why) = e.state.problem else { return XCTFail("\(e.state.problem as Any)") }
-        XCTAssertTrue(why.contains("not written by galopin"), why)
+    func testCommandsAnEarlierBuildReplacedAreGoneAtTheStart() throws {
+        let shims = support + "/shims/galopin-shims"
+        try FileManager.default.createDirectory(atPath: shims, withIntermediateDirectories: true)
+        for file in [support + "/shims/claude-galopin", shims + "/claude", shims + "/opencode"] {
+            let id = file.contains("claude") ? "claude" : "opencode"
+            try write("#!/bin/sh\n# galopin-setup: \(id) (written by 'galopin setup \(id)')\nexec galopin launch \(id)\n", to: file, mode: 0o700)
+        }
+        try write("#!/bin/sh\n", to: shims + "/vibe", mode: 0o700)
+        ComputerEngine.removeOldCommands(support: support)
+        XCTAssertFalse(exists(support + "/shims/claude-galopin"))
+        XCTAssertFalse(exists(shims + "/claude"))
+        XCTAssertFalse(exists(shims + "/opencode"))
+        XCTAssertTrue(exists(shims + "/vibe"), "not written by galopin")
+        try FileManager.default.removeItem(atPath: shims + "/vibe")
+        ComputerEngine.removeOldCommands(support: support)
+        XCTAssertFalse(exists(shims))
     }
 
     private func leftoversEnvironment() throws -> ComputerEnvironment {

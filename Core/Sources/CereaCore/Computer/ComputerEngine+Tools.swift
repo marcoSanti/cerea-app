@@ -1,18 +1,14 @@
 #if os(macOS) || os(Linux)
 import Foundation
 
-/// Coding tools on this computer: one opened through Cerea in a terminal (`galopin launch`), or set
-/// up so that typing its name goes through Cerea (`galopin setup --default`). Both use the pairing
-/// with coding agents, whose model gateway they are billed by.
+/// Coding tools on this computer, opened through Cerea in a terminal (`galopin launch`), with the
+/// pairing that has coding agents and whose model gateway they are billed by. The user's own
+/// commands are never replaced.
 extension ComputerEngine {
     func readTools() {
-        let credentials = connected.map { $0.directory + "/credentials.json" }
         coding.tools = ComputerCoding.toolIDs.map { id in
-            // Only a command of this pairing counts as set up.
-            let shim = (try? String(contentsOfFile: shimsDirectory + "/" + id, encoding: .utf8)) ?? ""
-            return .init(id: id, name: ComputerCoding.name(id),
-                         installed: findProgram(id) != nil || (GalopinArguments.ownEngines.contains(id) && ownCopy(id) != nil),
-                         byDefault: credentials.map { shim.contains("--creds " + Self.quoted($0)) } ?? false)
+            .init(id: id, name: ComputerCoding.name(id),
+                  installed: findProgram(id) != nil || (GalopinArguments.ownEngines.contains(id) && ownCopy(id) != nil))
         }
     }
 
@@ -86,71 +82,21 @@ extension ComputerEngine {
         changed()
     }
 
-    public func setToolDefault(_ id: String, _ on: Bool) {
-        guard ComputerCoding.toolIDs.contains(id), connected != nil, codingAgents || !on else { return }
-        problem = nil
-        enqueue { [weak self] in await self?.setUp(id, on) }
-    }
-
-    private func setUp(_ id: String, _ on: Bool) async {
-        let mine = epoch
-        guard let record = connected, let client = client(for: record) else { return }
-        let arguments = ["setup", id, on ? "--default" : "--remove"]
-        let result = await offMain { client.exec(arguments, timeout: 60) }
-        guard mine == epoch else { return }
-        if result.code != 0 {
-            problem = .tool(log.redact(result.failureReason))
-        } else if on && !useOwnPairing(id, credentials: record.directory + "/credentials.json") {
-            // Without it the command would use another pairing: not left in place.
-            _ = await offMain { client.exec(["setup", id, "--remove"], timeout: 60) }
-            guard mine == epoch else { return }
-            problem = .tool("The command could not be written.")
+    /// Earlier builds could put a command of the same name before `claude` or `opencode`
+    /// ("Always use Cerea"). They are gone from the app's own folder at the next start, whichever
+    /// pairing they were for, so the names run the user's own programs again.
+    static func removeOldCommands(support: String) {
+        let shims = support + "/shims"
+        for id in ComputerCoding.toolIDs {
+            for file in ["\(shims)/\(id)-galopin", "\(shims)/galopin-shims/\(id)"] {
+                // Only what `galopin setup` wrote.
+                guard let text = try? String(contentsOfFile: file, encoding: .utf8),
+                      text.contains("# galopin-setup: \(id)") else { continue }
+                try? FileManager.default.removeItem(atPath: file)
+            }
         }
-        readTools()
-    }
-
-    /// galopin writes the commands for its own default folder; this app's pairing is elsewhere.
-    private func useOwnPairing(_ id: String, credentials: String) -> Bool {
-        let files = [env.supportDirectory + "/shims/" + id + "-galopin", shimsDirectory + "/" + id]
-        for file in files {
-            guard let text = try? String(contentsOfFile: file, encoding: .utf8) else { return false }
-            let plain = "' launch \(id) -- "
-            guard text.contains(plain) else { return false }
-            let ours = text.replacingOccurrences(of: plain, with: "' launch \(id) --creds \(Self.quoted(credentials)) -- ")
-            // In place: the file keeps its permissions.
-            guard (try? ours.write(toFile: file, atomically: false, encoding: .utf8)) != nil else { return false }
-        }
-        return true
-    }
-
-    /// The same for a pairing that is let go: its file may be gone already, so the commands are
-    /// found by its path, and removing them needs none.
-    func removeToolDefaultsLater(of record: ComputerChoices.Record) {
-        guard let binaries else { return }
-        let named = "--creds " + Self.quoted(record.directory + "/credentials.json")
-        let set = ComputerCoding.toolIDs.filter {
-            (try? String(contentsOfFile: shimsDirectory + "/" + $0, encoding: .utf8))?.contains(named) == true
-        }
-        guard !set.isEmpty else { return }
-        let home = home(record.directory, takenOver: record.takenOver)
-        let remover = GalopinClient(executable: binaries.galopin, home: home,
-                                    environment: withToolDirectories(home.environment(base: env.processEnvironment,
-                                                                                      nodeBinDirectory: binaries.node)),
-                                    onLine: { [log] line in log?.add(line) })
-        enqueue(busy: false) { [weak self] in
-            guard let self else { return }
-            _ = await offMain { set.map { remover.exec(["setup", $0, "--remove"], timeout: 60) } }
-            readTools()
-        }
-    }
-
-    /// The commands set up for this pairing go when it can no longer serve them.
-    func removeToolDefaults() async {
-        readTools()
-        let set = coding.tools.filter(\.byDefault).map(\.id)
-        guard !set.isEmpty, let record = connected, let client = client(for: record) else { return }
-        _ = await offMain { set.map { client.exec(["setup", $0, "--remove"], timeout: 60) } }
-        readTools()
+        // Only when empty.
+        rmdir(shims + "/galopin-shims")
     }
 }
 #endif

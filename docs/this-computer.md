@@ -143,7 +143,6 @@ twice". It is looked for once after connecting or launching, with the list just 
   with the browser still signed in there would need no confirmation. Before the next change the
   user says that the browser is signed in as the account used in the app. A new machine id is not
   used: the right account would get a second computer, without its connector switches.
-- "Always use Cerea" commands are removed once a switch off is proven, and when a pairing is let go.
   One left behind (the app quit in between) is removed at the next look.
 - A pairing that can't be put back after an unfinished switch is not run, and no folder is added,
   until putting it back works (tried at the next look and by Start).
@@ -158,6 +157,8 @@ These follow the galopin of Cerea 0.102.0 (Cerea PR 930). An older one lists a V
 with `--allow-free-models` too, and refuses `--no-vibe-search`, so `scripts/bundle-deps.sh` stops on an
 older `scripts/cerea-pin` unless `CEREA_PIN_OLD=1`.
 
+- The folders agents may open can always be seen and edited from Cerea: the form has no switch for it, and
+  turning coding agents on allows both in galopin's policy.
 - The form that turns coding agents on has "Use my own Mistral plan" for Vibe
   (`--allow-opencode-provider`, which is enough to list and use Mistral's models), with "Disable Vibe's web
   search" under it (`--no-vibe-search`); "Keep opencode's own providers" (the same flag, which covers
@@ -199,9 +200,9 @@ older `scripts/cerea-pin` unless `CEREA_PIN_OLD=1`.
   A goose or Vibe the user installed is named beside Install, but not used: a paired computer runs only
   Cerea's own copy. `app.yml` with `only: engines` installs the real ones on a Mac.
 - `ComputerEngine+Tools.swift`: "Open" writes a `.command` file that takes itself away and runs
-  `galopin launch` with this pairing. "Always use Cerea" runs `galopin setup --default` with the
-  app's shim folder and adds this pairing to the two commands. They are removed when coding agents are
-  switched off, at Disconnect, and when the computer is removed or the pairing let go. The user adds the folder to `PATH`; the screen shows the line.
+  `galopin launch` with this pairing. The user's own commands
+  are never replaced. Builds up to 0.7.0 could do that ("Always use Cerea"): what they wrote in
+  `shims/` is removed at the next start.
 
 ## An earlier setup
 
@@ -217,7 +218,7 @@ Trash. What could not be removed is asked about again.
 | `this-computer.json` (0600) | per account: the pairing's directory, taken over, switched off, folders switch, not yet listed, a switch of coding agents under way; the answers about an earlier setup; no tokens. One that can't be read is renamed to `….unreadable-<ms>`; with one bad record the others are kept and the file is copied there |
 | `galopin/` | the pairing (`credentials.json`, `machine-id`, `mcp.json`, `files.json`) and `account`, a hash of whose they are |
 | `galopin-<hash>/` | the same, for another account or server while `galopin/` is taken |
-| `bin/`, `node/`, `shims/`, `npm-cache/` | the copies galopin and Node run from; `shims/galopin-shims/` has the "Always use Cerea" commands |
+| `bin/`, `node/`, `shims/`, `npm-cache/` | the copies galopin and Node run from |
 | `bin/galopin-goose/`, `bin/galopin-vibe/` | the engines the app installed |
 | `<pairing>/before-switch/` | the pairing as it was, while coding agents are being switched |
 | `launch/` | the one-time Terminal scripts |

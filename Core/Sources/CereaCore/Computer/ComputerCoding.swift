@@ -19,8 +19,6 @@ public struct ComputerCoding: Equatable, Sendable {
         public var engine = "opencode"
         public var billing = Billing.defaultGroup
         public var terminals = true
-        public var files = true
-        public var saveFiles = false
         public var projectConfig = false
         /// Agents may open any folder. Never the choice to begin with.
         public var anyFolder = false
@@ -100,11 +98,17 @@ public struct ComputerCoding: Equatable, Sendable {
         public var note: String?
         /// Where the user has their own goose or Vibe, while Cerea's copy is missing: it is not used here.
         public var elsewhere: String?
+        /// The installed version; nil while not known.
+        public var version: String?
+        /// The version that "Update" would install, empty when not known; nil when there is nothing to update.
+        public var update: String?
 
         public init(id: String, name: String, installed: Bool, installable: Bool, working: String? = nil,
-                    note: String? = nil, elsewhere: String? = nil) {
+                    note: String? = nil, elsewhere: String? = nil,
+                    version: String? = nil, update: String? = nil) {
             self.id = id; self.name = name; self.installed = installed; self.installable = installable
             self.working = working; self.note = note; self.elsewhere = elsewhere
+            self.version = version; self.update = update
         }
     }
 
@@ -112,11 +116,9 @@ public struct ComputerCoding: Equatable, Sendable {
         public var id: String
         public var name: String
         public var installed: Bool
-        /// Typing its name goes through Cerea (once the folder of commands is on PATH).
-        public var byDefault: Bool
 
-        public init(id: String, name: String, installed: Bool, byDefault: Bool) {
-            self.id = id; self.name = name; self.installed = installed; self.byDefault = byDefault
+        public init(id: String, name: String, installed: Bool) {
+            self.id = id; self.name = name; self.installed = installed
         }
     }
 
@@ -143,8 +145,6 @@ public struct ComputerCoding: Equatable, Sendable {
     public var canSignIn = false
     /// The sign-in was found after the connection started without one.
     public var restartForSignIn = false
-    /// The folder to put first on PATH for the tools set up.
-    public var shimDirectory = ""
     /// The page where a computer with coding agents is confirmed.
     public var confirmationURL: URL?
 

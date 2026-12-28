@@ -21,11 +21,43 @@ extension ComputerEngine {
         coding.engines = ComputerCoding.engineIDs.map { id in
             let own = GalopinArguments.ownEngines.contains(id)
             let before = coding.engines.first { $0.id == id }
-            let installed = own ? ownCopy(id) != nil : findProgram(id) != nil
-            return .init(id: id, name: ComputerCoding.name(id), installed: installed, installable: own,
+            let program = own ? ownCopy(id) : findProgram(id)
+            let (version, known) = program.map { self.version(id, program: $0) } ?? (nil, true)
+            return .init(id: id, name: ComputerCoding.name(id), installed: program != nil, installable: own,
                          working: before?.working, note: before?.note,
-                         elsewhere: own && !installed ? findProgram(id) : nil)
+                         elsewhere: own && program == nil ? findProgram(id) : nil, version: version,
+                         update: own && known ? program.flatMap { update(id, program: $0, version: version) } : nil)
         }
+    }
+
+    /// What is installed, and whether that is known yet: an engine that has to be asked answers later.
+    private func version(_ engine: String, program: String) -> (String?, known: Bool) {
+        if engine == "vibe" { return (EngineVersions.vibe(python: program), true) }
+        guard let stamp = EngineVersions.stamp(program) else { return (nil, true) }
+        if let asked = engineVersions[stamp] { return (asked, true) }
+        guard engineVersionsAsked.insert(stamp).inserted else { return (nil, false) }
+        let environment = withToolDirectories(env.processEnvironment)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let found = await offMain { EngineVersions.ask(program, environment: environment) }
+            engineVersions[stamp] = .some(found)
+            guard !closed else { return }
+            readEngines()
+            changed()
+        }
+        return (nil, false)
+    }
+
+    /// The version Cerea would install instead; nil when the one that is there is that one. A copy that
+    /// doesn't say its version can be installed again.
+    private func update(_ engine: String, program: String, version: String?) -> String? {
+        let pins = EnginePins.read(besides: env.bundledNode)
+        guard let pinned = pins?.version(engine) else { return "" }
+        if version != pinned { return pinned }
+        if engine == "vibe", let lock = pins?.vibeLock, let built = EngineVersions.vibeLock(python: program), built != lock {
+            return pinned
+        }
+        return nil
     }
 
     /// Runs `galopin engine install`, telling its last line. Returns why it failed, in words for

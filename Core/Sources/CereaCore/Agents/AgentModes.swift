@@ -24,11 +24,17 @@ public enum AgentModes {
         return modes.contains { $0.id == wanted } ? wanted : nil
     }
 
-    /// The mode to switch to after the permissions were set; nil when it is there, or in one that the user picked.
+    /// What a new session can start in: the mode of its permissions stands for itself, so it is no choice alone.
+    public static func toStart(_ modes: [AgentChoice], permissions: AgentPermissions) -> [AgentChoice] {
+        let own = driven(by: permissions, of: modes)
+        let out = modes.filter { $0.id == own || !driven.contains($0.id) }
+        return out.count > 1 ? out : []
+    }
+
+    /// The mode to switch to after the permissions were set; nil in one that the user picked. Also asked for when
+    /// the session is said to be in it: that may be what an earlier read said.
     static func toFollow(_ permissions: AgentPermissions, current: String?, of modes: [AgentChoice]) -> String? {
-        guard current.map(driven.contains) ?? true, let mode = driven(by: permissions, of: modes),
-              mode != current else { return nil }
-        return mode
+        current.map(driven.contains) ?? true ? driven(by: permissions, of: modes) : nil
     }
 
     /// The mode a session of another engine normally is in; nil for opencode, and for an engine that is not known.

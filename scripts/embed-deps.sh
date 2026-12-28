@@ -23,12 +23,12 @@ esac
 [ -f "$app/Contents/Info.plist" ] || die "$app is not an app"
 [ -x "$deps/Helpers/galopin" ] && [ -x "$deps/Resources/node/bin/node" ] || die "$deps is not from bundle-deps.sh"
 
-# Where the app looks for them: Contents/Helpers/galopin and Contents/Resources/node.
+# Where the app looks for them: Contents/Helpers/galopin, Contents/Resources/node and, beside it, engine-pins.json.
 mkdir -p "$app/Contents/Helpers" "$app/Contents/Resources"
 rm -rf "$app/Contents/Resources/node" "$app/Contents/Resources/licenses"
 cp "$deps/Helpers/galopin" "$app/Contents/Helpers/galopin"
 chmod 755 "$app/Contents/Helpers/galopin"
-cp -R "$deps/Resources/node" "$deps/Resources/licenses" "$app/Contents/Resources/"
+cp -R "$deps/Resources/node" "$deps/Resources/licenses" "$deps/Resources/engine-pins.json" "$app/Contents/Resources/"
 
 galopin="$app/Contents/Helpers/galopin"
 node="$app/Contents/Resources/node"

@@ -193,7 +193,6 @@ extension ComputerEngine {
             guard mine == epoch, asked.cancels == cancels, still else { return }
         }
         guard await stopTwin(file), mine == epoch, asked.cancels == cancels, connected?.directory == old.directory else { return }
-        await removeToolDefaults()
         await halt()
         guard mine == epoch, connected?.directory == old.directory else { return }
         var record = ComputerChoices.Record(directory: directory, takenOver: true, server: .init(server))

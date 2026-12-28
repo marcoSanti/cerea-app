@@ -69,9 +69,10 @@ struct NewSessionSheet: View {
                         choices(L("Engine"), start.engines, start.engine) { id in choose { $0.engine = id } }
                     }
                 }
-                if start.modes.count > 1 {
+                let modes = AgentModes.toStart(start.modes, permissions: start.permissions)
+                if !modes.isEmpty {
                     row(L("Mode")) {
-                        choices(L("Mode"), start.modes, start.mode) { id in choose { $0.mode = id } }
+                        choices(L("Mode"), modes, start.mode) { id in choose { $0.mode = id } }
                     }
                 }
                 if !start.models.isEmpty {

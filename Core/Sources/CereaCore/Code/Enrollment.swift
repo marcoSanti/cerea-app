@@ -25,8 +25,6 @@ public struct AgentEnrollment: Equatable, Sendable {
     public var noVibeSearch = false
     /// One folder a line.
     public var workspaceRoots = ""
-    public var noFiles = false
-    public var allowFileWrite = true
     /// One pattern a line.
     public var fileDeny = ""
     public var noDefaultFileDeny = false
@@ -79,8 +77,6 @@ public struct AgentEnrollment: Equatable, Sendable {
         if keepsOwnProviders { out.append("--allow-opencode-provider") }
         if vibeSearchDisabled { out.append("--no-vibe-search") }
         out += Self.listed(workspaceRoots).map { "--workspace-root " + Self.quoted($0) }
-        if noFiles { out.append("--no-files") }
-        else if !allowFileWrite { out.append("--no-file-write") }
         out += Self.listed(fileDeny).map { "--file-deny " + Self.quoted($0) }
         if noDefaultFileDeny { out.append("--no-default-file-deny") }
         return out
@@ -101,7 +97,7 @@ public struct AgentEnrollment: Equatable, Sendable {
     public var advancedChanged: Int {
         [engine != .opencode, !allowTerminal || maxTerminals != Self.defaultTerminals, !allowCommandShell,
          !allowBackgroundSubagents, noAgentTools, keepsOwnProviders,
-         vibeSearchDisabled, !Self.listed(workspaceRoots).isEmpty, noFiles, !allowFileWrite && !noFiles,
+         vibeSearchDisabled, !Self.listed(workspaceRoots).isEmpty,
          !Self.listed(fileDeny).isEmpty, noDefaultFileDeny, !billToDefault].filter { $0 }.count
     }
 }

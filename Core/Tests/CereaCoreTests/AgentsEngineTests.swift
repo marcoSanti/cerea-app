@@ -810,9 +810,27 @@ final class AgentsReviewTests: AgentsEngineCase {
         XCTAssertTrue(engine.send("Look only", to: ref))
         await wait("sent") { sends.count == 1 }
         XCTAssertEqual(changes, [["permissions": "deny"], ["mode": "plan"]])
+        XCTAssertEqual(agents.order("PATCH /agents", "POST /agents/messages"),
+                       ["PATCH /agents", "PATCH /agents", "POST /agents/messages"])
+        await until { $0.open?.modeID == "plan" }
         engine.setPermissions(.allow, of: ref)
         await wait("back") { changes.count == 4 }
         XCTAssertEqual(changes.suffix(2), [["permissions": "allow"], ["mode": "build"]])
+        await until { $0.open?.modeID == "build" }
+    }
+
+    func testThePermissionsLeaveAnAgentTheUserPicked() async throws {
+        agents.modes = [["id": "build", "label": "Build"], ["id": "plan", "label": "Plan"], ["id": "docs", "label": "Docs"]]
+        serve(); make()
+        await openSession()
+        await until { $0.open?.modes.count == 3 }
+        engine.setMode("docs", of: ref)
+        await wait("picked") { changes.count == 1 }
+        engine.setPermissions(.plan, of: ref)
+        XCTAssertTrue(engine.send("Look only", to: ref))
+        await wait("sent") { sends.count == 1 }
+        XCTAssertEqual(changes, [["mode": "docs"], ["permissions": "deny"]])
+        XCTAssertEqual(engine.state.open?.modeID, "docs")
     }
 
     func testAMessageSentWhileThePermissionsChangeIsHeldWhenTheyAreNotTaken() async throws {

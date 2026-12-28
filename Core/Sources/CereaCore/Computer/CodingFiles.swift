@@ -69,8 +69,6 @@ enum AgentPolicy {
         out.noVibeSearch = policy?["noVibeSearch"] as? Bool == true
         guard let policy else { return out }
         out.terminals = policy["terminal"] as? String == "allowed"
-        out.files = policy["files"] as? String != "off"
-        out.saveFiles = policy["fileWrite"] as? String == "allowed"
         out.projectConfig = policy["projectConfig"] as? String == "allowed"
         out.folders = policy["workspaceRoots"] as? [String] ?? []
         return out
@@ -82,7 +80,9 @@ enum AgentPolicy {
         let path = file(directory)
         guard FileManager.default.fileExists(atPath: path) else { return }
         guard var policy = object(path) else { throw CocoaError(.fileReadCorruptFile) }
-        policy["files"] = options.files ? "read" : "off"
+        // The user can always see and edit the folders agents may open.
+        policy["files"] = "read"
+        policy["fileWrite"] = "allowed"
         policy["projectConfig"] = options.projectConfig ? "allowed" : "denied"
         if options.anyFolder { policy["workspaceRoots"] = [String]() }
         policy["allowEngineProviders"] = options.ownProviders

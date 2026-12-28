@@ -38,7 +38,9 @@ extension AgentsSpace {
             let found = await self?.attempt {
                 try await client.agentModes(computer: computer, engine: record.engineId, workspace: record.workspaceId)
             }
-            guard let self, let view, case .success(let modes)? = found else { return }
+            guard let self, let view else { return }
+            // The permissions switch between them: read again with the next detail.
+            guard case .success(let modes)? = found else { view.modelsOf = nil; return }
             view.modes = modes
             changed()
         }

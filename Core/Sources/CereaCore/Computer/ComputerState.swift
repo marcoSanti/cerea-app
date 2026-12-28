@@ -209,8 +209,6 @@ public protocol ComputerActions: AnyObject {
     func signInToMistral()
     /// Opens Terminal in `folder` with the tool, set up to use Cerea.
     func launchTool(_ id: String, folder: String)
-    /// Whether typing the tool's name uses Cerea.
-    func setToolDefault(_ id: String, _ on: Bool)
     /// The answer to the one question about what an earlier setup left.
     func answerLeftovers(remove: Bool)
 }

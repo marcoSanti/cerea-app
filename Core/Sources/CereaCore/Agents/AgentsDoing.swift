@@ -595,7 +595,8 @@ extension AgentsSpace {
         guard let record = record(ref) ?? view.record, view.parent == nil,
               let mode = AgentModes.toFollow(permissions, current: record.modeId, of: modes) else { return }
         switch await attempt({ try await client.updateAgent(ref, field: "mode", value: .string(mode)) }) {
-        case .success: edit(ref) { $0.modeId = mode }
+        // Not over an agent picked meanwhile.
+        case .success: edit(ref) { if $0.modeId.map(AgentModes.driven.contains) ?? true { $0.modeId = mode } }
         case .failure(let error): show(.setting, error: error)
         case nil: break
         }
