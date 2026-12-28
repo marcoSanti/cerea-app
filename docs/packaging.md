@@ -57,6 +57,15 @@ not notarisation: the first time, the user still needs **Open Anyway**.
 
 ## Releases
 
+**Every Cerea release gets a release of this app**, at least a patch one, with that release's galopin
+inside. When nothing else is ready:
+
+- branch from the app's last release tag, not from work that is still going on;
+- `scripts/follow-cerea.sh vX.Y.Z` sets the pin, the next patch version and the notes: commit that;
+- then steps 2 and 3 below. The full run stays, because it tests the app against the new server.
+
+For any release:
+
 1. Set `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `project.yml`, and write `docs/releases/VERSION.md`.
 2. Run the `app` workflow in full on that commit. Its `Cerea-mac` artifact has one zip per processor and
    `build.json`: version, commit, galopin and whether the certificate is in the signature.
