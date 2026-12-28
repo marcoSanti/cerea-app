@@ -408,6 +408,18 @@ jobs:
             scripts/embed-deps.sh "$app" "build/deps-$arch" --hardened
             ditto -c -k --sequesterRsrc --keepParent "$app" "out/Cerea-$arch.zip"
           done
+          # Read from the signature itself, not from whether there was a secret.
+          certificate=true
+          for arch in arm64 x86_64; do
+            codesign --display --requirements - "build/$arch/Build/Products/Release/Cerea.app" 2>/dev/null \
+              | grep -q 'designated.*certificate' || certificate=false
+          done
+          if [ -n "${CEREA_SIGN_IDENTITY:-}" ] && [ $certificate = false ]; then echo "The certificate is not in the signature"; exit 1; fi
+          app="build/$(uname -m)/Build/Products/Release/Cerea.app/Contents"
+          jq -n --arg version "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" \
+            --arg build "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")" \
+            --arg galopin "$("$app/Helpers/galopin" version)" --arg commit "$GITHUB_SHA" --argjson certificate $certificate \
+            '$ARGS.named' | tee out/build.json
           ls -l out
       - name: Remove the certificate
         if: always()

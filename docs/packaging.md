@@ -54,3 +54,12 @@ not notarisation: the first time, the user still needs **Open Anyway**.
 - Whoever can push to the repository can use the key, so only the owner has that access. With more
   maintainers, move the secret to a protected GitHub environment, with a new key.
 - With a new key, users grant the permissions once more.
+
+## Releases
+
+1. Set `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `project.yml`, and write `docs/releases/VERSION.md`.
+2. Run the `app` workflow in full on that commit. Its `Cerea-mac` artifact has one zip per processor and
+   `build.json`: version, commit, galopin and whether the certificate is in the signature.
+3. Run `scripts/publish.sh RUN_ID --check`, then without `--check`, where `gh` is signed in as someone who may
+   release. It builds nothing: it checks the run and releases the files it built, as `vVERSION` on its
+   commit, with the notes and checksums. The workflow itself can't release: it only reads the repository.
