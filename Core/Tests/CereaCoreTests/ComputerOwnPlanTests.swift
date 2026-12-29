@@ -525,10 +525,13 @@ extension ComputerEngineTests {
         e.refresh()
         await until("asks") { e.state.coding.restartForSignIn && !e.state.busy }
         let first = alive
+        // The models could not be fetched by the start that should have written the plan: said.
+        try Data().write(to: URL(fileURLWithPath: dir + "/norefresh"))
         e.restartConnection()
         await until("restarted") { e.state.phase == online && !e.state.busy && alive.count == 1 && alive != first }
         XCTAssertEqual(e.state.coding.mistral, .found)
         XCTAssertFalse(e.state.coding.restartForSignIn)
+        await until("said") { e.state.coding.planIncomplete }
 
         e.stop()
         await until("stopped") { alive.isEmpty }

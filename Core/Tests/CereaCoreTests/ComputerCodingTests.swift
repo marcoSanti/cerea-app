@@ -132,6 +132,18 @@ extension ComputerEngineTests {
         XCTAssertEqual(server.codesAsked, asked + 2)
     }
 
+    func testConfirmingInTheBrowserAfterTheServerDidNotAnswerClearsTheMessage() async throws {
+        try codingWorld()
+        server.set { $0.pairCode = "once-7"; $0.pairStatus = 500 }
+        let e = try await switchedOn()
+        e.confirmThisMac()
+        await until("said") { e.state.problem != nil && !e.state.busy }
+        row(pending: false, used: true)
+        e.computerFeed()
+        await until("confirmed") { e.state.coding.confirmation == .confirmed }
+        XCTAssertNil(e.state.problem)
+    }
+
     func testAServerWithoutCodesIsConfirmedInTheBrowser() async throws {
         try codingWorld()
         let e = try await switchedOn()

@@ -251,6 +251,9 @@ extension ComputerEngine {
     private static let stillWaits = ComputerState.Problem.agents(
         "Your server still waits for a confirmation. Try again, or confirm this Mac in the browser.")
 
+    private static let notAsked = ComputerState.Problem.agents(
+        "Your server could not be asked. Try again, or confirm this Mac in the browser.")
+
     private func forgetConfirming() {
         codeGiven = nil
         wantsConfirmation = false
@@ -275,7 +278,7 @@ extension ComputerEngine {
                 if !coding.confirmsHere, let page = codingState.confirmationURL {
                     env.openBrowser(page)
                 } else if problem == nil {
-                    problem = .agents("Your server could not be asked. Try again, or confirm this Mac in the browser.")
+                    problem = Self.notAsked
                 }
                 return
             }
@@ -397,12 +400,19 @@ extension ComputerEngine {
     public func restartConnection() {
         guard connected != nil else { return }
         problem = nil
+        let signedIn = coding.restartForSignIn
         coding.restartForSignIn = false
         enqueue { [weak self] in
             guard let self else { return }
             let mine = epoch
             await halt()
             guard mine == epoch else { return }
+            // Without a sign-in galopin leaves the plan's models out: the start now is the one that
+            // writes them. What the last connection said does not count for it.
+            if signedIn {
+                link.reset()
+                update { $0.planPending = true }
+            }
             await resumeConnection()
         }
     }
@@ -506,7 +516,7 @@ extension ComputerEngine {
         } else if row?.agents?.used == true {
             coding.confirmation = .confirmed
             // However it was confirmed, nothing is left to say or to ask for.
-            if problem == Self.stillWaits { problem = nil }
+            if problem == Self.stillWaits || problem == Self.notAsked { problem = nil }
             if wantsConfirmation, problem == .signInAgain, wanted.isEmpty, self.record?.foldersWaiting != true {
                 problem = nil
                 reauthentication = nil
