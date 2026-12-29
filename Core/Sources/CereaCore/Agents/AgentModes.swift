@@ -1,3 +1,4 @@
+#if os(macOS) || os(Linux)
 /// Which of an engine's modes stand beside the permissions of a session, as on the web (`engineModes.ts`,
 /// `AgentComposer.svelte`). The permissions run `plan` for Plan and `build` otherwise, so those two are not
 /// offered. Only opencode has agents of the user's own; another engine's modes are its own permission
@@ -55,3 +56,4 @@ public enum AgentModes {
         return mode != "plan" || modes.contains { $0.id == "plan" }
     }
 }
+#endif

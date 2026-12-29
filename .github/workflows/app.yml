@@ -56,6 +56,15 @@ jobs:
             grep -E 'error:|BUILD FAILED' logs/macos.log | sed "s|$PWD/||" | awk '!seen[$0]++' | head -200
             exit 1
           fi
+      - name: Build for the iOS Simulator
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p logs
+          if ! xcodebuild -project CereaPad.xcodeproj -scheme CereaPad -destination 'generic/platform=iOS Simulator' \
+              CODE_SIGNING_ALLOWED=NO build > logs/ios.log 2>&1; then
+            grep -E 'error:|BUILD FAILED' logs/ios.log | sed "s|$PWD/||" | awk '!seen[$0]++' | head -80
+            exit 1
+          fi
 
   mac:
     if: ${{ inputs.only != 'compile' && inputs.only != 'opening' && inputs.only != 'engines' }}
