@@ -41,6 +41,8 @@ final class FakeCerea: @unchecked Sendable {
         var headers: [String: String]
         var body: String
         var data = Data()
+        /// Which connection it came on, counted from the first.
+        var connection = 0
     }
 
     /// An API route of the tests, below `/chat/api/v3`, reached with a good token.
@@ -50,6 +52,8 @@ final class FakeCerea: @unchecked Sendable {
         var body = Data()
         /// Writes the body itself and the connection closes when it returns.
         var stream: (@Sendable (FakeStream) -> Void)?
+        /// Held back this long, so that a test can act while the request is on its way.
+        var delay: TimeInterval = 0
 
         static func json(_ text: String, status: Int = 200, headers: [String] = []) -> Reply {
             Reply(status: status, headers: headers + ["Content-Type: application/json"], body: Data(text.utf8))
@@ -99,6 +103,8 @@ final class FakeCerea: @unchecked Sendable {
     var lifetime = 900
     var redirectTo: [String: String] = [:]
     var reauthOnMe = false
+    /// The revision of the contract that discovery names.
+    var revision = 1
     var refuseAccess = false
     var meStatus: Int?
     var revokeStatus: Int?
@@ -126,11 +132,16 @@ final class FakeCerea: @unchecked Sendable {
         let socket = fd
         let closed = closed
         Thread {
+            var accepted = 0
             while !self.locked({ self.stopping }) {
                 guard LoopbackSocket.readable(socket) else { continue }
                 let client = accept(socket, nil, nil)
                 if client >= 0, !LoopbackSocket.withoutSIGPIPE(client) { close(client); continue }
-                if client >= 0 { Thread { while self.serve(client) {}; close(client) }.start() }
+                if client >= 0 {
+                    accepted += 1
+                    let connection = accepted
+                    Thread { while self.serve(client, connection) {}; close(client) }.start()
+                }
             }
             close(socket)
             closed.signal()
@@ -258,7 +269,7 @@ final class FakeCerea: @unchecked Sendable {
         case "/chat/api/v3/discovery":
             if let d = discoveryOverride { return (d.status, [], d.body) }
             return (200, cookie, json(["name": "Fake", "apiBasePath": "/chat/api/v3", "issuer": issuer, "new": [1],
-                                       "versions": [["version": "v3", "status": "preview", "revision": 1]],
+                                       "versions": [["version": "v3", "status": "preview", "revision": revision]],
                                        "signIn": ["available": true, "authorize": "/chat/app-sign-in",
                                                   "token": "/chat/api/v3/auth/token", "revoke": "/chat/api/v3/auth/revoke"]]))
         case "/chat/api/v3/auth/token":
@@ -324,6 +335,7 @@ final class FakeCerea: @unchecked Sendable {
 
     /// Whether the connection stays open for another request.
     private func respond(_ client: Int32, _ r: Request, _ reply: Reply) -> Bool {
+        if reply.delay > 0 { Thread.sleep(forTimeInterval: reply.delay) }
         var head = "HTTP/1.1 \(reply.status) X\r\n" + reply.headers.map { $0 + "\r\n" }.joined()
         if reply.stream == nil, !reply.headers.contains(where: { $0.hasPrefix("Content-Length:") }) {
             head += "Content-Length: \(reply.body.count)\r\n"
@@ -337,7 +349,7 @@ final class FakeCerea: @unchecked Sendable {
         return keep
     }
 
-    private func serve(_ client: Int32) -> Bool {
+    private func serve(_ client: Int32, _ connection: Int) -> Bool {
         var data = Data()
         var buffer = [UInt8](repeating: 0, count: 4096)
         var request: Request?
@@ -357,7 +369,7 @@ final class FakeCerea: @unchecked Sendable {
             let body = data[end.upperBound...]
             if body.count < Int(headers["content-length"] ?? "") ?? 0 { continue }
             request = Request(method: String(first[0]), path: String(first[1]), headers: headers,
-                              body: String(decoding: body, as: UTF8.self), data: Data(body))
+                              body: String(decoding: body, as: UTF8.self), data: Data(body), connection: connection)
         }
         let r = request!
         if let reply = route(r) { return respond(client, r, reply) }

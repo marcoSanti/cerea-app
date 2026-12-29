@@ -42,7 +42,7 @@ extension CereaClient {
     /// Returns the ETag. With `ifNoneMatch` naming the content, and the file there, nothing is read.
     @discardableResult
     public func download(_ ref: FileVersionRef, to destination: URL, ifNoneMatch: String? = nil,
-                         pieceBytes: Int = 1 << 20,
+                         pieceBytes: Int = 1 << 20, mark: DownloadMark? = nil,
                          progress: (@Sendable (_ received: Int, _ total: Int) -> Void)? = nil) async throws -> String? {
         let files = FileManager.default
         let part = destination.appendingPathExtension("part"), tag = destination.appendingPathExtension("part-etag")
@@ -67,7 +67,7 @@ extension CereaClient {
                 try data.write(to: part)
                 etag = response.value(forHTTPHeaderField: "Etag")
                 progress?(data.count, data.count)
-                try finish(part, tag, destination)
+                try await finish(part, tag, destination, mark: mark)
                 return etag
             case 206:
                 guard let range = Self.contentRange(response), range.start == held, range.end - range.start + 1 == data.count,
@@ -89,7 +89,7 @@ extension CereaClient {
                 held += data.count
                 progress?(held, range.total)
                 if held >= range.total {
-                    try finish(part, tag, destination)
+                    try await finish(part, tag, destination, mark: mark)
                     return etag
                 }
                 // Without a validator the pieces cannot be trusted to belong together.
@@ -107,9 +107,15 @@ extension CereaClient {
         if changes > 3 { throw APIError(status: 0, code: Open(.conflict)) }
     }
 
-    private func finish(_ part: URL, _ tag: URL, _ destination: URL) throws {
+    private func finish(_ part: URL, _ tag: URL, _ destination: URL, mark: DownloadMark?) async throws {
         let files = FileManager.default
         try? files.removeItem(at: tag)
+        do {
+            try await mark?(part)
+        } catch {
+            try? files.removeItem(at: part)
+            throw error
+        }
         // Atomic replace on POSIX so a failed rename never deletes an existing destination file.
         #if canImport(Darwin)
         let rc = Darwin.rename(part.path, destination.path)

@@ -2,6 +2,7 @@ import AppKit
 import CereaCore
 import ImageIO
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct BlockView: View {
     let block: BlockState
@@ -10,36 +11,59 @@ struct BlockView: View {
     var retryBlocked = false
     @Bindable var store: MacStore
     @Environment(\.showArtifact) private var show
+    @Environment(\.agentContext) private var agent
 
-    private var actions: MacActions { store.actions }
+    /// In a session an answer goes to that session.
+    private var actions: MacActions {
+        var actions = store.actions
+        if let ref = agent?.ref {
+            let store = store
+            actions.answer = { store.agentsActions?.answer($0, action: $1, values: $2, of: ref) }
+        }
+        return actions
+    }
 
     var body: some View {
+        shown.selectablePart(enabled: !divided)
+    }
+
+    /// Long texts are divided into parts of their own.
+    private var divided: Bool {
         switch block {
-        case .markdown(let text): MarkdownText(text: text, streaming: streaming)
+        case .markdown, .reasoning, .compaction, .subAgent: true
+        default: false
+        }
+    }
+
+    @ViewBuilder private var shown: some View {
+        switch block {
+        case .markdown(let text): SmoothMarkdown(text: text, streaming: streaming)
         case .reasoning(let reasoning): ReasoningView(state: reasoning)
-        case .tool(let tool): ToolRow(tool: tool)
+        case .tool(let tool): ToolRow(tool: tool).environment(\.toolMessage, messageID)
+        case .app(let app): McpAppCard(app: app, store: store).id(app.id)
+        case .shown(let file): ShownFileCard(file: file, store: store)
         case .sources(let sources): SourcesView(sources: sources)
-        case .images(let images): ImagesView(images: images, actions: actions)
-        case .files(let files): FilesView(files: files, actions: actions)
-        case .artifact(let artifact): ArtifactCard(artifact: artifact) { show(artifact) }
+        case .images(let images): MadePicturesView(images: images, actions: actions)
+        case .files(let files): MadeFilesView(files: files, actions: actions)
+        case .artifact(let artifact): ArtifactCard(artifact: artifact, store: store) { show(artifact) }
+        case .edited(let artifact): EditedCard(artifact: artifact) { show(artifact) }
         case .subAgent(let agent): SubAgentView(agent: agent)
-        case .task(let task): TaskView(task: task)
+        case .task(let task):
+            if task.session != nil, agent == nil { AgentSessionCard(task: task, messageID: messageID, store: store) }
+            else { TaskView(task: task) }
+        case .memory(let memory): MemoryCard(memory: memory)
         case .approval(let approval): ApprovalCard(approval: approval, actions: actions)
         case .question(let question):
             QuestionCard(question: question, actions: actions,
                          draft: Binding(get: { store.answers[question.id] ?? AnswerDraft() },
                                         set: { store.answers[question.id] = $0 }))
-        case .failure(let failure): FailureView(failure: failure, blocked: retryBlocked) { actions.retry(messageID) }
+        case .failure(let failure):
+            ReplyFailure(failure: failure, messageID: messageID, blocked: retryBlocked, actions: actions, store: store)
         case .stopped:
             Label(L("Stopped"), systemImage: "stop.circle").textFont(12).foregroundStyle(Color.inkFaint)
-        case .compaction(let running):
-            HStack(spacing: 6) {
-                if running { LiveDot(color: .inkFaint) }
-                // The web's words.
-                Text(running ? L("Summarizing earlier messages…") : L("Earlier messages were summarized for the assistant"))
-                    .textFont(12).foregroundStyle(Color.inkFaint).fixedSize(horizontal: false, vertical: true)
-            }
-            .accessibilityElement(children: .combine)
+        case .note(let note): LiveNoteLine(note: note)
+        case .compaction(let running, let summary): CompactionNote(running: running, summary: summary)
+        case .waiting(let until, let reason): WaitingBanner(until: until, reason: reason, messageID: messageID)
         }
     }
 }
@@ -118,37 +142,6 @@ struct RunIcon: View {
     }
 }
 
-private func toolVerb(_ state: RunState) -> String {
-    switch state {
-    case .running: L("Using")
-    case .waiting: L("Waiting to use")
-    case .done: L("Used")
-    case .failed: L("Failed to use")
-    }
-}
-
-struct ToolRow: View {
-    let tool: ToolCallState
-    var body: some View {
-        FoldRow(startsOpen: tool.startsOpen, opens: tool.arguments != nil || tool.result != nil) {
-            RunIcon(state: tool.state).textFont(11).frame(width: 14)
-            Text(toolVerb(tool.state)).textFont(12).fixedSize()
-            Text(verbatim: tool.name).textFont(11, design: .monospaced)
-                .padding(.horizontal, 5).padding(.vertical, 1)
-                .background(Color.hoverFill, in: RoundedRectangle(cornerRadius: 4))
-                .lineLimit(1)
-            if let summary = tool.summary {
-                Text(verbatim: summary).textFont(12).foregroundStyle(Color.inkFaint).lineLimit(1).truncationMode(.tail)
-            }
-        } content: {
-            VStack(alignment: .leading, spacing: 8) {
-                if let arguments = tool.arguments { MonoBox(title: L("Arguments"), text: arguments).foldPlace("arguments") }
-                if let result = tool.result { MonoBox(title: L("Result"), text: result).foldPlace("result") }
-            }
-        }
-    }
-}
-
 /// Raw text, shown whole: wrapped, selectable, with a copy button.
 struct MonoBox: View {
     let title: String
@@ -173,9 +166,9 @@ struct MonoBox: View {
                 CopyButton(text: text, label: L("Copy"))
             }
             .padding(.leading, 10).padding(.trailing, 4).padding(.top, 2)
-            Text(verbatim: short ?? text)
+            FindableText(text: AttributedString(short ?? text))
                 .textFont(11, design: .monospaced).lineSpacing(2)
-                .textSelection(.enabled)
+                .selectableWhenPointed()
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10).padding(.bottom, 8)
@@ -247,6 +240,26 @@ struct CachedImage<Placeholder: View>: View {
     }
 }
 
+/// A picture's width over its height, from its header alone, so that its place has the right shape
+/// before it is decoded.
+enum PictureShape {
+    nonisolated(unsafe) private static let kept = NSCache<NSString, NSNumber>()
+
+    static func of(id: String, data: Data?) -> CGFloat? {
+        if let held = kept.object(forKey: id as NSString) { return CGFloat(held.doubleValue) }
+        guard let data, let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Double,
+              let height = properties[kCGImagePropertyPixelHeight] as? Double,
+              width > 0, height > 0 else { return nil }
+        // 5 to 8: shown turned by a quarter.
+        let turned = (properties[kCGImagePropertyOrientation] as? Int ?? 1) >= 5
+        let shape = turned ? height / width : width / height
+        kept.setObject(NSNumber(value: shape), forKey: id as NSString)
+        return CGFloat(shape)
+    }
+}
+
 enum PictureCache {
     nonisolated(unsafe) static let shared: NSCache<NSString, NSImage> = {
         let cache = NSCache<NSString, NSImage>()
@@ -296,6 +309,9 @@ struct FileChip: View {
     var symbol = "doc.text"
     var thumbnail: Data? = nil
     var problem: String? = nil
+    /// More about the file, read whole.
+    var note: String? = nil
+    var noteWarns = false
     var remove: (() -> Void)? = nil
     var save: (() -> Void)? = nil
     /// What the thumbnail is kept by.
@@ -324,6 +340,11 @@ struct FileChip: View {
                         .frame(width: 190 * scale, alignment: .leading)
                 } else {
                     Text(verbatim: detail).textFont(10).foregroundStyle(Color.inkFaint).lineLimit(1)
+                }
+                if let note {
+                    Text(verbatim: note).textFont(10).foregroundStyle(noteWarns ? Color.warn : Color.inkFaint)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(width: 190 * scale, alignment: .leading)
                 }
             }
             .frame(maxWidth: 190 * scale, alignment: .leading)
@@ -356,7 +377,8 @@ struct FilesView: View {
         Flow(spacing: 8, alignment: alignment) {
             ForEach(files) { file in
                 if file.available {
-                    FileChip(name: file.name, detail: file.detail, save: { actions.saveFile(file.id) })
+                    FileChip(name: file.name, detail: file.detail, note: file.note, noteWarns: file.noteWarns,
+                             save: { actions.saveFile(file.id) })
                         .contentShape(Rectangle())
                         .onTapGesture { actions.openFile(file.id) }
                         .contextMenu { FileMenu(id: file.id, actions: actions) }
@@ -365,82 +387,72 @@ struct FilesView: View {
                         .accessibilityAction { actions.openFile(file.id) }
                         .accessibilityAction(named: L("Save File…")) { actions.saveFile(file.id) }
                 } else {
-                    FileChip(name: file.name, detail: file.detail)
+                    FileChip(name: file.name, detail: file.detail, note: file.note, noteWarns: file.noteWarns)
                 }
             }
         }
     }
 }
 
-private func stateWord(_ state: RunState) -> String {
-    switch state {
-    case .running: L("Running")
-    case .waiting: L("Waiting for you")
-    case .done: L("Done")
-    case .failed: L("Failed")
-    }
-}
-
-struct SubAgentView: View {
-    let agent: SubAgentState
-    private var fold = Fold("agent")
-    private var open: Bool { fold.isOpen(agent.startsOpen) }
-
-    init(agent: SubAgentState) { self.agent = agent }
+/// Files the assistant made: one card for each, as wide as an artifact's.
+struct MadeFilesView: View {
+    let files: [FileState]
+    let actions: MacActions
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button { fold.set(!open) } label: {
-                HStack(spacing: 8) {
-                    RunIcon(state: agent.state, idle: "person.2").textFont(12).frame(width: 16)
-                    Text(verbatim: agent.title).textFont(13, .medium).lineLimit(1).truncationMode(.tail)
-                    Spacer(minLength: 8)
-                    Text(stateWord(agent.state)).textFont(11).foregroundStyle(Color.inkFaint).fixedSize()
-                    Image(systemName: "chevron.right").textFont(9, .semibold).foregroundStyle(Color.inkFaint)
-                        .rotationEffect(.degrees(open ? 90 : 0))
-                }
-                .padding(.horizontal, 12).padding(.vertical, 9)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityValue(open ? L("Expanded") : L("Collapsed"))
-            if open {
-                Divider()
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(agent.steps) { ToolRow(tool: $0).foldPlace($0.id) }
-                    if let report = agent.report { MarkdownText(text: report, size: 13).padding(.top, 4) }
-                    if agent.steps.isEmpty && agent.report == nil {
-                        Text(agent.state == .running ? L("Working…") : L("No steps to show."))
-                            .textFont(12).foregroundStyle(Color.inkFaint)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(files) { file in
+                MadeFileCard(file: file) { actions.openFile(file.id) }
+                    .contextMenu { if file.available { FileMenu(id: file.id, actions: actions) } }
             }
         }
-        .card(radius: Radius.md)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-struct TaskView: View {
-    let task: TaskCardState
-    var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            RunIcon(state: task.state, idle: "checkmark.circle").textFont(13).frame(width: 16, height: 17)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: task.title).textFont(13, .medium).fixedSize(horizontal: false, vertical: true)
-                if let detail = task.detail {
-                    Text(verbatim: detail).textFont(11).foregroundStyle(Color.inkFaint).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Spacer(minLength: 8)
-            Text(stateWord(task.state)).textFont(11).foregroundStyle(Color.inkFaint).fixedSize()
+/// A click anywhere opens the file in the panel, which saves it too.
+struct MadeFileCard: View {
+    let file: FileState
+    let open: () -> Void
+
+    private var ending: String { (file.name as NSString).pathExtension }
+    private var kind: String? { ending.isEmpty ? nil : UTType(filenameExtension: ending)?.localizedDescription }
+    private var symbol: String {
+        switch ending.lowercased() {
+        case "xlsx", "xls", "ods", "csv", "tsv": "tablecells"
+        case "pptx", "ppt", "odp": "rectangle.on.rectangle"
+        case "pdf": "doc.richtext"
+        case "zip", "tar", "gz": "doc.zipper"
+        case "mp3", "wav", "m4a", "ogg": "waveform"
+        case "mp4", "mov", "webm": "film"
+        case "png", "jpg", "jpeg", "gif", "webp", "svg": "photo"
+        default: "doc.text"
         }
-        .padding(.horizontal, 12).padding(.vertical, 9)
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var detail: String { [kind, file.detail].compactMap { $0 }.joined(separator: " · ") }
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol).textFont(15).foregroundStyle(Color.inkMuted).frame(width: 20)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: (file.name as NSString).lastPathComponent)
+                        .textFont(13, .medium).lineLimit(1).truncationMode(.middle)
+                    Text(verbatim: detail).textFont(11).foregroundStyle(Color.inkFaint).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                if file.available { Image(systemName: "sidebar.right").textFont(12).foregroundStyle(Color.inkFaint) }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!file.available)
         .card(radius: Radius.md)
-        .accessibilityElement(children: .combine)
+        .help(file.name)
+        .accessibilityLabel(file.available ? L("Open \(file.name)") : file.name)
+        .accessibilityValue(detail)
     }
 }
 
@@ -455,7 +467,7 @@ struct FailureView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(failure.title ?? L("The reply failed")).textFont(13, .semibold)
                 Text(verbatim: failure.reason).textFont(12).foregroundStyle(Color.inkMuted)
-                    .textSelection(.enabled)
+                    .selectableWhenPointed()
                     .fixedSize(horizontal: false, vertical: true)
                 if failure.canRetry {
                     Button(L("Try Again"), action: retry).buttonStyle(AppButtonStyle()).padding(.top, 6)

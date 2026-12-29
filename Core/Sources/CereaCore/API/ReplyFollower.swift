@@ -114,7 +114,7 @@ public actor ReplyFollower {
             let call = CereaClient.Call(path: ["conversations", conversationID, "messages", messageID, "events"],
                                         query: [("after", String(before))])
             let expired = Flag()
-            let end = await connection.run(call, lastEventID: before) { event in
+            let end = await connection.run(call, lastEventID: String(before)) { event in
                 await self.take(event, expired: expired)
             }
             holding?.cancel(); holding = nil

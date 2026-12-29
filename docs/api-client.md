@@ -103,6 +103,16 @@ Against a real Cerea: build a checkout of it (`npm ci && npm run build`), copy
 `node --experimental-strip-types --no-warnings run.mjs /path/to/cerea-app`. It uses that checkout's
 e2e stand-ins (database, model, sign-in provider), seeds chats through the web's routes and runs
 `APIRealTests`. `CHROMIUM` and `SWIFT` say where those are.
+`ComputerRealTests` instead, with `CEREA_GALOPIN_BIN` naming a galopin built from that checkout, takes the
+steps of the app's `--this-computer` run through `ComputerEngine`. Run one of the three at a time.
 
 These tests run on Linux and macOS. Not covered by them: behaviour over sleep and network changes,
 HTTP/2 and a proxy that buffers events.
+
+`run.mjs /path/to/cerea-app --parity` runs `ParityRealTests` instead: the app's own engine and page
+models through files the assistant makes, artifacts, projects, knowledge, memory, skills, assistants,
+connectors, settings, shared links, the chat list, schedules and tools; with `--agent` too, coding
+sessions, files, git and a terminal. `CEREA_DOCUMENTS_PYTHON` names a Python with the checkout's
+`documents/` package (without it a stand-in answers, whose files are not real Office files). Signing in
+with an address without `/chat` is tried when the checkout also holds `build-chat/`, a build made with
+`APP_BASE=/chat`. Projects and knowledge bases go only so far: the harness has no Postgres.

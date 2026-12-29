@@ -16,11 +16,64 @@ final class PendingFile {
     var ready = false
     var cancelled = false
     var failed: LiveProblem?
+    /// Refused because too many uploads wait.
+    var refusedFull = false
     var thumbnail: Data?
     var task: Task<Void, Never>?
+    /// The upload this one is made to replace, let go once it is ready.
+    var replaces: String?
+    /// Put back into the box from a message that did not go.
+    var returned = false
 
     init(file: URL, name: String, type: String, size: Int, temporary: Bool) {
         self.file = file; self.name = name; self.type = type; self.size = size; self.temporary = temporary
+    }
+
+    /// Sends the file to `/uploads`, for chats and agent sessions alike.
+    func upload(client: CereaClient, pacing: Pacing, closed: @escaping @MainActor () -> Bool,
+                changed: @escaping @MainActor () -> Void, problem: @escaping @MainActor (any Error) -> LiveProblem) {
+        let attachment = self
+        task = Task {
+            let created: @Sendable (String) -> Void = { id in
+                Task { @MainActor in
+                    attachment.uploadID = id
+                    if attachment.cancelled { try? await client.cancelUpload(id) }
+                }
+            }
+            let progress: @Sendable (Int, Int) -> Void = { sent, _ in
+                Task { @MainActor in
+                    guard sent > attachment.sent else { return }
+                    attachment.sent = sent
+                    changed()
+                }
+            }
+            do {
+                var upload = try await client.upload(file: attachment.file, name: attachment.name, type: attachment.type,
+                                                     pacing: pacing, created: created, progress: progress)
+                // A document is read on the server before it can be sent.
+                var waits = 0
+                while upload.state.known == .processing || upload.state.known == .uploading {
+                    guard waits < 600 else { throw APIError(status: 0, code: Open(.unavailable)) }
+                    try await pacing.sleep(min(0.2 * Double(waits + 1), 1))
+                    upload = try await client.upload(upload.id)
+                    waits += 1
+                }
+                guard !closed(), !Task.isCancelled else { return }
+                attachment.uploadID = upload.id
+                if upload.state.known == .ready { attachment.ready = true }
+                else { attachment.failed = upload.error.map { .server($0.detail) } ?? .other }
+                changed()
+            } catch {
+                guard !closed(), !Task.isCancelled else { return }
+                attachment.refusedFull = (error as? APIError)?.code.known == .too_many_uploads
+                attachment.failed = problem(error)
+                changed()
+            }
+        }
+    }
+
+    var shown: LiveAttachment {
+        LiveAttachment(id: id, name: name, size: size, thumbnail: thumbnail, sent: ready ? nil : sent, failed: failed)
     }
 }
 
@@ -34,9 +87,17 @@ extension Account {
         set { if let chat = openChat { chat.attachments = newValue } else { draftAttachments = newValue } }
     }
 
-    var defaultModel: String? {
-        let known = Set(models.map(\.id) + customModels.map { "custom:" + $0.id })
-        if let chosen = draftModel, models.isEmpty || known.contains(chosen) { return chosen }
+    /// What the chat not yet started is made with: a link's model, else the user's own choice.
+    var defaultModel: String? { model(for: linkModel ?? draftModel) }
+
+    /// The same without the link's: for a chat the link did not ask for.
+    var savedModel: String? { model(for: draftModel) }
+
+    private func model(for chosen: String?) -> String? {
+        let known = Set(models.map(\.id) + customModels.map(\.id))
+        // One of the user's own that is not read yet, or could not be, is still the one chosen.
+        if let chosen, known.contains(chosen)
+            || (chosen.hasPrefix("custom:") ? !customModelsRead : models.isEmpty) { return chosen }
         return settings?.defaultModelId ?? models.first { $0.isDefault == true }?.id ?? models.first?.id
     }
 
@@ -44,7 +105,7 @@ extension Account {
 
     func efforts(of model: String?) -> [String] {
         guard let model else { return [] }
-        let base = customModels.first { "custom:" + $0.id == model }?.baseModelId ?? model
+        let base = customModels.first { $0.id == model }?.baseModelId ?? model
         return models.first { $0.id == base }?.abilities?.reasoningEfforts ?? []
     }
 
@@ -56,6 +117,7 @@ extension Account {
 
     func selectModel(_ id: String) {
         guard let chat = openChat, !chat.isNew else {
+            linkModel = nil
             draftModel = id
             engine.env.preferences.set(id, forKey: ChatEngine.Key.model)
             return changed()
@@ -65,6 +127,28 @@ extension Account {
         change(chat, patch, what: .model) { $0.model = id }
     }
 
+    /// The model a link asks for, for a chat not yet started. It is not saved as the user's choice.
+    /// False when the models are known and it is none of them.
+    func selectModel(fromLink id: String) -> Bool {
+        guard openChat == nil, !isUnavailable(id) else { return false }
+        linkModel = id
+        changed()
+        return true
+    }
+
+    /// Read, and not among them.
+    private func isUnavailable(_ id: String) -> Bool {
+        let known = models.contains { $0.id == id } || customModels.contains { $0.id == id }
+        return !known && (id.hasPrefix("custom:") ? customModelsRead : modelsRead)
+    }
+
+    /// Once the models arrive: a link's model that is none of them is dropped, and that is said.
+    func checkLinkModel() {
+        guard let id = linkModel, isUnavailable(id) else { return }
+        linkModel = nil
+        engine.show(.linkedModel, .other)
+    }
+
     func selectEffort(_ level: String) {
         guard let chat = openChat, !chat.isNew else { draftEffort = level; return changed() }
         var patch = ConversationPatch()
@@ -72,7 +156,7 @@ extension Account {
         change(chat, patch, what: .model) { $0.reasoningEffort = level }
     }
 
-    private func change(_ chat: Chat, _ patch: ConversationPatch, what: LiveNotice.What, shown: (inout Conversation) -> Void) {
+    func change(_ chat: Chat, _ patch: ConversationPatch, what: LiveNotice.What, shown: (inout Conversation) -> Void) {
         let before = chat.conversation
         if var next = chat.conversation { shown(&next); chat.conversation = next }
         changed()
@@ -117,7 +201,7 @@ extension Account {
                 revert()
                 // A computer's connector asks for a recent sign-in first.
                 if case .reauthRequired(let renewal)? = error as? SignInError {
-                    engine.renew(renewal) { [weak self] in self?.engine.account?.setConnector(id, on) }
+                    engine.renew(renewal) { [weak self] done in if done { self?.engine.account?.setConnector(id, on) } }
                 } else {
                     engine.show(.connector, engine.problem(error))
                 }
@@ -129,57 +213,56 @@ extension Account {
 
     // MARK: Attachments
 
-    func attach(_ files: [(url: URL, type: String)], temporary: Bool = false) {
+    func attach(_ files: [(url: URL, type: String)], temporary: Bool = false, to chat: Chat? = nil) {
         for (url, type) in files {
-            let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? nil
-            let attachment = PendingFile(file: url, name: url.lastPathComponent, type: type, size: size ?? 0, temporary: temporary)
-            if type.hasPrefix("image/"), let size, size <= 4 << 20 { attachment.thumbnail = try? Data(contentsOf: url) }
-            if size == nil { attachment.failed = .other }
-            else if let size, let limit = me?.limits?.maxAttachmentBytes, size > limit { attachment.failed = .tooLarge }
-            attachments.append(attachment)
+            let attachment = attachment(url, type, temporary: temporary)
+            if let chat { chat.attachments.append(attachment) } else { attachments.append(attachment) }
             if attachment.failed == nil { upload(attachment) }
         }
         changed()
     }
 
-    private func upload(_ attachment: PendingFile) {
-        let client = client, pacing = pacing
-        attachment.task = Task { [weak self] in
-            let created: @Sendable (String) -> Void = { id in
-                Task { @MainActor in
-                    attachment.uploadID = id
-                    if attachment.cancelled { try? await client.cancelUpload(id) }
-                }
-            }
-            let progress: @Sendable (Int, Int) -> Void = { sent, _ in
-                Task { @MainActor in
-                    guard sent > attachment.sent else { return }
-                    attachment.sent = sent
-                    self?.changed()
-                }
-            }
-            do {
-                var upload = try await client.upload(file: attachment.file, name: attachment.name, type: attachment.type,
-                                                     pacing: pacing, created: created, progress: progress)
-                // A document is read on the server before it can be sent.
-                var waits = 0
-                while upload.state.known == .processing || upload.state.known == .uploading {
-                    guard waits < 600 else { throw APIError(status: 0, code: Open(.unavailable)) }
-                    try await pacing.sleep(min(0.2 * Double(waits + 1), 1))
-                    upload = try await client.upload(upload.id)
-                    waits += 1
-                }
-                guard let self, !closed, !Task.isCancelled else { return }
-                attachment.uploadID = upload.id
-                if upload.state.known == .ready { attachment.ready = true }
-                else { attachment.failed = upload.error.map { .server($0.detail) } ?? .other }
-                changed()
-            } catch {
-                guard let self, !closed, !Task.isCancelled else { return }
-                attachment.failed = engine.problem(error)
-                changed()
-            }
-        }
+    /// A file for a box, not yet uploaded.
+    func attachment(_ url: URL, _ type: String, temporary: Bool) -> PendingFile {
+        let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? nil
+        let attachment = PendingFile(file: url, name: url.lastPathComponent, type: type, size: size ?? 0, temporary: temporary)
+        if type.hasPrefix("image/"), let size, size <= 4 << 20 { attachment.thumbnail = try? Data(contentsOf: url) }
+        if size == nil { attachment.failed = .other }
+        else if let size, let limit = me?.limits?.maxAttachmentBytes, size > limit { attachment.failed = .tooLarge }
+        return attachment
+    }
+
+    func upload(_ attachment: PendingFile) {
+        freeHalfMade(attachment)
+        attachment.failed = nil
+        attachment.refusedFull = false
+        attachment.upload(client: client, pacing: pacing, closed: { [weak self] in self?.closed ?? true },
+                          changed: { [weak self, weak attachment] in
+                              if let attachment, attachment.failed != nil {
+                                  self?.freeHalfMade(attachment)
+                                  // The one it is to replace makes room.
+                                  if attachment.refusedFull, let old = attachment.replaces, let self {
+                                      attachment.replaces = nil
+                                      Task { [weak self] in
+                                          try? await self?.client.cancelUpload(old)
+                                          if let self, !closed, !attachment.cancelled { upload(attachment) }
+                                      }
+                                  }
+                              }
+                              if let attachment, attachment.ready, let old = attachment.replaces {
+                                  attachment.replaces = nil
+                                  Task { [client = self?.client] in try? await client?.cancelUpload(old) }
+                              }
+                              self?.changed()
+                          },
+                          problem: { [weak self] in self?.engine.problem($0) ?? .other })
+    }
+
+    /// An upload that did not get through is not left on the server, where it counts.
+    private func freeHalfMade(_ attachment: PendingFile) {
+        guard let half = attachment.uploadID, !attachment.ready else { return }
+        attachment.uploadID = nil
+        Task { [client] in try? await client.cancelUpload(half) }
     }
 
     func removeAttachment(_ id: String) {
@@ -188,7 +271,7 @@ extension Account {
         found.cancelled = true
         found.task?.cancel()
         discard(found)
-        if let upload = found.uploadID {
+        for upload in [found.uploadID, found.replaces].compactMap({ $0 }) {
             Task { [client] in try? await client.cancelUpload(upload) }
         }
         changed()
@@ -206,37 +289,57 @@ extension Account {
     }
 
     /// False when nothing was taken: the app keeps what was typed.
+    /// `bare`: words the app wrote itself. What the user is still putting together stays for their
+    /// next message.
     @discardableResult
-    func send(_ text: String) -> Bool {
-        let held = attachments
-        guard !streaming, held.allSatisfy(\.ready), !text.isEmpty || !held.isEmpty else { return false }
+    func send(_ text: String, bare: Bool = false) -> Bool {
+        let held = bare ? [] : attachments
+        guard held.allSatisfy(\.ready), !text.isEmpty || !held.isEmpty else { return false }
+        if let open = openChat, queuesOnServer {
+            // "Stop and send" is under way: nothing goes ahead of it.
+            if open.stopSending != nil, !bare { return false }
+            // Stopped here and not over yet: this goes once it is, not into the queue, which Stop holds.
+            if open.stopPending, streaming { return !bare && stopAndSend(text) }
+            if queuesBehind(open, bare: bare) { return queue(text, held, bare: bare, in: open) }
+        }
+        guard !streaming else { return false }
         let chat: Chat
         if let open = openChat {
             // What it would follow is not known yet.
             guard open.loaded else { return false }
             chat = open
-            chat.attachments = []
+            if !bare { chat.attachments = []; chat.returned = [] }
         } else {
-            draftAttachments = []
+            if !bare { draftAttachments = [] }
             chat = Chat(id: "new-" + UUID().uuidString, isNew: true)
             chat.loaded = true
             chat.newTitle = String(text.prefix(60))
             chats[chat.id] = chat
             openID = chat.id
         }
+        post(text, held, to: chat, bare: bare)
+        return true
+    }
+
+    /// Sends `text` with the files `held`, which are out of the box already.
+    func post(_ text: String, _ held: [PendingFile], to chat: Chat, bare: Bool = false) {
         chat.moves += 1
-        let message = OutgoingMessage(conversationID: chat.id, text: text, parentID: chat.path.last?.id,
+        var message = OutgoingMessage(conversationID: chat.id, text: text, parentID: chat.path.last?.id,
                                       uploadIDs: held.compactMap(\.uploadID))
+        if !bare {
+            // Spoken before the chat was started ("") or in this one.
+            message.dictated = dictatedIn == chat.id || chat.isNew && dictatedIn == ""
+            dictatedIn = nil
+        }
         let files = held.map {
             MessageFile(fileId: nil, versionId: nil, name: $0.name, mime: $0.type, size: $0.size, available: nil,
                         withheld: nil, pages: nil, durationSeconds: nil, extractionError: nil)
         }
         held.forEach(discard)
         add(PendingSend(message: message, files: files), to: chat)
-        return true
     }
 
-    private func add(_ send: PendingSend, to chat: Chat) {
+    func add(_ send: PendingSend, to chat: Chat) {
         var send = send
         if send.order == 0 { sends += 1; send.order = sends }
         chat.pending[send.message.replyID] = send
@@ -270,18 +373,44 @@ extension Account {
         return message
     }
 
-    /// Asks a reply again, or sends again what was not sent.
-    func retry(_ id: String) {
+    /// Asks a reply again, or sends again what was not sent. With `model` or `effort` the chat is
+    /// changed for it, and changed back if the reply is not taken.
+    func retry(_ id: String, model: String? = nil, effort: String? = nil) {
         guard let chat = openChat, !streaming else { return }
         if let (reply, send) = chat.pending.first(where: { $0.key == id || $0.value.message.messageID == id }) {
             guard send.problem != nil, send.task == nil else { return }
+            if let model { selectModel(model) }
+            if let effort { selectEffort(effort) }
             return resend(chat, reply, text: nil)
         }
         guard let original = chat.tree[id], original.role.known == .assistant else { return }
         let message = OutgoingMessage(conversationID: chat.id, text: "", parentID: original.parentId, mode: .retry,
                                       targetID: id)
+        var send = PendingSend(message: message)
+        if let model, model != chat.conversation?.model {
+            send.modelBefore = chat.conversation?.model
+            selectModel(model)
+        }
+        if let effort, effort != chat.conversation?.reasoningEffort {
+            send.effortBefore = .some(chat.conversation?.reasoningEffort)
+            selectEffort(effort)
+        }
         chat.moves += 1
-        add(PendingSend(message: message), to: chat)
+        add(send, to: chat)
+    }
+
+    /// The model and effort of a "Try Again" that was not taken, as they were.
+    private func restore(_ chat: Chat, _ send: PendingSend) {
+        if let model = send.modelBefore, chat.conversation?.model != model {
+            var patch = ConversationPatch()
+            patch.setModel(model)
+            change(chat, patch, what: .model) { $0.model = model }
+        }
+        if let effort = send.effortBefore, chat.conversation?.reasoningEffort != effort {
+            var patch = ConversationPatch()
+            patch.setReasoningEffort(effort)
+            change(chat, patch, what: .model) { $0.reasoningEffort = effort }
+        }
     }
 
     /// Sends again what did not get through, with new words when `text` is given. Where the server
@@ -405,6 +534,8 @@ extension Account {
                     chat.tree.insert([held])
                 }
                 if stop { self.stop(chat, sent.replyID) }
+                // What waited for this send to be taken goes now.
+                pumpWaiting(chat)
                 follow(chat)
                 refresh(chat)
                 refreshList()
@@ -432,6 +563,14 @@ extension Account {
 
     /// The new chat on the server, with the choices made for it. Nil when it is made.
     private func make(_ chat: Chat) async -> LiveProblem? {
+        // Written before the choices were read, just after signing in: with the user's own model, not a guess.
+        let wanted = linkModel ?? draftModel
+        let custom = wanted?.hasPrefix("custom:") == true
+        if wanted == nil || custom || !models.isEmpty,
+           models.isEmpty || settings == nil || custom && !customModelsRead {
+            if let problem = await readModels() { return problem }
+        }
+        let linked = linkModel
         guard let model = defaultModel else {
             engine.show(.model, .other)
             return .other
@@ -439,11 +578,16 @@ extension Account {
         let key = chat.createKey
         chat.creating = true
         defer { chat.creating = false }
-        var result = await attempt({ try await self.client.createConversation(model: model, idempotencyKey: key) })
-        // Deleted, and the answer was lost: the same key finds it.
-        if chat.deleted, case .failure(let error) = result, Self.mayHaveArrived(error) {
-            result = await attempt({ try await self.client.createConversation(model: model, idempotencyKey: key) })
+        // What the chat is made with. A choice changed while it is being made is applied afterwards.
+        let knowledge = draftKnowledge.map(\.id), approval = draftApproval
+        let search = draftWebSearch, effort = draftEffort, chosen = knowledgeChoices
+        func create() async -> Result<Conversation, any Error>? {
+            await attempt({ try await self.client.createConversation(model: model, knowledgeBaseIDs: knowledge,
+                                                                     toolApproval: approval, idempotencyKey: key) })
         }
+        var result = await create()
+        // Deleted, and the answer was lost: the same key finds it.
+        if chat.deleted, case .failure(let error) = result, Self.mayHaveArrived(error) { result = await create() }
         switch result {
         case .success(var conversation):
             if chat.deleted {
@@ -453,9 +597,16 @@ extension Account {
                 refreshList()
                 return .gone
             }
-            if let level = draftEffort, efforts(of: model).contains(level) {
+            if let level = effort, efforts(of: model).contains(level) {
                 var patch = ConversationPatch()
                 patch.setReasoningEffort(level)
+                if case .success(let changed) = await attempt({ try await self.client.change(conversation: conversation.id, patch) }) {
+                    conversation = changed
+                }
+            }
+            if let on = search {
+                var patch = ConversationPatch()
+                patch.setWebSearch(on)
                 if case .success(let changed) = await attempt({ try await self.client.change(conversation: conversation.id, patch) }) {
                     conversation = changed
                 }
@@ -471,10 +622,30 @@ extension Account {
             chat.conversation = conversation
             chats[old] = nil
             chats[chat.id] = chat
-            if openID == old { openID = chat.id }
+            madeAs[old] = chat.id
+            if dictatedIn == old { dictatedIn = chat.id }
+            let shown = openID == old
+            if shown { openID = chat.id }
             engine.env.chatMade(old, chat.id)
             // Deleted while the choices were being set.
-            if chat.deleted { delete(chat.id); return .gone }
+            if chat.deleted { delete(chat.id, sessions: .nothing); return .gone }
+            // Still on this chat: what was chosen since it was sent is this chat's. Elsewhere the
+            // choices are of what is composed there now, and only those this chat took go.
+            if shown {
+                if let policy = draftApproval, policy != approval { setApproval(policy) }
+                if let on = draftWebSearch, on != search { setWebSearch(on) }
+                // By the count: the list is also emptied when another new chat has taken it.
+                if knowledgeChoices != chosen { setKnowledge(draftKnowledge) }
+                if draftEffort != effort {
+                    if let level = draftEffort { selectEffort(level) } else { defaultEffort() }
+                }
+                if let other = defaultModel, other != model { selectModel(other) }
+            }
+            if shown || draftApproval == approval { draftApproval = nil }
+            if shown || draftWebSearch == search { draftWebSearch = nil }
+            if shown || draftKnowledge.map(\.id) == knowledge { draftKnowledge = [] }
+            // The link's model has gone into its chat.
+            if linkModel == linked { linkModel = nil }
             return nil
         case .failure(let error):
             return engine.problem(error)
@@ -491,6 +662,8 @@ extension Account {
             // Nothing of the user's to keep.
             chat.pending[reply] = nil
             engine.show(.answer, problem)
+            // Unless the server may have taken it: then the reply may be written by the new one.
+            if !uncertain { restore(chat, send) }
         } else {
             send.problem = problem
             send.uncertain = send.uncertain || uncertain
@@ -499,6 +672,7 @@ extension Account {
             chat.pending[reply] = send
         }
         if problem == .replyRunning { refresh(chat) }
+        pumpWaiting(chat)
         changed()
     }
 
@@ -509,6 +683,7 @@ extension Account {
 
     func stopReply() {
         guard let chat = openChat else { return }
+        stoppingWaiting(chat)
         var asked = false
         for (reply, send) in chat.pending where send.problem == nil {
             chat.pending[reply]?.stopRequested = true
@@ -543,6 +718,7 @@ extension Account {
     }
 
     private func stop(_ chat: Chat, _ message: String) {
+        chat.stopping.insert(message)
         // Only what has been shown is kept.
         let seen = chat.tree[message]?.eventNumber
         Task { [weak self] in
@@ -550,8 +726,11 @@ extension Account {
             switch await attempt({ try await self.client.stopReply(conversation: chat.id, message: message, lastEvent: seen) }) {
             case .success:
                 // The follower hears the end; without one, the chat is read again.
-                if chat.followers[message] == nil { refresh(chat) }
-            case .failure(let error): engine.show(.stop, engine.problem(error))
+                // What waited is held now: it is read, to come back to the box.
+                if chat.followers[message] == nil || !chat.waiting.isEmpty { refresh(chat) }
+            case .failure(let error):
+                chat.stopping.remove(message)
+                engine.show(.stop, engine.problem(error))
             case nil: return
             }
         }
@@ -559,10 +738,11 @@ extension Account {
 
     /// What was written and has not arrived, oldest first. Nil id: the new chat.
     func unsentTexts() -> [UnsentText] {
-        chats.values.flatMap { chat in chat.pending.values.map { (chat, $0) } }
+        let queued = chats.sorted { $0.key < $1.key }.flatMap { waitingTexts($0.value) } + leftover()
+        return chats.values.flatMap { chat in chat.pending.values.map { (chat, $0) } }
             .filter { $0.1.message.mode != .retry && !$0.1.message.text.isEmpty }
             .sorted { $0.1.order < $1.1.order }
-            .map { UnsentText(chatID: $0.0.isNew ? nil : $0.0.id, text: $0.1.message.text) }
+            .map { UnsentText(chatID: $0.0.isNew ? nil : $0.0.id, text: $0.1.message.text) } + queued
     }
 
     // MARK: Approvals
@@ -635,7 +815,7 @@ extension Account {
             switch await attempt(call) {
             case .success(let conversation):
                 chats[id]?.conversation = conversation
-                refreshList()
+                chatsChanged()
             case .failure(let error):
                 if let before, let i = rows.firstIndex(where: { $0.id == id }) { rows[i] = before }
                 engine.show(what, engine.problem(error))
@@ -645,10 +825,12 @@ extension Account {
         }
     }
 
-    func delete(_ id: String) {
+    /// `deleted` is told once the chat is really gone.
+    func delete(_ id: String, sessions: SessionsDecision, deleted: @escaping () -> Void = {}) {
         let chat = chats[id]
         let before = rows
         if openID == id { openID = nil }
+        deletingHere.insert(id)
         rows.removeAll { $0.id == id }
         searchResults?.removeAll { $0.id == id }
         if let chat, chat.isNew {
@@ -656,22 +838,42 @@ extension Account {
             chats[id] = nil
             // A chat being created is left to finish, and then deleted on the server.
             if !chat.creating { chat.cancel() }
+            deleted()
             return changed()
         }
         chat?.stopFollowing()
+        let going = sessions.going(chats: [id])
+        engine.agents?.hide(going)
         changed()
+        func restore() {
+            deletingHere.remove(id)
+            if !rows.contains(where: { $0.id == id }), let row = before.first(where: { $0.id == id }) { rows.insert(row, at: 0) }
+            refreshList()
+        }
         Task { [weak self] in
             guard let self else { return }
-            switch await attempt({ try await self.client.delete(conversation: id) }) {
+            switch await attempt({ try await self.client.delete(conversation: id, agents: sessions.agents) }) {
             case .success:
                 chats.removeValue(forKey: id)?.cancel()
-                refreshList()
+                engine.agents?.settle(going, deleted: true, unlisted: sessions.unlisted)
+                deleted()
+                chatsChanged()
             case .failure(let error):
-                let problem = engine.problem(error)
-                if problem != .gone {
-                    if !rows.contains(where: { $0.id == id }), let row = before.first(where: { $0.id == id }) { rows.insert(row, at: 0) }
-                    engine.show(.delete, problem)
-                    refreshList()
+                engine.agents?.settle(going, deleted: false)
+                if case .reauthRequired(let renewal)? = error as? SignInError {
+                    restore()
+                    // Sessions go only with a sign-in of the last days.
+                    engine.renew(renewal) { [weak self] done in
+                        if done { self?.engine.account?.delete(id, sessions: sessions, deleted: deleted) }
+                    }
+                } else {
+                    let problem = engine.problem(error)
+                    if problem != .gone {
+                        restore()
+                        engine.show(.delete, problem)
+                    } else {
+                        deleted()
+                    }
                 }
             case nil: return
             }

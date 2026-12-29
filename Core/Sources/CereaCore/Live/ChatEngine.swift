@@ -12,10 +12,8 @@ public protocol LivePreferences: AnyObject {
 
 /// The system, as far as the engine needs it.
 public struct LiveEnvironment {
-    /// Where the tokens (and certificate pins) are kept (a directory of its own under it).
+    /// Where the tokens are kept (a directory of its own under it).
     public var directory: String
-    /// When set on Apple platforms, OAuth tokens are stored in the system Keychain under this service name.
-    public var keychainService: String? = nil
     /// Downloads made to open a file.
     public var downloads: String
     /// Pasted pictures, kept until they are sent.
@@ -24,8 +22,18 @@ public struct LiveEnvironment {
     public var quarantine: @MainActor (URL) throws -> Void = { _ in }
     /// Words that did not arrive, when the sign-in ends.
     public var returnUnsent: @MainActor ([UnsentText]) -> Void = { _ in }
+    /// A waiting message that was taken back: its text goes into the chat's box, after what is
+    /// there, also where the box already holds the same words. Nil: as `returnUnsent`.
+    public var takenBack: (@MainActor (UnsentText) -> Void)? = nil
+    /// Words that only this device may have, the whole of them each time they change: saved, so
+    /// that they are there again after the app ends badly.
+    public var keepUnsent: @MainActor ([UnsentText]) -> Void = { _ in }
     /// A new chat got its id on the server.
     public var chatMade: @MainActor (_ was: String, _ id: String) -> Void = { _, _ in }
+    /// A chat was deleted elsewhere: what is typed for it goes to the new chat's box.
+    public var chatLost: @MainActor (_ id: String) -> Void = { _ in }
+    /// What `keepUnsent` last saved for this account, with a message's id.
+    public var savedUnsent: @MainActor (_ account: String) -> [UnsentText] = { _ in [] }
     /// The account was left: what the system still shows of it goes.
     public var forgetAccount: @MainActor () -> Void = {}
     var thumbnailBytes = 32 * 1024 * 1024
@@ -38,6 +46,10 @@ public struct LiveEnvironment {
     /// Why a server did not answer, when the system can tell (a certificate it does not trust).
     public var diagnose: @Sendable (String) async -> LiveSetupProblem? = { _ in nil }
     public var pacing: Pacing = .real
+    /// Where this device is, asked only while the user's setting says to share it.
+    public var deviceLocation: (@MainActor () async -> DeviceLocation?)? = nil
+    /// The user no longer sends where this device is: what was read of it is dropped.
+    public var forgetLocation: @MainActor () -> Void = {}
 
     public init(directory: String, downloads: String, deviceName: String, preferences: any LivePreferences,
                 openBrowser: @escaping @MainActor (URL) -> Void) {
@@ -78,8 +90,43 @@ public final class ChatEngine {
     private var dismissedCertificate: String?
     var listener: LoopbackReturn?
     var browserURL: URL?
-    /// What to do again once a recent sign-in is done.
-    var afterRenewal: (() -> Void)?
+    /// Who waits for a recent sign-in: told true once it is done, false when it will not be.
+    var afterRenewal: ((Bool) -> Void)?
+
+    /// This computer: told who is signed in, and of the feed's news about computers and connectors.
+    public var computer: ComputerEngine? {
+        didSet { tellComputer() }
+    }
+
+    func tellComputer() {
+        computer?.setAccount(account.map { ComputerAccount(client: $0.client, key: $0.key) })
+    }
+
+    /// The coding agents on the user's computers: told who is signed in, and of the feed's news.
+    public var agents: AgentsEngine? {
+        didSet {
+            agents?.signInEnded = { [weak self] in self?.signInEnded() }
+            agents?.setActive(appActive)
+            tellAgents()
+        }
+    }
+
+    func tellAgents() {
+        agents?.setAccount(account.map { AgentsAccount(client: $0.client, key: $0.key) })
+    }
+
+    /// "Sign in again" on the agent screens: the server wants a recent sign-in there.
+    public func signInForAgents() {
+        guard let wanted = agents?.reauthentication else { return }
+        // What goes on afterwards is done for every recent sign-in.
+        renew(wanted) { _ in }
+    }
+
+    /// "Sign in again" on This computer: the server wants a recent sign-in there.
+    public func signInForComputer() {
+        guard let wanted = computer?.reauthentication else { return }
+        renew(wanted) { [weak self] done in if done { self?.computer?.signedInAgain() } }
+    }
 
     public init(environment: LiveEnvironment) {
         env = environment
@@ -102,13 +149,7 @@ public final class ChatEngine {
         return text
     }
 
-    var tokens: TokenStore {
-        let dir = env.directory + "/sign-in"
-        if let service = env.keychainService {
-            return TokenStore(directory: dir, keychainService: service)
-        }
-        return TokenStore(directory: dir)
-    }
+    var tokens: TokenStore { TokenStore(directory: env.directory + "/sign-in") }
 
     func changed() {
         guard !changeScheduled else { return }
@@ -163,6 +204,8 @@ public final class ChatEngine {
         }
         changingServer = false
         if account?.session !== session {
+            // Agent sessions keep theirs while the account is the same.
+            if let account { handOver(account.unsentTexts()) }
             account?.close()
             account = Account(session: session, engine: self)
         }
@@ -173,6 +216,8 @@ public final class ChatEngine {
         if let held = try? await session.signedInAccount() { apply(held) }
         phase = .signedIn
         reached = true
+        tellComputer()
+        tellAgents()
         changed()
         account.load()
     }
@@ -187,8 +232,15 @@ public final class ChatEngine {
             wipe()
         }
         env.preferences.set(key, forKey: Key.account)
-        account.key = key
+        if account.key != key {
+            account.key = key
+            tellComputer()
+            tellAgents()
+        }
     }
+
+    /// Nil when nobody is signed in. Another one after each sign-in.
+    public var pages: PageContext? { account?.pages }
 
     // MARK: Signing in
 
@@ -211,6 +263,8 @@ public final class ChatEngine {
 
     func signIn(_ typed: String, replacingAccount: Bool, renewing: Reauthentication?) {
         stopSignIn()
+        // Another sign-in than a renewal: what waited for one is not done.
+        if renewing == nil { endRenewal(false) }
         var setup = LiveSetup(address: typed, checking: true)
         if renewing == nil { phase = .setup(setup) }
         changed()
@@ -218,11 +272,17 @@ public final class ChatEngine {
         signInTask = Task {
             var session: SignInSession?
             do {
-                let made = try env.session(typed, tokens)
+                var made = try env.session(typed, tokens)
                 session = made
                 watch(made)
                 if let at = Self.place(made.server.absoluteString) { _ = made.trust.takeRefusal(host: at.host, port: at.port) }
-                _ = try await made.discovery()
+                do {
+                    _ = try await made.discovery()
+                } catch let error as SignInError where renewing == nil && Self.answersElsewhere(error) {
+                    guard let found = try await elsewhere(made.server) else { throw error }
+                    made = found
+                    session = found
+                }
                 try Task.checkCancellation()
                 let listener = try LoopbackReturn()
                 self.listener = listener
@@ -244,16 +304,19 @@ public final class ChatEngine {
                     wipe()
                 }
                 await enter(made)
-                let again = afterRenewal
-                afterRenewal = nil
-                again?()
+                if renewing != nil, let agents {
+                    agents.signedInAgain()
+                    // The feed says nothing more of agents until it is opened anew.
+                    account?.restartFeed()
+                }
+                endRenewal(true)
             } catch {
                 if Task.isCancelled { return }
                 if let error = error as? SignInError, case .renewalNotPossible = error {
                     return signIn(typed, replacingAccount: false, renewing: nil)
                 }
                 if renewing != nil, account != nil {
-                    afterRenewal = nil
+                    endRenewal(false)
                     phase = .signedIn
                     if let error = error as? SignInError, case .cancelled = error {} else { show(.connector, problem(error)) }
                     return changed()
@@ -279,6 +342,42 @@ public final class ChatEngine {
                 changed()
             }
         }
+    }
+
+    /// Something answered there, and it is not a Cerea at this address.
+    private static func answersElsewhere(_ error: SignInError) -> Bool {
+        switch error {
+        case .noPublicAPI, .serverRedirected, .issuerMismatch, .unsafeAddress: true
+        default: false
+        }
+    }
+
+    /// Where Cerea can be on the server that was typed: it is served under `/chat` unless it was set
+    /// up otherwise, and a user can paste the address of any of its pages.
+    static func otherAddresses(_ server: URL) -> [String] {
+        let typed = server.absoluteString, origin = Server.origin(of: server)
+        var out: [String] = []
+        for address in [typed.hasSuffix("/chat") ? origin : typed + "/chat", origin + "/chat", origin]
+        where address != typed && !out.contains(address) { out.append(address) }
+        return out
+    }
+
+    /// The same server's Cerea under another path: only one that names that very address as its own.
+    private func elsewhere(_ server: URL) async throws -> SignInSession? {
+        var reason: (any Error)?
+        for address in Self.otherAddresses(server) {
+            guard let session = try? env.session(address, tokens) else { continue }
+            do {
+                _ = try await session.discovery()
+                return session
+            } catch {
+                try Task.checkCancellation()
+                // Cerea may be there and not answer, or need an update: that says more than "not Cerea".
+                if reason == nil, (error as? SignInError).map(Self.answersElsewhere) != true { reason = error }
+            }
+        }
+        if let reason { throw reason }
+        return nil
     }
 
     static func setupProblem(_ error: any Error) -> LiveSetupProblem {
@@ -365,7 +464,7 @@ public final class ChatEngine {
 
     public func cancelSignIn() {
         stopSignIn()
-        afterRenewal = nil
+        endRenewal(false)
         if account != nil { phase = .signedIn }
         else if case .signingIn(let server) = phase { phase = .setup(LiveSetup(address: server)) }
         changed()
@@ -378,6 +477,7 @@ public final class ChatEngine {
     /// "Change Server": the sign-in here is kept until another one is made.
     public func changeServer() {
         stopSignIn()
+        endRenewal(false)
         changingServer = true
         phase = .setup(LiveSetup(address: accountInfo.server))
         changed()
@@ -386,6 +486,7 @@ public final class ChatEngine {
     /// Leaves the address screen, or gives up on an address being checked.
     public func cancelSetup() {
         stopSignIn()
+        endRenewal(false)
         changingServer = false
         if case .setup(let setup) = phase, let certificate = setup.certificate { dismissedCertificate = certificate.fingerprint }
         if account != nil {
@@ -452,9 +553,24 @@ public final class ChatEngine {
         env.forgetAccount()
     }
 
-    private func dropAccount() {
+    /// The words of an account that is closed go back to their boxes. Those the server may hold are
+    /// kept with their ids instead, for the next sign-in to ask about; they are returned.
+    @discardableResult
+    private func handOver(_ unsent: [UnsentText]) -> [UnsentText] {
+        let loose = unsent.filter { $0.messageID == nil }
+        let named = unsent.filter { $0.messageID != nil }
+        if !loose.isEmpty { env.returnUnsent(loose) }
+        env.keepUnsent(named)
+        return named
+    }
+
+    private func dropAccount(keeping: [UnsentText] = []) {
+        endRenewal(false)
         account?.close()
         account = nil
+        env.keepUnsent(keeping)
+        tellComputer()
+        tellAgents()
         accountInfo = LiveAccount()
         notice = nil
         reached = true
@@ -465,18 +581,23 @@ public final class ChatEngine {
     func signInEnded() {
         guard let account else { return }
         let address = accountInfo.server
-        let unsent = account.unsentTexts()
-        if !unsent.isEmpty { env.returnUnsent(unsent) }
-        dropAccount()
+        dropAccount(keeping: handOver(unsentTexts()))
         env.preferences.set(nil, forKey: Key.signedIn)
         phase = .setup(LiveSetup(address: address, problem: .signInEnded))
         changed()
     }
 
-    func renew(_ reauthentication: Reauthentication, then again: @escaping () -> Void) {
-        guard let session = account?.session else { return }
-        afterRenewal = again
+    /// One sign-in serves all who wait for one.
+    func renew(_ reauthentication: Reauthentication, then again: @escaping (Bool) -> Void) {
+        guard let session = account?.session else { return again(false) }
+        if let before = afterRenewal { afterRenewal = { before($0); again($0) } } else { afterRenewal = again }
         signIn(session.server.absoluteString, replacingAccount: false, renewing: reauthentication)
+    }
+
+    private func endRenewal(_ done: Bool) {
+        let waiting = afterRenewal
+        afterRenewal = nil
+        waiting?(done)
     }
 
     // MARK: Problems
@@ -499,6 +620,10 @@ public final class ChatEngine {
             }
         }
         guard let error = error as? APIError else { return .other }
+        return Self.problem(of: error)
+    }
+
+    nonisolated static func problem(of error: APIError) -> LiveProblem {
         switch error.code.known {
         case .model_gone: return .modelGone
         case .message_not_found: return .chatChanged
@@ -511,7 +636,9 @@ public final class ChatEngine {
         case .file_withheld: return .fileWithheld
         case .already_answered, .no_longer_waiting: return .alreadyAnswered
         default:
-            if [502, 503, 504].contains(error.status) { return .offline }
+            // A proxy's answer has no words: that is no connection. Where the server says what failed
+            // (its document service, its knowledge store), its words are shown.
+            if [502, 503, 504].contains(error.status), error.detail.isEmpty { return .offline }
             return error.detail.isEmpty ? .other : .server(error.detail)
         }
     }
@@ -533,14 +660,24 @@ public final class ChatEngine {
     /// The app came to the front or left it.
     public func setActive(_ active: Bool) {
         appActive = active
-        if active { account?.refreshShown() }
+        agents?.setActive(active)
+        if active {
+            // What stopped while the user was away goes on.
+            account?.changed()
+            account?.refreshShown()
+            account?.nudgeWaiting()
+        }
     }
 
     public func setNetwork(up: Bool) {
         guard up != networkUp else { return }
         networkUp = up
         // Asleep, the wake reconnects.
-        if up, !suspended { retryNow() }
+        if up, !suspended {
+            account?.nudgeWaiting()
+            retryNow()
+            agents?.reload()
+        }
         changed()
     }
 
@@ -548,24 +685,30 @@ public final class ChatEngine {
     public func networkChanged() {
         guard !suspended else { return }
         account?.stopStreams()
+        account?.nudgeWaiting()
         retryNow()
+        agents?.networkChanged()
     }
 
     /// Before sleep: the streams are dropped rather than left to time out.
     public func suspend() {
         suspended = true
         account?.stopStreams()
+        agents?.suspend()
     }
 
     public func resume() {
         guard suspended else { return }
         suspended = false
+        account?.nudgeWaiting()
         retryNow()
+        agents?.resume()
     }
 
     public func reload() {
         dismissedCertificate = nil
         retryNow()
+        agents?.reload()
     }
 
     func retryNow() {
@@ -581,6 +724,9 @@ public final class ChatEngine {
     public var accountKey: String { account?.key ?? "" }
 
     // MARK: State
+
+    /// The chat that `state` would show, without building it.
+    public var openChatID: String? { account?.openChat?.id }
 
     public var state: LiveState {
         var out = LiveState()

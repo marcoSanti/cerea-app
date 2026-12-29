@@ -18,6 +18,10 @@ public struct CereaClient: Sendable {
     public let session: SignInSession
     /// Shared by the copies of this value, so by the followers of one client.
     let replyStreams = StreamPlaces()
+    #if DEBUG
+    /// For the app's pictures: answers in place of a server.
+    var stand: (@Sendable (_ method: String, _ path: String, _ query: [String: String]) -> (status: Int, body: String))?
+    #endif
 
     public init(session: SignInSession) { self.session = session }
 
@@ -29,6 +33,8 @@ public struct CereaClient: Sendable {
         var body: Data?
         var headers: [String: String] = [:]
         var timeout: TimeInterval = 60
+        /// Answered once: never repeated behind the caller's back.
+        var alone = false
     }
 
     func request(_ call: Call) async throws -> URLRequest {
@@ -48,6 +54,8 @@ public struct CereaClient: Sendable {
         var request = URLRequest(url: url)
         request.httpMethod = call.method
         request.timeoutInterval = call.timeout
+        // The words the server writes, such as an approval's, are in the app's language, not the Mac's.
+        request.setValue(Bundle.main.preferredLocalizations.first ?? "en", forHTTPHeaderField: "Accept-Language")
         for (name, value) in call.headers { request.setValue(value, forHTTPHeaderField: name) }
         if let body = call.body {
             request.httpBody = body
@@ -59,15 +67,37 @@ public struct CereaClient: Sendable {
     /// Sends and refuses what the server refused.
     @discardableResult
     func perform(_ call: Call) async throws -> (Data, HTTPURLResponse) {
-        let (data, response) = try await session.send(try await request(call))
+        #if DEBUG
+        if let stand { return try standing(stand, call) }
+        #endif
+        let (data, response) = try await session.send(try await request(call), alone: call.alone)
         guard response.statusCode < 400 else {
             throw APIError.from(status: response.statusCode, data: data, retryAfter: retryAfter(response))
         }
         return (data, response)
     }
 
+    #if DEBUG
+    private func standing(_ stand: @Sendable (String, String, [String: String]) -> (status: Int, body: String),
+                          _ call: Call) throws -> (Data, HTTPURLResponse) {
+        var query: [String: String] = [:]
+        for (name, value) in call.query { query[name] = value }
+        let answer = stand(call.method, call.path.joined(separator: "/"), query)
+        let data = Data(answer.body.utf8)
+        guard let response = HTTPURLResponse(url: session.server, statusCode: answer.status, httpVersion: nil,
+                                             headerFields: nil) else { throw SignInError.unsafeAddress }
+        guard answer.status < 400 else { throw APIError.from(status: answer.status, data: data, retryAfter: nil) }
+        return (data, response)
+    }
+    #endif
+
     func decode<T: Decodable>(_ call: Call) async throws -> T {
         let (data, response) = try await perform(call)
+        #if DEBUG
+        let timed = call.path.last == "messages"
+        if timed { OpeningHooks.mark?("answer") }
+        defer { if timed { OpeningHooks.mark?("decoded") } }
+        #endif
         // A decoding error can quote what it read, so it is not passed on.
         guard let value = try? decodeJSON(T.self, from: data) else {
             throw APIError.unreadable(status: response.statusCode)

@@ -1,0 +1,46 @@
+id: 50b574f112a841b8:107:msg_2a816953f001EtsI8W6INOFjAs::02c25b4c
+event: queued
+data: {"queued":[{"messageId":"8220894f-e8f9-4a89-9bf6-88d91f9657ae","text":"Another long one"}],"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:108:msg_2a816953f001EtsI8W6INOFjAs::02c25b4c
+event: state
+data: {"state":"running","serverNow":1798116388940,"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:110:msg_2a816b02400160Zuwd3pta11q4::02c25b4c
+event: message
+data: {"message":{"id":"msg_2a816b02400160Zuwd3pta11q4","role":"user","createdAt":"2026-12-24T12:46:28.918Z","parts":[{"type":"text","id":"p0","text":"Another long one","complete":true}],"files":[],"children":[],"updates":[],"messageId":"8220894f-e8f9-4a89-9bf6-88d91f9657ae"},"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:111:msg_2a816b02400160Zuwd3pta11q4::02c25b4c
+event: queued
+data: {"queued":[],"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:112:msg_2a816b03c001fUPGuie4o2e7bE::02c25b4c
+event: message
+data: {"message":{"id":"msg_2a816b03c001fUPGuie4o2e7bE","role":"assistant","createdAt":"2026-12-24T12:46:28.932Z","parts":[],"files":[],"children":[],"updates":[]},"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+event: partStart
+data: {"index":0,"part":{"type":"text","id":"p0"},"messageId":"msg_2a816b03c001fUPGuie4o2e7bE","pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:114:msg_2a816b03c001fUPGuie4o2e7bE::02c25b4c
+event: partDelta
+data: {"id":"p0","text":"word-0 word-1 ","messageId":"msg_2a816b03c001fUPGuie4o2e7bE","pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:115:msg_2a816b03c001fUPGuie4o2e7bE::02c25b4c
+event: partDelta
+data: {"id":"p0","text":"word-2 word-3 ","messageId":"msg_2a816b03c001fUPGuie4o2e7bE","pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:116:msg_2a816b03c001fUPGuie4o2e7bE::02c25b4c
+event: partDelta
+data: {"id":"p0","text":"word-4 word-5 ","messageId":"msg_2a816b03c001fUPGuie4o2e7bE","pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+event: state
+data: {"state":"done","serverNow":1798116389528,"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:118:msg_2a816b03c001fUPGuie4o2e7bE::02c25b4c
+event: partEnd
+data: {"id":"p0","complete":true,"messageId":"msg_2a816b03c001fUPGuie4o2e7bE","pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:119:msg_2a816b03c001fUPGuie4o2e7bE::02c25b4c
+event: queued
+data: {"queued":[],"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+

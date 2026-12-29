@@ -336,8 +336,16 @@ final class FirstVersionTests: LiveFixCase {
         XCTAssertEqual(texts.last, "Hello ")
     }
 
+    /// The pause a follower gives a replay (0.5 s) does not pass at once, as it otherwise does in
+    /// these tests: with it over, half a replay is shown.
+    private func replaysAreWaitedFor() {
+        pacing = TestPacing(holds: { $0 > 40 || $0 == 0.5 })
+        make()
+    }
+
     /// Nor does the page of another version, which has the reply as it was when it began.
     func testAnotherVersionsPageKeepsWhatIsNewer() async throws {
+        replaysAreWaitedFor()
         chats.put(.init(id: "a-other", parent: "a-u0", role: "assistant", text: "another answer", status: "done", unlisted: true), in: "a")
         await signIn()
         await openA()
@@ -349,6 +357,47 @@ final class FirstVersionTests: LiveFixCase {
         engine.showBranch("a-a0", 1)
         await until { Self.texts($0).last == "another answer" }
         XCTAssertEqual(chat.tree[reply]?.eventNumber, 2)
+        XCTAssertEqual(chat.tree[reply]?.parts.map(\.text), ["Hello "])
+    }
+
+    /// The read that follows a send may end while the other version is on its way. The reply is
+    /// then followed again, and what that replays from the start is not shown until it has caught up.
+    func testAReplayNotYetCaughtUpTakesNothingAway() async throws {
+        replaysAreWaitedFor()
+        chats.put(.init(id: "a-other", parent: "a-u0", role: "assistant", text: "another answer", status: "done", unlisted: true), in: "a")
+        await signIn()
+        await openA()
+        chats.holdReplies = true
+        var refresh: DispatchSemaphore!
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            refresh = chats.hold("messages") { c.resume() }
+            engine.send("go")
+        }
+        await until { Self.texts($0).last == "Hello " }
+        let chat = engine.account!.chats["a"]!
+        let reply = engine.state.transcript.messages.last!.id
+        var leaf: DispatchSemaphore!
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            leaf = chats.hold("leaf") { c.resume() }
+            engine.showBranch("a-a0", 1)
+        }
+        XCTAssertNil(chat.followers[reply])
+        fake.set { [chats] in
+            $0.routes = { r in
+                guard r.path.contains("/events?after") else { return chats.handle(r) }
+                return eventStream { out in
+                    out.write("event: partReset\ndata: {\"from\":0}\n\n")
+                    out.write("event: partStart\ndata: {\"index\":0,\"part\":{\"type\":\"text\",\"id\":\"p0\"}}\n\n")
+                    out.waitForHangUp()
+                }
+            }
+        }
+        refresh.signal()
+        while chat.followers[reply] == nil { try await Task.sleep(nanoseconds: 1_000_000) }
+        // The half replay has arrived.
+        try await Task.sleep(nanoseconds: 100_000_000)
+        leaf.signal()
+        await until { Self.texts($0).last == "another answer" }
         XCTAssertEqual(chat.tree[reply]?.parts.map(\.text), ["Hello "])
     }
 }

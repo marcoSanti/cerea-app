@@ -11,8 +11,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "2"
+    MARKETING_VERSION: "0.8.0"
+    CURRENT_PROJECT_VERSION: "10"
     # The bundle ids of this distribution start with this.
     CEREA_BUNDLE_PREFIX: org.cerea.app
 packages:
@@ -58,34 +58,51 @@ targets:
     type: application
     platform: macOS
     # Its own screens (Mac/); the iPhone and iPad app keeps Sources/.
-    sources: [Mac, Shared, Resources]
+    sources:
+      - path: Mac
+        excludes: [Resources/Editor]
+      - Shared
+      - Resources
+      # The formatted editor's page (built by scripts/build-editor.sh), copied as a folder.
+      - path: Mac/Resources/Editor
+        type: folder
     dependencies:
       - package: CereaCore
     scheme: {}
-    entitlements:
-      path: Generated/Mac/CereaMac.entitlements
-      properties:
-        com.apple.security.app-sandbox: true
-        com.apple.security.network.client: true
-        com.apple.security.network.server: true
-        com.apple.security.files.user-selected.read-write: true
     info:
       path: Generated/Mac/Info.plist
       properties:
         CFBundleDisplayName: Cerea
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Links that open the app at a chat or a page.
+        CFBundleURLTypes:
+          - CFBundleURLName: org.cerea.app.link
+            CFBundleURLSchemes: [cerea]
+        # Chats dragged inside the app.
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: org.cerea.app.chats
+            UTTypeDescription: Chats
+            UTTypeConformsTo: [public.data]
         NSLocalNetworkUsageDescription: "Cerea connects to your own server when it is on your local network."
+        NSLocationUsageDescription: "Cerea sends where this Mac is with your messages when you choose that in Settings."
+        NSMicrophoneUsageDescription: "Cerea uses the microphone when you dictate a message."
         # As on iOS, above.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
+    # The hardened runtime gives the location and the microphone only with these.
+    entitlements:
+      path: Generated/Mac/Cerea.entitlements
+      properties:
+        com.apple.security.device.audio-input: true
+        com.apple.security.personal-information.location: true
     settings:
       base:
         PRODUCT_NAME: Cerea
         # Differs from Cerea's desktop app, org.cerea.desktop.
         PRODUCT_BUNDLE_IDENTIFIER: $(CEREA_BUNDLE_PREFIX).native
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        ENABLE_APP_SANDBOX: YES
+        ENABLE_APP_SANDBOX: NO
         ENABLE_HARDENED_RUNTIME: YES
         CODE_SIGN_IDENTITY: "-"
         LOCALIZATION_PREFERS_STRING_CATALOGS: YES
@@ -93,7 +110,13 @@ targets:
   CereaMacTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [MacTests, Shared, Core/Tests/CereaCoreTests/HostilePages.swift]
+    sources:
+      - MacTests
+      - Shared
+      - Mac/Views/Flow.swift
+      - Core/Tests/CereaCoreTests/HostilePages.swift
+      - path: Mac/Resources/Editor
+        type: folder
     dependencies:
       - package: CereaCore
     scheme:

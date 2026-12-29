@@ -29,7 +29,8 @@ public struct AgentWorkspace: Identifiable, Hashable, Sendable {
     }
 }
 
-public struct AgentSession: Identifiable, Hashable, Sendable {
+/// A session as the web interface's own routes give it, for the iPhone and iPad app.
+public struct WebAgentSession: Identifiable, Hashable, Sendable {
     public enum State: String, Sendable { case idle, running, waitingPermission = "waiting-permission", done, error }
     public let id: String
     public let deviceId: String
@@ -50,3 +51,8 @@ public struct AgentSession: Identifiable, Hashable, Sendable {
         isChild = (a["parentId"] as? String) != nil
     }
 }
+
+#if os(iOS)
+/// The name the iPhone and iPad app uses. Elsewhere `AgentSession` is the one of Agents/AgentsState.
+public typealias AgentSession = WebAgentSession
+#endif

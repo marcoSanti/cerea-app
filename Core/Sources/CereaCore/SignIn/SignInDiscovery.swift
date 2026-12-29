@@ -11,6 +11,8 @@ public struct SignInDiscovery: Equatable, Sendable {
     public var authorize: URL
     public var token: URL
     public var revoke: URL
+    /// The revision of the v3 contract; 0 when the server does not say.
+    public var revision: Int = 0
 
     private struct Wire: Decodable {
         struct SignIn: Decodable {
@@ -19,7 +21,9 @@ public struct SignInDiscovery: Equatable, Sendable {
             var token: String?
             var revoke: String?
         }
+        struct Version: Decodable { var version: String?; var revision: Int? }
         var name: String?
+        var versions: [Version]?
         var apiBasePath: String
         var issuer: String
         var signIn: SignIn
@@ -67,10 +71,12 @@ public struct SignInDiscovery: Equatable, Sendable {
         // Or a hostile server could name an honest one's issuer, send the browser there and be given
         // its code and our verifier (server mix-up). Exactly equal, as RFC 8414 wants.
         guard Data(wire.issuer.utf8) == Data(server.absoluteString.utf8) else { throw SignInError.issuerMismatch }
-        return try SignInDiscovery(name: wire.name ?? server.host ?? "Cerea", issuer: wire.issuer,
+        var found = try SignInDiscovery(name: wire.name ?? server.host ?? "Cerea", issuer: wire.issuer,
                                    apiBase: resolve(wire.apiBasePath, server: server),
                                    authorize: resolve(authorize, server: server),
                                    token: resolve(token, server: server), revoke: resolve(revoke, server: server))
+        found.revision = wire.versions?.first { $0.version == "v3" }?.revision ?? 0
+        return found
     }
 
     /// `server` is the address from `serverAddress`.

@@ -31,14 +31,20 @@ struct EventConnection: Sendable {
     private final class Heard: @unchecked Sendable {
         private let lock = NSLock()
         private var time: TimeInterval
+        private var head = false
         init(_ time: TimeInterval) { self.time = time }
+        var answered: Bool { lock.lock(); defer { lock.unlock() }; return head }
+        func markHead() { lock.lock(); head = true; lock.unlock() }
         var last: TimeInterval { lock.lock(); defer { lock.unlock() }; return time }
         func mark(_ now: TimeInterval) { lock.lock(); time = now; lock.unlock() }
     }
 
-    /// `handle` answers false to stop. `lastEventID` is sent as `Last-Event-ID`.
-    func run(_ call: CereaClient.Call, lastEventID: Int?,
+    /// `handle` answers false to stop. `lastEventID` is sent as `Last-Event-ID`. `headers`: how
+    /// long the answer's head may take; `silence` is counted from it.
+    func run(_ call: CereaClient.Call, lastEventID: String?, silence: TimeInterval = EventConnection.silence,
+             headers: TimeInterval? = nil,
              handle: @escaping @Sendable (ServerSentEvent) async -> Bool) async -> ConnectionEnd {
+        let headers = headers ?? silence
         let heard = Heard(pacing.uptime())
         return await withTaskGroup(of: ConnectionEnd.self) { group in
             group.addTask {
@@ -46,10 +52,12 @@ struct EventConnection: Sendable {
             }
             group.addTask {
                 while !Task.isCancelled {
+                    let limit = heard.answered ? silence : headers
                     // Clamped, should an injected clock go back.
-                    let left = min(Self.silence, heard.last + Self.silence - pacing.uptime())
+                    let left = min(limit, heard.last + limit - pacing.uptime())
                     if left <= 0 { return .silent }
-                    do { try await pacing.sleep(left) } catch { break }
+                    // Never past `silence`: the head may come meanwhile.
+                    do { try await pacing.sleep(min(left, silence)) } catch { break }
                 }
                 return .closed
             }
@@ -59,11 +67,11 @@ struct EventConnection: Sendable {
         }
     }
 
-    private func read(_ call: CereaClient.Call, lastEventID: Int?, heard: Heard,
+    private func read(_ call: CereaClient.Call, lastEventID: String?, heard: Heard,
                       handle: @escaping @Sendable (ServerSentEvent) async -> Bool) async -> ConnectionEnd {
         var call = call
         call.headers["Accept"] = "text/event-stream"
-        if let lastEventID { call.headers["Last-Event-ID"] = String(lastEventID) }
+        if let lastEventID { call.headers["Last-Event-ID"] = lastEventID }
         var refused: String?
         do {
             while true {
@@ -77,6 +85,7 @@ struct EventConnection: Sendable {
                 }
                 if response.statusCode == 200 {
                     heard.mark(pacing.uptime())
+                    heard.markHead()
                     var reader = ServerSentEventReader()
                     do {
                         for try await chunk in body {

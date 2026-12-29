@@ -7,37 +7,40 @@ end: one for the **Mac**, one for **iPhone and iPad**. Neither is a web view wra
 
 ## The Mac app
 
-It is for chat.
+It covers what Cerea's web interface offers its users, natively.
 
-- Chats, projects and search.
-- Streamed replies, branches, "Try Again", editing a sent message, attachments.
-- Approvals and questions from the assistant, answered in the chat.
-- A choice of model, and connectors turned on or off.
-- HTML artifacts, shown in a sealed view with no network.
-- Notifications.
-- Self-signed certificates, trusted by their fingerprint.
+- **Chats**: projects, search, branches, attachments, approvals and questions, messages sent while a reply is
+  written, helpers and background work.
+- **Files**: artifacts with versions, documents and tables edited in the app, PDF forms and marks, Office files
+  shown as the server's PDF.
+- **Resources and tools**: connectors, skills, knowledge, memory, assistants, schedules, dictation, usage and quotas.
+- **Coding agents**: sessions on paired computers, with changes, files, git and terminal.
+- **This Mac**: share folders, run connectors, and run coding agents (opencode, goose, Vibe) with the galopin
+  inside the app.
 
-It needs **Cerea 0.97.0 or newer** (it uses the public API v3) and **macOS 14 or newer**. You sign in
-in your browser.
+It needs **macOS 14 or newer** and **Cerea 0.97.0 or newer** (it uses the public API v3). Some features need a newer
+Cerea; 0.105.0 has all of them. You sign in in your browser.
 
 What it lacks:
 
-- No agents page, and no connectors or agents run on this Mac.
-- No editing of documents.
-- Maths is shown as its source.
+- Administration: it stays in the browser, as does editing Office files.
+- More than one server at a time.
+- Running Python on the Mac.
+- Formulas with less common LaTeX show as their source.
 - English only.
 - Servers behind a sign-in portal in front of Cerea (such as Authelia) don't work.
 
-What has been tested: end to end on a GitHub Intel Mac, against a real Cerea with a mock model and a
-mock sign-in provider, and the logic on Linux. What has not: many real servers, and Apple silicon
-beyond building for it.
+What has been tested: the logic on Linux and macOS, and a walk through the app's own windows on a GitHub Intel Mac,
+against a real Cerea with a mock model and a mock sign-in provider. What has not: many real servers, and the whole
+walk on Apple silicon.
 
 ### Getting it
 
-Open the latest run with a green tick in the [app workflow](../../actions/workflows/app.yml) and
-download `Cerea-mac` at the bottom of its page. You need to be signed in to GitHub, and builds are kept
-for 90 days. In it, `Cerea-arm64.zip` is for Apple silicon and
-`Cerea-x86_64.zip` for Intel.
+Each release has a zip for Apple silicon and one for Intel. Until this repository has releases of its own, they are on
+the [releases page of the fork](https://github.com/paoloviviani/cerea-app/releases) where the builds are made.
+
+A run of the [app workflow](../../actions/workflows/app.yml) also has them, as `Cerea-mac` at the bottom of its page.
+You need to be signed in to GitHub, and builds are kept for 90 days.
 
 ### Opening it
 
@@ -119,8 +122,11 @@ open CereaPad.xcodeproj
 ```
 
 Then pick a scheme and destination in Xcode: **CereaMac** on My Mac, or **CereaPad** on an iPhone or
-iPad (real or simulator). The Mac app runs with App Sandbox and Hardened Runtime enabled, stores
-sign-in tokens in the macOS Keychain, and is signed to run locally.
+iPad (real or simulator). The Mac app has the Hardened Runtime but no App Sandbox, and is
+signed to run locally.
+
+The Mac app that CI zips also carries galopin and Node; a build from Xcode does not. See
+[docs/packaging.md](docs/packaging.md) for what goes in and how to add it to a local build.
 
 To run on a real iPhone or iPad, copy `project.local.yml.example` to `project.local.yml`, put your
 Apple team id (and a bundle id prefix of your own) in it, and run `./generate.sh` again. A free Apple
@@ -141,6 +147,7 @@ swift test --package-path Core      # macOS or Linux
 GitHub Actions (`.github/workflows/app.yml`) runs these tests, builds both apps, loads hostile pages in
 the sealed view, pictures the Mac app's screens, walks through it against a real Cerea, and zips it for Apple silicon and Intel
 (artifact `Cerea-mac`). See [docs/mac-app.md](docs/mac-app.md).
+The zips hold galopin and Node ([docs/packaging.md](docs/packaging.md)).
 
 ## Layout
 

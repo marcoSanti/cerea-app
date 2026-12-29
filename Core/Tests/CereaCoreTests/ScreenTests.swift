@@ -40,6 +40,37 @@ final class StickToBottomTests: XCTestCase {
         XCTAssertFalse(s.showsJump)
     }
 
+    /// A window that changes its size just before the view goes to a message far up: looked at while
+    /// still at the end, it must not follow again, or it is pulled back from the message.
+    func testOnTheWayToAMessageNothingIsFollowed() {
+        var s = StickToBottom()
+        XCTAssertNil(s.observe(offset: 500, content: 1000, viewport: 500))
+        s.hold()
+        XCTAssertNil(s.observe(offset: 500, content: 1000, viewport: 500, going: true))
+        XCTAssertFalse(s.following)
+        // The scroll to the message, then more height.
+        XCTAssertNil(s.observe(offset: 0, content: 1000, viewport: 500, going: true))
+        XCTAssertNil(s.observe(offset: 0, content: 1200, viewport: 500))
+        XCTAssertFalse(s.following)
+        XCTAssertTrue(s.showsJump)
+        // The message was the last one: it follows again once there.
+        XCTAssertNil(s.observe(offset: 700, content: 1200, viewport: 500, going: true))
+        XCTAssertFalse(s.following)
+        // A line was written meanwhile.
+        s.arrived(offset: 700, content: 1220, viewport: 500, written: true)
+        XCTAssertTrue(s.following)
+        XCTAssertEqual(s.observe(offset: 700, content: 1220, viewport: 500), 720)
+        // A long last message, gone to at its top, is not the end.
+        s.arrived(offset: 300, content: 1220, viewport: 500, written: true)
+        XCTAssertFalse(s.following)
+        // One whose top is just above the end, with nothing being written, is not moved past it.
+        s.arrived(offset: 700, content: 1220, viewport: 500, written: false)
+        XCTAssertFalse(s.following)
+        XCTAssertNil(s.observe(offset: 700, content: 1220, viewport: 500))
+        s.arrived(offset: 720, content: 1220, viewport: 500, written: false)
+        XCTAssertTrue(s.following)
+    }
+
     func testScrollingUpStopsFollowing() {
         var s = StickToBottom()
         _ = s.observe(offset: 500, content: 1000, viewport: 500)
@@ -169,6 +200,30 @@ final class DraftsTests: XCTestCase {
         let back = try JSONDecoder().decode(Drafts.self, from: JSONEncoder().encode(d))
         XCTAssertEqual(back, d)
     }
+
+    func testWhatWasTakenBackGoesBeforeWhatIsTyped() {
+        var d = Drafts()
+        d["a"] = "typed"
+        d.putBack("one", to: "a")
+        d.putBack("two", to: "a", after: "one")
+        XCTAssertEqual(d["a"], "one\n\ntwo\n\ntyped")
+        // What came back before is no longer there: before all.
+        d["a"] = "changed"
+        d.putBack("three", to: "a", after: "one\n\ntwo")
+        XCTAssertEqual(d["a"], "three\n\nchanged")
+    }
+
+    func testWhatOnlyThisDeviceHadIsBackAtTheNextLaunch() throws {
+        var d = Drafts()
+        d["new-1"] = "for a chat never made"
+        d.kept = [UnsentText(chatID: "a", text: "not confirmed")]
+        var back = try JSONDecoder().decode(Drafts.self, from: JSONEncoder().encode(d))
+        back.recover()
+        XCTAssertEqual(back["a"], "not confirmed")
+        XCTAssertEqual(back[nil], "for a chat never made")
+        XCTAssertEqual(back.count, 2)
+        XCTAssertNil(back.kept)
+    }
 }
 
 final class DraftOwnerTests: XCTestCase {
@@ -237,23 +292,6 @@ final class FoldedTextTests: XCTestCase {
         XCTAssertTrue(MarkdownBlock.endsInCode("text\n```swift\nlet a"))
         XCTAssertFalse(MarkdownBlock.endsInCode("```\nx\n```\nafter"))
         XCTAssertFalse(MarkdownBlock.endsInCode("$$\n```\n$$"))
-    }
-}
-
-final class ChatOrderTests: XCTestCase {
-    func testAsTheSidebarShowsThem() {
-        let now = ISO8601DateFormatter().date(from: "2026-03-15T09:00:00Z")!
-        func chat(_ id: String, _ project: String?, _ hoursAgo: Double) -> ChatOrder.Chat {
-            .init(id: id, project: project, updated: now.addingTimeInterval(-hoursAgo * 3600))
-        }
-        let chats = [chat("old", nil, 100), chat("p1", "p", 1), chat("new", nil, 1), chat("q1", "q", 2)]
-        XCTAssertEqual(ChatOrder.shown(projects: ["p", "q"], open: ["p"], chats: chats, found: nil, now: now), ["p1", "new", "old"])
-        XCTAssertEqual(ChatOrder.shown(projects: ["p", "q"], open: [], chats: chats, found: nil, now: now), ["new", "old"])
-        XCTAssertEqual(ChatOrder.shown(projects: ["p"], open: [], chats: chats, found: ["q1", "old"], now: now), ["q1", "old"])
-        XCTAssertEqual(ChatOrder.step(["a", "b"], from: "a", by: 1), "b")
-        XCTAssertEqual(ChatOrder.step(["a", "b"], from: "b", by: 1), "b")
-        XCTAssertEqual(ChatOrder.step(["a", "b"], from: "gone", by: -1), "b")
-        XCTAssertNil(ChatOrder.step([], from: nil, by: 1))
     }
 }
 
@@ -357,6 +395,35 @@ final class AskingRowTests: XCTestCase {
         XCTAssertEqual(names([ask]), ["search"])
         // With no card, the call is all there is to show.
         XCTAssertEqual(names([]), ["ask_user_question", "search"])
+    }
+
+    /// The server takes an approval that ran out of time as declined and goes on, a little later.
+    func testAnApprovalNobodyAnsweredIsShownAsOver() throws {
+        func ask(expires: TimeInterval?, status: String = "awaiting_input", request: String = "", then: String = "") throws -> LiveAsk? {
+            let time = expires.map { "\"expiresAt\":\(Int(Date(timeIntervalSinceNow: $0).timeIntervalSince1970 * 1000))," } ?? ""
+            let message = try JSONDecoder().decode(Message.self, from: Data("""
+            {"id":"r","role":"assistant","status":"\(status)","parts":[],"files":[],"children":[],"updates":[
+              {"type":"elicitation","subtype":"request","id":"u1","afterPart":0,"elicitation":{\(time)
+                "request":{"elicitationId":"q","message":"Run it?","toolApproval":{"tool":"bash"}\(request)}}}\(then)]}
+            """.utf8))
+            let live = TranscriptBuilder().messages(tree: MessageTree([message]), path: [message])[0]
+            // The server says when the reply is over, not the clock here.
+            XCTAssertEqual(live.streaming, status == "awaiting_input")
+            return live.blocks.lazy.compactMap { if case .ask(let ask) = $0 { return ask }; return nil }.first
+        }
+        let over = try ask(expires: -60)
+        XCTAssertEqual(over?.status, .expired)
+        XCTAssertEqual(over?.title, "Run it?")
+        // Still open: its card comes with the list of approvals.
+        XCTAssertNil(try ask(expires: 600))
+        // The reply was stopped first.
+        XCTAssertEqual(try ask(expires: 600, status: "stopped")?.status, .expired)
+        // The reviewer let it run: nobody was asked.
+        XCTAssertNil(try ask(expires: nil, status: "done", request: #","reviewing":true"#))
+        XCTAssertEqual(try ask(expires: -60, then: """
+            ,{"type":"elicitation","subtype":"resolved","id":"u2","afterPart":0,
+              "elicitation":{"elicitationId":"q","action":"accept"}}
+            """)?.status, .answered(.allowed))
     }
 }
 #endif

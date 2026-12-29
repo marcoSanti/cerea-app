@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import CereaCore
 import Foundation
 
 extension Samples {
@@ -28,13 +29,55 @@ extension Samples {
         case "browser": browser
         case "schedule": schedule
         case "long": long
+        case "rail": railChat
+        case "rail-long": longRailChat
         case "launch-1": attachmentsChat
+        case "delegated": delegatedChat
+        case SampleArtifacts.chat: SampleArtifacts.transcript
+        case SampleArtifacts.writingChat: SampleArtifacts.writing
+        case "tool-words": toolWords
+        case "formulas": formulas
+        case "helpers": helpers
+        case "details": details
+        case "refused": refused
         default:
             TranscriptState(messages: [
                 user("\(chat)-u", "Can you give me a short outline?"),
                 reply("\(chat)-a", [.markdown("Sure. Three parts:\n\n1. What changes\n2. Who it affects\n3. What to do next")]),
             ])
         }
+    }
+
+    /// Enough messages of the user for the rail at the edge.
+    static var railChat: TranscriptState { rail(turns: 14) }
+    /// Five hundred messages.
+    static var longRailChat: TranscriptState { rail(turns: 250) }
+
+    private static func rail(turns: Int) -> TranscriptState {
+        let asks = ["What should the menu of the offsite be?", "Make it vegetarian", "Add the prices",
+                    "Which dishes can be made the day before?", "Write the shopping list", "Shorten it",
+                    "And for thirty people?"]
+        var messages: [MessageState] = []
+        for turn in 0..<turns {
+            messages.append(user("r\(turn)-u", asks[turn % asks.count], Double(turns - turn)))
+            messages.append(reply("r\(turn)-a", [.markdown("Here is what I'd do for turn \(turn + 1):\n\n- A **soup** first\n- Then the roasted vegetables\n- Fruit at the end")],
+                                  Double(turns - turn)))
+        }
+        return TranscriptState(messages: messages)
+    }
+
+    /// A chat that started a session on a computer.
+    static var delegatedChat: TranscriptState {
+        TranscriptState(messages: [
+            user("d-u", "The upload test fails one time in ten. Have an agent on my laptop fix it."),
+            reply("d-a", [
+                .task(TaskCardState(id: SampleAgents.delegated.agent, title: "Fix the flaky upload test", state: .running,
+                                    detail: "Ada's laptop · shop-app", kind: .session,
+                                    session: LiveTaskSession(computer: SampleAgents.delegated.computer, workspace: "w-app",
+                                                             agent: SampleAgents.delegated.agent, action: "started"))),
+                .markdown("I started a session in shop-app. I'll tell you when it has finished."),
+            ]),
+        ])
     }
 
     static var markdown: TranscriptState {
@@ -163,7 +206,9 @@ extension Samples {
     static var failed: TranscriptState {
         TranscriptState(messages: [
             user("f-u", "Summarise the vendor contract in five points.", extra: [
-                .files([FileState(id: "f1", name: "vendor-contract.pdf", detail: "PDF · 1.2 MB")]),
+                .files([FileState(id: "f1", name: "vendor-contract.pdf", detail: "1.2 MB · 14 pages read", available: true,
+                                  note: "Read with Page Reader Large: the chosen document reader was not available to you.",
+                                  noteWarns: true)]),
             ]),
             reply("f-a", [
                 .reasoning(ReasoningState(text: "Reading the contract.", seconds: 2)),
@@ -195,7 +240,7 @@ extension Samples {
                             FactState(label: "Folder", value: "~/code/shop-api"),
                             FactState(label: "Mode", value: "Build: it can edit files and run commands")],
                     risks: ["Runs commands", "Changes files"],
-                    arguments: "{\n  \"machine\": \"studio-mac\",\n  \"workspace\": \"/Users/ada/code/shop-api\",\n  \"mode\": \"build\",\n  \"prompt\": \"Run the test suite with npm test. Fix only flaky tests, and tell me what you changed before committing anything.\"\n}",
+                    asked: AskedCommand.of("{\n  \"machine\": \"studio-mac\",\n  \"workspace\": \"/Users/ada/code/shop-api\",\n  \"mode\": \"build\",\n  \"prompt\": \"Run the test suite with npm test. Fix only flaky tests, and tell me what you changed before committing anything.\"\n}", tool: "agent_start"),
                     actions: [
                         ActionState(id: "deny", label: "Deny", role: .deny),
                         ActionState(id: "chat", label: "Allow for This Chat", help: "Asks again for actions that delete or publish."),
@@ -259,6 +304,36 @@ extension Samples {
                     ],
                     actions: [ActionState(id: "skip", label: "Skip", role: .deny), ActionState(id: "send", label: "Answer", role: .primary)])),
             ]),
+        ])
+    }
+
+    /// The model's own questions, one at a time, and a connector's form with a date, a mail address and limits.
+    static var forms: TranscriptState {
+        var stepped = QuestionState(
+            id: "q-2", title: "Before I book the room", fields: [
+                FieldState(id: "when", label: "Which half of the day?",
+                           kind: .choice(options: ["Morning", "Afternoon"], multiple: false, other: "Something else")),
+                FieldState(id: "kit", label: "What do you need in the room?",
+                           kind: .choice(options: ["Screen", "Whiteboard", "Coffee"], multiple: true, other: nil)),
+            ], actions: [ActionState(id: "skip", label: "Skip", role: .deny), ActionState(id: "send", label: "Send", role: .primary)])
+        stepped.stepped = true
+        var date = FieldState(id: "day", label: "Day", kind: .text(placeholder: ""), initial: ["2026-03-09"])
+        date.limits = AnswerLimits(format: "date")
+        var mail = FieldState(id: "mail", label: "Send the confirmation to", kind: .text(placeholder: ""), initial: ["anna@"])
+        mail.limits = AnswerLimits(format: "email")
+        var seats = FieldState(id: "seats", label: "Seats", kind: .text(placeholder: "Whole number"), initial: ["40"])
+        seats.limits = AnswerLimits(number: true, integer: true, minimum: 1, maximum: 30)
+        var extras = FieldState(id: "extras", label: "Extras",
+                                kind: .choice(options: ["Projector", "Phone", "Flip chart"], multiple: true, other: nil),
+                                required: false, initial: ["Projector", "Phone"])
+        extras.limits = AnswerLimits(maxItems: 2)
+        var form = QuestionState(
+            id: "q-3", title: "Book a meeting room", askedBy: "rooms", fields: [date, mail, seats, extras],
+            actions: [ActionState(id: "decline", label: "Decline", role: .deny), ActionState(id: "send", label: "Send", role: .primary)])
+        form.message = "The booking system needs a few details."
+        return TranscriptState(messages: [
+            user("f-u", "Book us a room for the offsite."),
+            reply("f-a", [.question(stepped), .question(form)]),
         ])
     }
 

@@ -229,4 +229,14 @@ final class APIContractTests: XCTestCase {
         let proxy = APIError.from(status: 502, data: Data("<html>".utf8), retryAfter: nil)
         XCTAssertEqual(proxy.code, Open(.unavailable))
     }
+
+    #if os(macOS) || os(Linux)
+    func testTheServersOwnUpstreamFailureIsNotShownAsNoConnection() {
+        let own = APIError.from(status: 502, data: Data(#"{"code":"upstream_error","detail":"The document service failed."}"#.utf8),
+                                retryAfter: nil)
+        XCTAssertEqual(ChatEngine.problem(of: own), .server("The document service failed."))
+        let proxy = APIError.from(status: 502, data: Data("<html>".utf8), retryAfter: nil)
+        XCTAssertEqual(ChatEngine.problem(of: proxy), .offline)
+    }
+    #endif
 }

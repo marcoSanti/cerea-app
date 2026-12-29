@@ -31,7 +31,7 @@ public struct ReplyFold: Equatable, Sendable {
     private struct Start: Decodable { var index: Int; var part: MessagePart }
     private struct Delta: Decodable { var id: String; var text: String }
     private struct Edit: Decodable { var id: String; var edit: TextEdit }
-    private struct Finish: Decodable { var id: String; var complete: Bool; var edits: [TextEdit]? }
+    private struct Finish: Decodable { var id: String; var complete: Bool; var edits: [TextEdit]?; var whole: String? }
     private struct End: Decodable { var status: Open<ReplyStatus> }
 
     public mutating func apply(_ event: ServerSentEvent) -> Outcome {
@@ -57,6 +57,7 @@ public struct ReplyFold: Equatable, Sendable {
             guard let end = read(Finish.self), let i = parts.lastIndex(where: { $0.id == end.id }) else { return .ignored }
             parts[i].complete = end.complete
             if let edits = end.edits { parts[i].edits = edits }
+            if let whole = end.whole { parts[i].whole = whole }
         case "draft":
             guard let draft = read(ReplyDraft.self) else { return .ignored }
             if let i = drafts.firstIndex(where: { $0.type == draft.type && $0.id == draft.id }) {

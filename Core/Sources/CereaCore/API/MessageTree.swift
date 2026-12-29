@@ -10,6 +10,8 @@ public struct MessageTree: Sendable, Equatable {
     public init(_ messages: [Message] = []) { insert(messages) }
 
     public var count: Int { byID.count }
+    /// Every message loaded, of all branches, in no order.
+    public var all: some Sequence<Message> { byID.values }
     public subscript(_ id: String) -> Message? { byID[id] }
 
     /// Adds or replaces messages. A message's own list of children says their order.

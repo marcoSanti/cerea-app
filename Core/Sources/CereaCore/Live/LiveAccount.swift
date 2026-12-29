@@ -8,13 +8,21 @@ final class Account {
     let session: SignInSession
     let client: CereaClient
     let engine: ChatEngine
-    let sender: any MessageSender
+    /// What the pages outside a chat work with.
+    let pages: PageContext
+    var sender: any MessageSender
     var key = ""
     private(set) var closed = false
 
     var me: Me?
+    var modelsRead = false
     var models: [ChatModel] = []
     var customModels: [CustomModel] = []
+    /// None in the list then means there are none.
+    var customModelsRead = false
+    /// A new read of the model lists that has not started yet, and when the last one did.
+    private var modelLook: Task<(models: Bool, custom: Bool), Never>?
+    private var modelLookedAt: TimeInterval?
     var settings: Settings?
     var projects: [Project] = []
     var connectors: [Connector] = []
@@ -23,6 +31,7 @@ final class Account {
     var rows: [ConversationSummary] = []
     var listPhase = LiveListPhase.loading
     var hasMore = false
+    var moreFailed = false
     var listRefreshing = false
     var listAgain = false
     var searchText = ""
@@ -38,6 +47,8 @@ final class Account {
     var answers: [String: LiveAnswer] = [:]
     /// Asks the server says are over: a late list does not open them again.
     var closedAsks: Set<String> = []
+    /// Asks a whole list no longer had while the feed was lost, whose own list still has them.
+    private var prunedAsks: Set<String> = []
     private var approvalRetry: Task<Void, Never>?
     private var approvalFailures = 0
     /// Counters for the order of sends and opened chats.
@@ -46,18 +57,48 @@ final class Account {
     /// Downloads under way, by file version.
     var downloading: [String: Task<Bool, Never>] = [:]
     var feed = FeedState()
+    var notices = ScheduleNotices()
 
     var chats: [String: Chat] = [:]
     var openID: String?
     /// The new chat's choices, kept until it is made.
     var draftModel: String?
+    /// A link's model for the chat not yet started; never saved.
+    var linkModel: String?
     var draftEffort: String?
+    /// Chosen for the chat not yet started.
+    var draftApproval: ToolApproval?
+    var draftWebSearch: Bool?
+    var draftKnowledge: [LiveChoices.Base] = []
+    /// How often the user chose knowledge for a new chat.
+    var knowledgeChoices = 0
+    /// The chat ("" for a new one) whose text holds spoken words.
+    var dictatedIn: String?
+    /// Raised when a save of the settings is answered: a read under way by then is older.
+    var settingsSaves = 0
+    /// The id each new chat had here before the server gave it one, to that one.
+    var madeAs: [String: String] = [:]
     var draftAttachments: [PendingFile] = []
+    /// The words last given to be saved.
+    private var kept: [UnsentText] = []
+    /// What an earlier run saved with a message's id and the server has not said about yet. Nil: not read.
+    var left: [UnsentText]?
+    var settling: Task<Void, Never>?
+    var settlePause = Pause()
+    /// Chats the user is deleting here: what waited in them goes with them.
+    var deletingHere: Set<String> = []
+    /// Chats the server said are gone.
+    var gone: Set<String> = []
 
     let thumbnails: ByteCache
     /// Being fetched.
     var thumbnailsAsked: Set<String> = []
     var thumbnailsFailed: [String: Int] = [:]
+
+    /// Whether the server counts an artifact's versions on a branch; nil until it was asked.
+    var countsByBranch: Bool?
+    var askingCountsByBranch = false
+    var countsByBranchFailures = 0
 
     private var feedTask: Task<Void, Never>?
     private var loadTask: Task<Void, Never>?
@@ -71,18 +112,39 @@ final class Account {
         self.engine = engine
         let client = CereaClient(session: session)
         self.client = client
-        sender = APISender(client: client, pacing: engine.env.pacing)
+        pages = PageContext(client: client, engine: engine)
+        let plain = APISender(client: client, pacing: engine.env.pacing)
+        sender = plain
         pager = CursorPager { try await client.conversations(cursor: $0) }
         thumbnails = ByteCache(limit: engine.env.thumbnailBytes)
         draftModel = engine.env.preferences.string(ChatEngine.Key.model)
+        if let locate = engine.env.deviceLocation {
+            var located = plain
+            located.location = { [weak self] in
+                guard await self?.sendsDeviceLocation == true else { return nil }
+                let place = await locate()
+                // Turned off while it was being read.
+                return await self?.sendsDeviceLocation == true ? place : nil
+            }
+            sender = located
+        }
+    }
+
+    /// By the choice the user sees: one still on its way to the server counts.
+    var sendsDeviceLocation: Bool {
+        let on = (pages.shownLocationMode ?? settings?.locationMode) == "device"
+        if !on { engine.env.forgetLocation() }
+        return on
     }
 
     func close() {
         closed = true
+        pages.close()
         stopStreams()
         searchTask?.cancel()
         retryTask?.cancel()
         approvalRetry?.cancel()
+        settling?.cancel()
         for chat in chats.values { chat.cancel() }
         for attachment in draftAttachments { attachment.task?.cancel() }
     }
@@ -91,9 +153,16 @@ final class Account {
         feedTask?.cancel(); feedTask = nil
         loadTask?.cancel(); loadTask = nil
         for chat in chats.values { chat.stopFollowing() }
+        feed.connected = false
     }
 
-    func changed() { engine.changed() }
+    func changed() {
+        if !closed {
+            let now = chats.sorted { $0.key < $1.key }.flatMap { waitingTexts($0.value) } + leftover()
+            if now != kept { kept = now; engine.env.keepUnsent(now) }
+        }
+        engine.changed()
+    }
 
     /// Runs a request and words its failure. Nil when it failed or the account is gone.
     func attempt<T: Sendable>(_ body: () async throws -> T) async -> Result<T, any Error>? {
@@ -120,6 +189,12 @@ final class Account {
             switch await attempt({ try await self.client.me() }) {
             case .success(let me):
                 self.me = me
+                engine.accountInfo.caveat = me.caveat.flatMap { $0.allSatisfy(\.isWhitespace) ? nil : $0 }
+                if pages.features != me.features { pages.features = me.features }
+                pages.limits = me.limits
+                pages.version = me.version
+                pages.webPages = me.webPages
+                pages.revision = (try? await client.session.discovery().revision) ?? pages.revision
                 if let user = me.user { engine.apply(user) }
                 changed()
             case .failure(let error):
@@ -130,6 +205,7 @@ final class Account {
             case nil: return
             }
             retries = 0
+            retryWaiting()
             refreshList()
             refreshApprovals()
             if let open = openID.flatMap({ self.chats[$0] }), !open.isNew { refresh(open) }
@@ -138,27 +214,107 @@ final class Account {
     }
 
     /// What the composer and the sidebar offer. Each on its own: one that fails leaves the others.
-    private func readChoices() async {
+    func readChoices() async {
         if case .success(let page) = await attempt({ try await self.all { try await self.client.models(cursor: $0) } }) {
             models = page
+            modelsRead = true
+            checkLinkModel()
             changed()
         }
         if case .success(let page) = await attempt({ try await self.all { try await self.client.customModels(cursor: $0) } }) {
             customModels = page
+            customModelsRead = true
+            checkLinkModel()
             changed()
         }
-        if case .success(let found) = await attempt({ try await self.client.settings() }) {
+        // Read again where a save was answered meanwhile: the older answer would undo it.
+        for _ in 0..<3 {
+            let saves = settingsSaves
+            guard case .success(let found) = await attempt({ try await self.client.settings() }) else { break }
+            guard saves == settingsSaves else { continue }
             settings = found
             changed()
+            break
         }
-        if case .success(let page) = await attempt({ try await self.all { try await self.client.projects(cursor: $0) } }) {
-            projects = page
-            changed()
-        }
+        await readProjects()
         if case .success(let page) = await attempt({ try await self.all { try await self.client.connectors(cursor: $0) } }) {
             connectors = page
             changed()
         }
+    }
+
+    /// The open chat's model is not in the lists, which may be old (read at start) or short (a server
+    /// whose gateway is slow): they are read again before the chat says that it is gone.
+    func lookForModel(_ id: String, in chat: Chat) {
+        let look = modelLook ?? Task { await self.readModelsAgain() }
+        modelLook = look
+        let use = chat.used
+        Task { [weak self] in
+            let read = await look.value
+            guard let self, !closed, chat.used == use else { return }
+            if id.hasPrefix("custom:") ? read.custom : read.models {
+                chat.modelSought = id
+            } else {
+                // Asked again while the chat stays open; the next read waits out the half minute.
+                guard chat.modelFailures < 3 else { return }
+                chat.modelFailures += 1
+                chat.modelAsked = nil
+            }
+            changed()
+        }
+    }
+
+    /// Not more often than every half minute, however many chats are opened.
+    private func readModelsAgain() async -> (models: Bool, custom: Bool) {
+        if let last = modelLookedAt {
+            let wait = last + 30 - pacing.uptime()
+            if wait > 0 { try? await pacing.sleep(wait) }
+        }
+        // What asks from here on gets a later read.
+        modelLook = nil
+        modelLookedAt = pacing.uptime()
+        var read = (models: false, custom: false)
+        guard !closed else { return read }
+        switch await attempt({ try await self.all { try await self.client.models(cursor: $0) } }) {
+        case .success(let page): (models, modelsRead, read.models) = (page, true, true)
+        case .failure(let error): _ = engine.problem(error)
+        case nil: return read
+        }
+        switch await attempt({ try await self.all { try await self.client.customModels(cursor: $0) } }) {
+        case .success(let page): (customModels, customModelsRead, read.custom) = (page, true, true)
+        case .failure(let error): _ = engine.problem(error)
+        case nil: return read
+        }
+        checkLinkModel()
+        changed()
+        return read
+    }
+
+    /// The models and the user's own choice, where they are not known yet. What went wrong, when there
+    /// is no model to use.
+    func readModels() async -> LiveProblem? {
+        var problem: LiveProblem?
+        if models.isEmpty {
+            switch await attempt({ try await self.all { try await self.client.models(cursor: $0) } }) {
+            case .success(let page): (models, modelsRead) = (page, true)
+            case .failure(let error): problem = engine.problem(error)
+            case nil: return .other
+            }
+        }
+        if !customModelsRead, (linkModel ?? draftModel)?.hasPrefix("custom:") == true {
+            // Where this fails, the chosen id is used as it is.
+            switch await attempt({ try await self.all { try await self.client.customModels(cursor: $0) } }) {
+            case .success(let page): (customModels, customModelsRead) = (page, true)
+            case .failure(let error): _ = engine.problem(error)
+            case nil: return .other
+            }
+        }
+        // A save answered meanwhile has brought newer ones.
+        if settings == nil, case .success(let found) = await attempt({ try await self.client.settings() }),
+           settings == nil { settings = found }
+        checkLinkModel()
+        changed()
+        return models.isEmpty && defaultModel == nil ? problem : nil
     }
 
     /// A short list, whole.
@@ -204,7 +360,10 @@ final class Account {
                 listAgain = false
                 switch await attempt({ try await self.pager.refresh() }) {
                 case .success(let items):
-                    rows = listed(items)
+                    let now = listed(items)
+                    // What another page of the window lists is read again when this list moved.
+                    if listPhase == .loaded, now != rows { pages.chatsRevision += 1 }
+                    rows = now
                     hasMore = await pager.hasMore
                     listPhase = .loaded
                 case .failure(let error):
@@ -227,13 +386,16 @@ final class Account {
     func loadMoreChats() {
         guard hasMore, !listRefreshing else { return }
         listRefreshing = true
+        if moreFailed { moreFailed = false; changed() }
         Task { [weak self] in
             guard let self else { return }
             switch await attempt({ try await self.pager.loadMore() }) {
             case .success(let items):
                 rows = listed(items)
                 hasMore = await pager.hasMore
-            case .failure(let error): _ = engine.problem(error)
+            case .failure(let error):
+                _ = engine.problem(error)
+                moreFailed = true
             case nil: return
             }
             listRefreshing = false
@@ -265,6 +427,11 @@ final class Account {
 
     // MARK: The feed
 
+    func restartFeed() {
+        feedTask?.cancel(); feedTask = nil
+        startFeed()
+    }
+
     func startFeed() {
         guard feedTask == nil else { return }
         let follower = FeedFollower(client: client, pacing: pacing)
@@ -279,21 +446,42 @@ final class Account {
 
     private func take(_ update: FeedUpdate) {
         feed = update.state
+        // The lost feed hands on its old list; a connected one says anew what is open.
+        if feed.connected { prunedAsks = [] } else { feed.approvals.removeAll { prunedAsks.contains($0.id) } }
+        switch update.event {
+        case .snapshot, .agent, .agentAsk, .agentsLapsed, .computer, .reply, .conversation:
+            engine.agents?.take(update.event)
+            if update.event == .snapshot, let found = update.state.agents { engine.agents?.take(found) }
+        default: break
+        }
         switch update.event {
         case .snapshot:
             engine.feedLost = false
             engine.succeeded()
+            // One answered elsewhere while the feed was lost: the list read next can fail or lag.
+            let listed = Set(feed.approvals.map(\.id))
+            approvals.removeAll { !listed.contains($0.id) }
             refreshList()
             refreshApprovals()
             refreshShown()
+            engine.computer?.computerFeed()
+        case .computer, .connector:
+            engine.computer?.computerFeed()
         case .reply(let reply):
             replyChanged(reply)
+        case .waitingMessages(let id):
+            if id == openID, let chat = chats[id] { refresh(chat) }
+            else { chats[id]?.stale = true }
         case .approval(let approval, let open):
             if !open { approvals.removeAll { $0.id == approval.id } }
             refreshApprovals(notify: open ? approval.id : nil)
             if approval.conversationId == openID, let chat = chats[approval.conversationId] { refresh(chat) }
         case .conversation(let id, let change):
+            pages.chatsRevision += 1
             if change.known == .deleted {
+                if let chat = chats[id] { abandonWaiting(chat) }
+                else if !deletingHere.contains(id) { engine.env.chatLost(id) }
+                gone.insert(id)
                 rows.removeAll { $0.id == id }
                 searchResults?.removeAll { $0.id == id }
                 chats.removeValue(forKey: id)?.cancel()
@@ -312,11 +500,18 @@ final class Account {
             refreshList()
         case .disconnected:
             engine.feedLost = true
+            if let chat = openChat { pollWaiting(chat) }
         case .failed(let failure):
             if let error = failure.signIn { _ = engine.problem(error) }
             engine.feedLost = true
             feedTask = nil
-        case .task, .scheduleRun:
+            if let chat = openChat { pollWaiting(chat) }
+        case .scheduleRun(let run):
+            pages.schedulesRevision += 1
+            ran(run)
+        case .task(let task):
+            taskChanged(task)
+        case .agent, .agentAsk, .agentsLapsed:
             break
         }
         changed()
@@ -335,17 +530,18 @@ final class Account {
         }
         if !unfinished {
             refreshList()
-            if reply.state.known == .done || reply.state.known == .failed {
-                tell(reply.state.known == .done ? .reply : .failed, chat: reply.conversationId, title: nil)
-            }
+            let schedule = scheduleBehind(reply)
+            if let state = reply.state.known { tellReply(state, chat: reply.conversationId, schedule: schedule) }
         }
     }
 
     /// A notification, unless the user is looking at that chat.
-    private func tell(_ kind: LiveNotification.Kind, chat: String, title: String?) {
+    func tell(_ kind: LiveNotification.Kind, chat: String, title: String?, schedule: String? = nil,
+              agent: AgentRef? = nil, task: String? = nil) {
         guard !(engine.appActive && openID == chat) else { return }
-        let name = title ?? rows.first { $0.id == chat }?.title ?? chats[chat]?.conversation?.title ?? ""
-        engine.env.notify(LiveNotification(chatID: chat, title: name, kind: kind, account: key))
+        let name = title ?? rows.first { $0.id == chat }?.title ?? chats[chat]?.conversation?.title ?? schedule ?? ""
+        engine.env.notify(LiveNotification(chatID: chat, title: name, kind: kind, account: key, agent: agent,
+                                           schedule: schedule, task: task))
     }
 
     // MARK: Approvals
@@ -364,6 +560,12 @@ final class Account {
                     approvalFailures = 0
                     approvals = page.items.filter { self.answered[$0.id] == nil && !self.closedAsks.contains($0.id) }
                     answering.formIntersection(page.items.map(\.id))
+                    // A lost feed still lists what was answered since: a whole list says what is left.
+                    if !feed.connected, page.nextCursor == nil {
+                        let open = Set(page.items.map(\.id))
+                        prunedAsks.formUnion(feed.approvals.map(\.id).filter { !open.contains($0) })
+                        feed.approvals.removeAll { !open.contains($0.id) }
+                    }
                     for ask in approvals where wanting.remove(ask.id) != nil {
                         tell(.approval, chat: ask.conversationId, title: ask.conversationTitle)
                     }
@@ -392,6 +594,30 @@ final class Account {
 
     /// Asks the feed announced and the user has not been told of.
     private var wanting: Set<String> = []
+
+    /// The "Needs You" list found something else than before, or answered: the counts are read again.
+    /// The feed may be down while everything else works.
+    func recheckWaiting(computers: [String]) {
+        refreshApprovals()
+        guard let space = engine.agents?.space else { return }
+        for computer in computers {
+            space.refreshAsks(computer, held: true)
+            // A session's own state says that it waits too.
+            space.refreshTree(computer)
+        }
+    }
+
+    /// Whether what the counts come from still differs from what the "Needs You" list found: the
+    /// open asks of the chats, `all` of them or not, and of each computer that was read whole.
+    func waitingDiffers(chats found: [String], all: Bool, computers: [String: [AgentAsk]]) -> Bool {
+        let over = closedAsks.union(answered.keys)
+        let held = Set(approvals.map(\.id) + feed.approvals.map(\.id)).subtracting(over)
+        let listed = found.filter { !over.contains($0) }
+        // One page of them is held here.
+        if !Set(listed.prefix(100)).isSubset(of: held) || (all && !held.isSubset(of: listed)) { return true }
+        guard let space = engine.agents?.space else { return false }
+        return computers.contains { space.differs($0.key, from: $0.value) }
+    }
 
     func refreshShown() {
         if let chat = openID.flatMap({ chats[$0] }), !chat.isNew { refresh(chat) }

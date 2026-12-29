@@ -16,7 +16,7 @@ import Foundation
 public struct SealedPolicy: Equatable, Sendable {
     public static let scheme = "cerea-sealed"
 
-    public enum Kind: Sendable { case artifact, mcpApp }
+    public enum Kind: Sendable { case artifact, mcpApp, editor }
 
     public var kind: Kind
     public private(set) var connectDomains: [String]
@@ -24,6 +24,14 @@ public struct SealedPolicy: Equatable, Sendable {
     public private(set) var frameDomains: [String]
     /// Declared sources that were refused, for the log.
     public private(set) var dropped: [String]
+
+    /// The sites a page of the assistant's may load script from, as in the web interface (PREVIEW_CSP):
+    /// models write pages that expect these libraries. No request, picture, font or frame.
+    public static let scriptHosts = ["https://cdn.tailwindcss.com", "https://unpkg.com", "https://cdn.jsdelivr.net"]
+    public static let styleHosts = ["https://cdn.tailwindcss.com"]
+
+    private var scripts: [String] { kind == .artifact ? Self.scriptHosts : [] }
+    private var styles: [String] { kind == .artifact ? Self.styleHosts : [] }
 
     private static let maxDomains = 32
 
@@ -88,23 +96,30 @@ public struct SealedPolicy: Equatable, Sendable {
     /// The hosts a proxy must let through (`ProxyConfiguration.excludedDomains`).
     public var declaredHosts: [String] {
         var hosts: [String] = []
-        for value in connectDomains + resourceDomains + frameDomains {
+        for value in connectDomains + resourceDomains + frameDomains + scripts {
             if let s = Self.parse(value), !hosts.contains(s.host) { hosts.append(s.host) }
         }
         return hosts
     }
 
+    /// The app's own document editor (`Shared/EditorWebView.swift`): its own files and the document's
+    /// pictures from its own scheme and nothing else; no script written in a page and no evaluation.
+    /// `Editor/test/run.mjs` reads this line and tries the page under it: keep it on one line.
+    public static let editorPolicy = "default-src 'none'; script-src cerea-sealed:; style-src 'unsafe-inline' cerea-sealed:; img-src data: cerea-sealed:; font-src cerea-sealed:; media-src 'none'; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; sandbox allow-scripts"
+
     public var contentSecurityPolicy: String {
+        if kind == .editor { return Self.editorPolicy }
         let own = Self.scheme + ":"
         let resource = resourceDomains.isEmpty ? "" : " " + resourceDomains.joined(separator: " ")
+        let script = scripts.map { " " + $0 }.joined(), style = styles.map { " " + $0 }.joined()
         let connect = connectDomains.isEmpty ? "'none'" : connectDomains.joined(separator: " ")
         let frame = frameDomains.isEmpty ? "'none'" : frameDomains.joined(separator: " ")
         // Artifacts are compiled in the page (Babel), so they need eval; MCP apps are not given it.
         let eval = kind == .artifact ? " 'unsafe-eval' 'wasm-unsafe-eval'" : ""
         return [
             "default-src 'none'",
-            "script-src 'unsafe-inline'\(eval) \(own)\(resource)",
-            "style-src 'unsafe-inline' \(own)\(resource)",
+            "script-src 'unsafe-inline'\(eval) \(own)\(resource)\(script)",
+            "style-src 'unsafe-inline' \(own)\(resource)\(style)",
             "img-src data: blob: \(own)\(resource)",
             "media-src data: blob:\(resource)",
             "font-src data:\(resource)",
@@ -120,7 +135,7 @@ public struct SealedPolicy: Equatable, Sendable {
     }
 
     public func responseHeaders(mimeType: String, length: Int) -> [String: String] {
-        [
+        var headers = [
             "Content-Type": mimeType.hasPrefix("text/") || mimeType.hasSuffix("javascript") ? mimeType + "; charset=utf-8" : mimeType,
             "Content-Length": String(length),
             "Content-Security-Policy": contentSecurityPolicy,
@@ -129,18 +144,25 @@ public struct SealedPolicy: Equatable, Sendable {
             "Referrer-Policy": "no-referrer",
             "Cache-Control": "no-store",
         ]
+        // The sandboxed editor page has an opaque origin, and fonts are asked for across origins.
+        if kind == .editor { headers["Access-Control-Allow-Origin"] = "*" }
+        return headers
     }
 
-    /// Removes static `<link>` tags that ask WebKit's HTML preload scanner to open connections
-    /// (`preconnect`, `dns-prefetch`, `prefetch`, `preload`, `modulepreload`) before scripts run.
-    public static func stripPreconnectLinks(_ html: String) -> String {
-        guard let regex = try? NSRegularExpression(
-            pattern: #"<link\b[^>]*\brel\s*=\s*(?:"[^"]*(?:preconnect|dns-prefetch|prefetch|preload|modulepreload)[^"]*"|'[^']*(?:preconnect|dns-prefetch|prefetch|preload|modulepreload)[^']*'|[^\s>]*?(?:preconnect|dns-prefetch|prefetch|preload|modulepreload)[^\s>]*)[^>]*>"#,
-            options: [.caseInsensitive]
-        ) else { return html }
-        let range = NSRange(html.startIndex..., in: html)
-        return regex.stringByReplacingMatches(in: html, range: range, withTemplate: "")
+    /// The hosts the web view may contact at all, for WebKit's private
+    /// `WKWebViewConfiguration._allowedNetworkHosts`: nil when a wildcard is declared, which that
+    /// list cannot express. It is compared with a URL's host, exactly, and it is the one check that
+    /// a preconnect also goes through:
+    /// https://github.com/WebKit/WebKit/blob/main/Source/WebKit/WebProcess/Network/WebLoaderStrategy.cpp
+    /// https://github.com/WebKit/WebKit/blob/main/Source/WebCore/page/NetworkLoadPolicy.cpp
+    public var networkHostAllowList: [String]? {
+        let wildcard = (connectDomains + resourceDomains + frameDomains).contains { Self.parse($0)?.wildcard == true }
+        return wildcard ? nil : declaredHosts
     }
+
+    /// A page of the assistant's is opened only where every layer can be put on it. Two of them are
+    /// WebKit's private switches, which a later macOS could drop.
+    public static func canSeal(webRTCSwitch: Bool, hostList: Bool) -> Bool { webRTCSwitch && hostList }
 
     /// A frame's document written in the page (`<iframe srcdoc>`): the one load besides the page's own.
     /// It loads nothing, and the frame inherits the page's policy and sandbox and gets the same user
@@ -166,14 +188,17 @@ public struct SealedPolicy: Equatable, Sendable {
         }
         var rules: [[String: Any]] = [["trigger": ["url-filter": ".*"], "action": ["type": "block"]]]
         rules += allowed.map { ["trigger": ["url-filter": $0], "action": ["type": "ignore-previous-rules"]] }
+        rules += scripts.compactMap(Self.parse).map {
+            ["trigger": ["url-filter": "^https://\(Self.escapeFilter($0.host))/", "resource-type": ["script", "style-sheet"]],
+             "action": ["type": "ignore-previous-rules"]]
+        }
         let data = (try? JSONSerialization.data(withJSONObject: rules, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data()
         return String(decoding: data, as: UTF8.self)
     }
 
-    /// Run at document start in every frame using only public WebKit user-script injection:
-    /// removes WebRTC / WebTransport constructors in this window and any dynamically created
-    /// same-origin child frames (`about:blank`), blocks `window.open`, and neutralizes dynamic
-    /// `<link rel="preconnect|dns-prefetch|prefetch|preload|modulepreload">` elements.
+    /// Run at document start in every frame: takes away the WebRTC and WebTransport constructors, in
+    /// frames made by script too, blocks `window.open`, and refuses `<link>` relations that connect.
+    /// A second line of defence only: a page has other ways to make such a link.
     public static let guardScript = """
     (function(){
       var define=Object.defineProperty, descriptor=Object.getOwnPropertyDescriptor, apply=Reflect.apply;
@@ -186,7 +211,8 @@ public struct SealedPolicy: Equatable, Sendable {
         for(var i=0;i<names.length;i++){
           try{define(w,names[i],{value:undefined,configurable:false,writable:false});}catch(e){}
         }
-        try{define(w,'open',{value:function(){return null;},configurable:false,writable:false});}catch(e){}
+        // Assigned, not fixed: a page may have a function of its own called `open`.
+        try{w.open=function(){return null;};}catch(e){}
         try{
           var linkProto=w.HTMLLinkElement&&w.HTMLLinkElement.prototype;
           if(linkProto){

@@ -38,9 +38,19 @@ public struct ProjectInfo: Identifiable, Hashable, Sendable {
 
 private let isoFractional: ISO8601DateFormatter = { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f }()
 private let isoPlain = ISO8601DateFormatter()
+/// Read once: a chat's and the sidebar's dates are asked for at every update of a reply.
+private final class ReadDates: @unchecked Sendable {
+    let cache = NSCache<NSString, NSDate>()
+    init() { cache.countLimit = 5_000 }
+}
+private let readDates = ReadDates()
+
 public func parseDate(_ v: Any?) -> Date? {
     guard let s = v as? String else { return nil }
-    return isoFractional.date(from: s) ?? isoPlain.date(from: s)
+    if let held = readDates.cache.object(forKey: s as NSString) { return held as Date }
+    guard let date = isoFractional.date(from: s) ?? isoPlain.date(from: s) else { return nil }
+    readDates.cache.setObject(date as NSDate, forKey: s as NSString)
+    return date
 }
 
 public struct ConvSummary: Identifiable, Hashable, Sendable {

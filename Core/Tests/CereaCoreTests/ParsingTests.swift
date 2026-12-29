@@ -45,7 +45,7 @@ final class ModelsTests: XCTestCase {
     func testAgentLists() {
         XCTAssertNil(AgentDevice(object(#"{"id":"d","status":"pending"}"#)))
         XCTAssertEqual(AgentDevice(object(#"{"id":"d","status":"paired","backends":[{"id":"x"}]}"#))?.backends, ["x"])
-        let s = AgentSession(object(#"{"id":"s","workspaceId":"w","state":"waiting-permission","parentId":"p"}"#), device: "d")
+        let s = WebAgentSession(object(#"{"id":"s","workspaceId":"w","state":"waiting-permission","parentId":"p"}"#), device: "d")
         XCTAssertEqual(s?.state, .waitingPermission)
         XCTAssertEqual(s?.isChild, true)
         XCTAssertEqual(s?.title, "New session")

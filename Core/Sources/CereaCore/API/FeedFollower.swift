@@ -5,8 +5,18 @@ public struct FeedState: Sendable, Equatable {
     public var replies: [FeedReply] = []
     public var approvals: [FeedApproval] = []
     public var tasks: [FeedTask] = []
+    /// The agent sessions that were not idle at the last `snapshot`, and their asks; nil when it
+    /// had neither.
+    public var agents: FeedAgents? = nil
     /// False until the first snapshot, and while the connection is lost.
     public var connected = false
+}
+
+public struct FeedAgents: Sendable, Equatable {
+    public var states: [FeedAgent] = []
+    public var asks: [FeedAgentAsk] = []
+    /// False when the snapshot had no list of asks: none of those held is then known to be over.
+    public var asksListed = true
 }
 
 public enum FeedEvent: Sendable, Equatable {
@@ -14,10 +24,20 @@ public enum FeedEvent: Sendable, Equatable {
     /// whatever else is shown.
     case snapshot
     case reply(FeedReply)
+    /// A chat's waiting messages changed: read them again.
+    case waitingMessages(conversation: String)
     case approval(FeedApproval, open: Bool)
     case task(FeedTask)
     case scheduleRun(ScheduleRun)
     case conversation(id: String, change: Open<ConversationChange>)
+    /// A computer of the user's changed: read `GET /computers` again.
+    case computer(id: String)
+    /// A connector of the user's changed. Computers' connectors are not reported.
+    case connector(id: String)
+    case agent(FeedAgent)
+    case agentAsk(FeedAgentAsk, open: Bool)
+    /// The sign-in is too old for agents: no more of their events come on this stream.
+    case agentsLapsed
     case disconnected
     /// It stopped for good.
     case failed(FollowFailure)
@@ -90,6 +110,9 @@ public actor FeedFollower {
         }
     }
 
+    private struct ComputerChange: Decodable { var computerId: String }
+    private struct ConnectorChange: Decodable { var connectorId: String }
+    private struct WaitingChange: Decodable { var conversationId: String }
     private struct Change: Decodable { var conversationId: String; var change: Open<ConversationChange> }
 
     private func take(_ event: ServerSentEvent) -> Bool {
@@ -100,7 +123,18 @@ public actor FeedFollower {
             guard let found = read(FeedSnapshot.self) else { return true }
             heardSnapshot = true
             state = FeedState(replies: found.replies, approvals: found.approvals, tasks: found.tasks, connected: true)
+            if found.agents != nil || found.agentApprovals != nil {
+                state.agents = FeedAgents(states: found.agents ?? [], asks: found.agentApprovals ?? [],
+                                          asksListed: found.agentApprovals != nil)
+            }
             emit(.snapshot)
+        case "agent":
+            if let found = read(FeedAgent.self), found.state.known != nil { emit(.agent(found)) }
+        case "agent_approval":
+            guard let ask = read(FeedAgentAsk.self), let now = ask.state, now == "open" || now == "closed" else { return true }
+            emit(.agentAsk(ask, open: now == "open"))
+        case "reauth_required":
+            emit(.agentsLapsed)
         case "reply":
             guard let reply = read(FeedReply.self), let known = reply.state.known else { return true }
             state.replies.removeAll { $0.conversationId == reply.conversationId && $0.messageId == reply.messageId }
@@ -124,6 +158,12 @@ public actor FeedFollower {
             if let change = read(Change.self), change.change.known != nil {
                 emit(.conversation(id: change.conversationId, change: change.change))
             }
+        case "waiting_messages":
+            if let found = read(WaitingChange.self) { emit(.waitingMessages(conversation: found.conversationId)) }
+        case "computer":
+            if let found = read(ComputerChange.self) { emit(.computer(id: found.computerId)) }
+        case "connector":
+            if let found = read(ConnectorChange.self) { emit(.connector(id: found.connectorId)) }
         default: break
         }
         return true

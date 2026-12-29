@@ -6,6 +6,8 @@ struct SearchField: NSViewRepresentable {
     @Binding var text: String
     var placeholder: String
     var focus: Int
+    /// Return.
+    var submit: (() -> Void)? = nil
 
     func makeNSView(context: Context) -> NSSearchField {
         let field = NSSearchField()
@@ -23,6 +25,7 @@ struct SearchField: NSViewRepresentable {
 
     func updateNSView(_ field: NSSearchField, context: Context) {
         context.coordinator.text = $text
+        context.coordinator.submit = submit
         if field.stringValue != text { field.stringValue = text }
         if context.coordinator.focus != focus {
             context.coordinator.focus = focus
@@ -39,7 +42,13 @@ struct SearchField: NSViewRepresentable {
     final class Coordinator: NSObject, NSSearchFieldDelegate {
         var text: Binding<String>
         var focus = 0
+        var submit: (() -> Void)?
         init(text: Binding<String>) { self.text = text }
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            guard selector == #selector(NSResponder.insertNewline(_:)), let submit else { return false }
+            submit()
+            return true
+        }
         func controlTextDidChange(_ note: Notification) {
             text.wrappedValue = (note.object as? NSSearchField)?.stringValue ?? ""
         }

@@ -21,13 +21,18 @@ public struct StickToBottom: Equatable, Sendable {
     /// `byUser` says a user is moving it (trackpad, wheel, key, scroller, VoiceOver); then nothing is
     /// moved under their hand. `grows` says longer content is new text to follow (a reply being
     /// written, a message just sent, a chat just opened, a window or text size that changed).
-    public mutating func observe(offset: Double, content: Double, viewport: Double, byUser: Bool = false, grows: Bool = true) -> Double? {
+    /// `going` says the view is on its way to a message: it follows nothing until it is there, also
+    /// when it still is at the end and something else, such as a new window size, has it looked at.
+    public mutating func observe(offset: Double, content: Double, viewport: Double, byUser: Bool = false, grows: Bool = true,
+                                 going: Bool = false) -> Double? {
         let longer = lastContent >= 0 && content > lastContent + 0.5 && abs(viewport - lastViewport) <= 0.5
         lastContent = content
         lastViewport = viewport
         let maxOffset = max(0, content - viewport)
         let distance = maxOffset - offset
-        if byUser {
+        if going && !byUser {
+            following = false
+        } else if byUser {
             // Any move up, however small; not one that only follows content getting shorter.
             if offset < lastOffset - 0.5 && offset < min(lastOffset, maxOffset) - 0.5 { following = false }
             else if offset > lastOffset + 0.5 && distance <= slack { following = true }
@@ -60,6 +65,13 @@ public struct StickToBottom: Equatable, Sendable {
 
     /// Stay where the view is (earlier messages are being added above).
     public mutating func hold() { following = false }
+
+    /// The scrolls to a message are done. It may be the last one: then the view follows from here, also
+    /// when a line or so of a reply that is being `written` came since. Otherwise a message just above
+    /// the end stays where it was put, its first line in view.
+    public mutating func arrived(offset: Double, content: Double, viewport: Double, written: Bool) {
+        following = max(0, content - viewport) - offset <= (written ? slack : 0.5)
+    }
 
     /// Something that needs the user, `top` down the content and `height` tall. One taller than the
     /// view shows its top first: returns where to scroll, or nil to leave the view as it is.

@@ -1,0 +1,59 @@
+id: 50b574f112a841b8:-1
+event: reset
+data: {"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+event: queued
+data: {"queued":[],"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+event: state
+data: {"state":"done","serverNow":1798116393299,"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+event: message
+data: {"message":{"id":"msg_2a8168411001U6ya25z1G7Y0C1","role":"user","createdAt":"2026-12-24T12:46:17.644Z","parts":[{"type":"text","id":"p0","text":"What is in this folder?","complete":true}],"files":[],"children":[],"updates":[],"messageId":"500faf8a-2a8a-44ca-824d-ac2487ee1e6f"},"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+event: message
+data: {"message":{"id":"msg_2a8168438001qnkUzaKrTsvjCl","role":"assistant","createdAt":"2026-12-24T12:46:17.665Z","parts":[{"type":"text","id":"p0","text":"The folder holds a README and greet.py.","complete":true}],"files":[],"children":[],"updates":[]},"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+event: message
+data: {"message":{"id":"msg_2a81687ee001rH64i5QBWqF8lG","role":"user","createdAt":"2026-12-24T12:46:18.627Z","parts":[{"type":"text","id":"p0","text":"Change the greeting to Good day","complete":true}],"files":[],"children":[],"updates":[],"messageId":"a7069d3f-1a31-49d2-b122-9192c51a0fb4"},"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+event: message
+data: {"message":{"id":"msg_2a816880a001hmcGThRJs2K8Vb","role":"assistant","createdAt":"2026-12-24T12:46:18.64Z","parts":[],"files":[],"children":[],"updates":[{"type":"tool","subtype":"call","id":"call_edit","afterPart":0,"tool":{"uuid":"call_edit","call":{"name":"edit","parameters":{"newString":"\"Good day, \"","oldString":"\"Hello, \"","path":"/work/project/greet.py"}}}},{"type":"tool","subtype":"result","id":"call_edit","afterPart":0,"tool":{"uuid":"call_edit","result":{"status":"success","call":{"name":"edit","parameters":{"newString":"\"Good day, \"","oldString":"\"Hello, \"","path":"/work/project/greet.py"}},"outputs":[{"text":"Edited greet.py (1 replacement)"}],"display":true}}}]},"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+event: message
+data: {"message":{"id":"msg_2a81689b5001kqgiLnTArRA9JY","role":"assistant","createdAt":"2026-12-24T12:46:19.072Z","parts":[{"type":"text","id":"p0","text":"I changed the greeting.","complete":true}],"files":[],"children":[],"updates":[]},"pad":"xxxxxxxxxxxxxxx"}
+
+event: message
+data: {"message":{"id":"msg_2a8168f97001nSc1E1wRcmU4KT","role":"user","createdAt":"2026-12-24T12:46:20.586Z","parts":[{"type":"text","id":"p0","text":"Write a note","complete":true}],"files":[],"children":[],"updates":[],"messageId":"614ab2de-5afe-49dc-844a-a37649952dcc"},"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+event: message
+data: {"message":{"id":"msg_2a8168fb3001UsdvHBqpxhIBd4","role":"assistant","createdAt":"2026-12-24T12:46:20.602Z","parts":[],"files":[],"children":[],"updates":[{"type":"tool","subtype":"call","id":"call_shell","afterPart":0,"tool":{"uuid":"call_shell","call":{"name":"bash","parameters":{"command":"echo harness > note.txt && cat greet.py"}}}},{"type":"tool","subtype":"result","id":"call_shell","afterPart":0,"tool":{"uuid":"call_shell","result":{"status":"success","call":{"name":"bash","parameters":{"command":"echo harness > note.txt && cat greet.py"}},"outputs":[{"text":"def greet(name):\n    return \"Good day, \" + name\n"}],"display":true}}}]},"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+event: message
+data: {"message":{"id":"msg_2a81691a0001IilZjTqOr1oxTL","role":"assistant","createdAt":"2026-12-24T12:46:21.096Z","parts":[{"type":"text","id":"p0","text":"The command ran.","complete":true}],"files":[],"children":[],"updates":[]},"pad":"xxxxxxxxxxxxxxxxxxxxxx"}
+
+event: message
+data: {"message":{"id":"msg_2a8169524001ug11YPZ427BDOI","role":"user","createdAt":"2026-12-24T12:46:22.008Z","parts":[{"type":"text","id":"p0","text":"Tell me a long story","complete":true}],"files":[],"children":[],"updates":[],"messageId":"8af0dcbc-992c-441c-8bcf-4036ecdbf185"},"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+event: message
+data: {"message":{"id":"msg_2a816953f001EtsI8W6INOFjAs","role":"assistant","createdAt":"2026-12-24T12:46:22.022Z","parts":[{"type":"text","id":"p0","text":"word-0 word-1 word-2 word-3 word-4 word-5 word-6 word-7 word-8 word-9 word-10 word-11 word-12 word-13 word-14 word-15 word-16 word-17 word-18 word-19 word-20 word-21 word-22 word-23 word-24 word-25 word-26 word-27 word-28 word-29 word-30 word-31 word-32 word-33 word-34 word-35 word-36 word-37 word-38 word-39 word-40 word-41 word-42 word-43 word-44 word-45 word-46 word-47 word-48 word-49 word-50 word-51 word-52 word-53 word-54 word-55 word-56 word-57 word-58 word-59 word-60 word-61 word-62 word-63 word-64 word-65 word-66 word-67 word-68 word-69 word-70 word-71 word-72 word-73 word-74 word-75 word-76 word-77 word-78 word-79 word-80 word-81 word-82 word-83 word-84 word-85 word-86 word-87 word-88 word-89 word-90 word-91 word-92 word-93 word-94 word-95 word-96 word-97 word-98 word-99 word-100 word-101 word-102 word-103 word-104 word-105 word-106 word-107 word-108 word-109 word-110 word-111 word-112 word-113 word-114 word-115 word-116 word-117 word-118 word-119 ","complete":true}],"files":[],"children":[],"updates":[]},"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+event: message
+data: {"message":{"id":"msg_2a816b02400160Zuwd3pta11q4","role":"user","createdAt":"2026-12-24T12:46:28.918Z","parts":[{"type":"text","id":"p0","text":"Another long one","complete":true}],"files":[],"children":[],"updates":[],"messageId":"8220894f-e8f9-4a89-9bf6-88d91f9657ae"},"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+event: message
+data: {"message":{"id":"msg_2a816b03c001fUPGuie4o2e7bE","role":"assistant","createdAt":"2026-12-24T12:46:28.932Z","parts":[{"type":"text","id":"p0","text":"word-0 word-1 word-2 word-3 word-4 word-5 ","complete":true}],"files":[],"children":[],"updates":[]},"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+event: message
+data: {"message":{"id":"msg_2a816b580001wFcylnvxB55weK","role":"user","createdAt":"2026-12-24T12:46:30.289Z","parts":[{"type":"text","id":"p0","text":"Say something","complete":true}],"files":[],"children":[],"updates":[],"messageId":"346d9326-86c5-4c44-ac2d-70f0da63bba5"},"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+event: message
+data: {"message":{"id":"msg_2a816b59a001iVIIYFagfJ3CLY","role":"assistant","createdAt":"2026-12-24T12:46:30.305Z","parts":[{"type":"text","id":"p0","text":"Said while you were away.","complete":true}],"files":[],"children":[],"updates":[]},"pad":"xxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:129:msg_2a816b59a001iVIIYFagfJ3CLY::02c25b4c
+event: ready
+data: {"hasMore":false,"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+event: caughtUp
+data: {"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+

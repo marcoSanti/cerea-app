@@ -52,15 +52,17 @@ final class ReplyFollowerFaultTests: APITestCase {
 
     func testProgressStartsTheBackoffOver() async throws {
         let connections = Counter()
+        // Lost only once the app has the part: a loss right behind it can take it along.
+        let seen = DispatchSemaphore(value: 0)
         routes { _ in
             switch connections.next() {
             case 1, 2, 3: return .json("{}", status: 503)
-            case 4: return brokenStream(partStart(1))
+            case 4: return brokenStream(partStart(1), after: { _ = seen.wait(timeout: .now() + 20) })
             default: return eventStream { $0.write(ending()) }
             }
         }
         let time = TestPacing()
-        _ = await all(follower(time))
+        for await state in follower(time).states() where !state.parts.isEmpty { seen.signal() }
         XCTAssertEqual(time.slept.count, 4)
         XCTAssertLessThan(time.slept.last ?? 100, 0.6)
     }

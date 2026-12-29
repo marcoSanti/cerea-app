@@ -43,6 +43,7 @@ struct AccountState: Equatable {
     var name: String
     var server: String
     var email: String = ""
+    var caveat: String? = nil
 }
 
 // MARK: - Sidebar
@@ -61,14 +62,22 @@ struct ChatRowState: Identifiable, Equatable {
     var projectID: String? = nil
     var updated: Date? = nil
     var mark: Mark = .none
+    var unread = false
+    var titleByUser = false
+    var archived = false
 }
 
 struct SidebarState: Equatable {
     var phase: ListPhase = .loaded
     var projects: [ProjectState] = []
     var chats: [ChatRowState] = []
+    /// The chat on screen when the engine knows it, listed or not.
+    var open: ChatRowState? = nil
+    /// Chats that wait for the user, listed or not; nil where only the listed ones are known.
+    var waiting: Int? = nil
     /// Older chats not listed yet.
     var hasMore = false
+    var moreFailed = false
     /// The server's answer to a search; nil while there is none.
     var results: [ChatRowState]? = nil
 }
@@ -84,8 +93,20 @@ struct TranscriptState: Equatable {
     var hasEarlier = false
     var loadingEarlier = false
     var earlierFailed = false
+    var instructions: String? = nil
+    var projectName: String? = nil
     /// The chat these are of; nil for a new one.
     var chat: String? = nil
+    /// The coding-agent sessions the chat started or prompted.
+    var sessions: [ChatStartedSession] = []
+    /// What of the chat works or waits for the user.
+    var work = LiveChatWork()
+    /// Artifacts and files of the branch shown.
+    var items = ChatItems()
+    /// The messages the user wrote on the branch, listed or not.
+    var rail: [RailTick] = []
+    /// The last message of the branch shown that the server has or is sent.
+    var leaf: String? = nil
 }
 
 struct MessageState: Identifiable, Equatable {
@@ -99,6 +120,11 @@ struct MessageState: Identifiable, Equatable {
     var streaming = false
     /// "Try Again" on it is not taken now: a reply is being written.
     var retryBlocked = false
+    var stats: TurnStats? = nil
+    var route: Route? = nil
+    var dictated = false
+    /// `schedule` or `wake` when the user did not type it.
+    var origin: String? = nil
 
     /// The written text, without reasoning, tools and cards: what "Copy" takes.
     var text: String {
@@ -118,29 +144,42 @@ enum BlockState: Equatable {
     case markdown(String)
     case reasoning(ReasoningState)
     case tool(ToolCallState)
+    /// A tool's page, under its row.
+    case app(LiveApp)
+    /// A file a coding agent showed.
+    case shown(PresentedFile)
     case sources([SourceState])
     case images([ImageState])
     case files([FileState])
     case subAgent(SubAgentState)
     case task(TaskCardState)
+    case memory(MemoryUpdate)
     case approval(ApprovalState)
     case question(QuestionState)
     case artifact(ArtifactState)
+    /// The user edited an artifact here.
+    case edited(ArtifactState)
     case failure(FailureState)
     /// A quiet line such as "Stopped".
     case stopped
+    case note(LiveNote)
     /// A quiet line: earlier messages are being summarised for the assistant, or were.
-    case compaction(running: Bool)
+    case compaction(running: Bool, summary: String? = nil)
+    case waiting(until: Date, reason: String?)
 
     /// What keeps a block's view its own while blocks come and go around it.
     private func key(_ index: Int) -> String {
         switch self {
         case .tool(let tool): "tool/" + tool.id
+        case .app(let app): "app/" + app.callID
+        case .shown(let file): "shown/" + file.callID
         case .subAgent(let agent): "agent/" + agent.id
         case .task(let task): "task/" + task.id
+        case .memory(let memory): "memory/" + memory.uuid
         case .approval(let ask): "ask/" + ask.id
         case .question(let ask): "ask/" + ask.id
         case .artifact(let artifact): "artifact/" + artifact.id
+        case .edited(let artifact): "edited/" + artifact.id
         default: "at/\(index)"
         }
     }
@@ -175,6 +214,14 @@ struct ToolCallState: Identifiable, Equatable {
     var arguments: String? = nil
     var result: String? = nil
     var startsOpen = false
+    var step: ToolStep? = nil
+    var hits: [SearchHit] = []
+    var passages: [KnowledgePassage] = []
+    var progress: LiveProgress? = nil
+    var nested: [ToolCallState] = []
+    var truncated = false
+    var writingBytes: Int? = nil
+    var refused = false
 }
 
 struct SourceState: Identifiable, Equatable {
@@ -188,10 +235,15 @@ struct ImageState: Identifiable, Equatable {
     var name: String
     var data: Data?
     var available = false
+    var prompt: String? = nil
+    var revisedPrompt: String? = nil
 }
 
 struct ArtifactState: Identifiable, Equatable {
     var id: String
+    /// Which artifact of the chat, and which of its versions; -1 when the change fits none.
+    var identifier = ""
+    var version = -1
     var title: String
     /// html, svg, code, markdown and so on.
     var kind: String
@@ -206,6 +258,10 @@ struct FileState: Identifiable, Equatable {
     var detail: String
     /// It can be opened and saved.
     var available = false
+    /// Which reader read it, or why it was not read: shown whole, on as many lines as it takes.
+    var note: String? = nil
+    /// The note says something went otherwise than asked.
+    var noteWarns = false
 }
 
 struct SubAgentState: Identifiable, Equatable {
@@ -215,6 +271,16 @@ struct SubAgentState: Identifiable, Equatable {
     var steps: [ToolCallState] = []
     var report: String? = nil
     var startsOpen = false
+    var kind: LiveSubAgent.Kind = .delegate
+    /// Nil: said by `state`, as for an agent session's.
+    var phase: LiveWorkPhase? = nil
+    var model: String? = nil
+    var activity: String? = nil
+    var answer: String? = nil
+    var failure: String? = nil
+    var place: String? = nil
+    var lastAddress: String? = nil
+    var leftOpen: String? = nil
 }
 
 struct TaskCardState: Identifiable, Equatable {
@@ -222,6 +288,12 @@ struct TaskCardState: Identifiable, Equatable {
     var title: String
     var state: RunState
     var detail: String? = nil
+    var kind: LiveTask.Kind = .background
+    var steps: [LiveStep] = []
+    var result: String? = nil
+    var followUp = false
+    var automatic = false
+    var session: LiveTaskSession? = nil
 }
 
 struct FailureState: Equatable {
@@ -257,7 +329,11 @@ struct ActionState: Identifiable, Equatable {
 }
 
 /// What became of an ask.
-enum AskStatus: Equatable { case open, sending, answered(String, denied: Bool = false), expired }
+enum AskStatus: Equatable {
+    case open, sending, answered(String, denied: Bool = false), expired
+
+    var isAnswered: Bool { if case .answered = self { return true }; return false }
+}
 
 struct ApprovalState: Identifiable, Equatable {
     var id: String
@@ -267,7 +343,7 @@ struct ApprovalState: Identifiable, Equatable {
     var facts: [FactState] = []
     var risks: [RiskState] = []
     var message: String? = nil
-    var arguments: String? = nil
+    var asked = AskedCommand()
     var url: String? = nil
     var picture: Data? = nil
     var actions: [ActionState]
@@ -296,6 +372,7 @@ struct FieldState: Identifiable, Equatable {
     var required = true
     var help: String? = nil
     var initial: [String] = []
+    var limits = AnswerLimits()
 }
 
 struct QuestionState: Identifiable, Equatable {
@@ -310,9 +387,10 @@ struct QuestionState: Identifiable, Equatable {
     var notes: [String] = []
     var facts: [FactState] = []
     var risks: [RiskState] = []
-    var arguments: String? = nil
+    var asked = AskedCommand()
     var expires: Date? = nil
     var picture: Data? = nil
+    var stepped = false
 }
 
 // MARK: - Composer
@@ -322,6 +400,10 @@ struct ModelState: Identifiable, Equatable {
     var name: String
     var detail: String = ""
     var efforts: [String] = []
+    var base: String? = nil
+    var ownKey = false
+    var images = false
+    var tools = false
 }
 
 struct ConnectorState: Identifiable, Equatable {
@@ -349,6 +431,13 @@ struct ComposerState: Equatable {
     var connectors: [ConnectorState] = []
     var attachments: [AttachmentState] = []
     var streaming = false
+    /// Messages that wait for the reply to end.
+    var waiting: [LiveWaiting] = []
+    /// A reply runs and a message can be sent to wait for it.
+    var canQueue = false
+    var choices = LiveChoices()
+    var modelGone = false
+    var noModels = false
 
     var model: ModelState? { models.first { $0.id == modelID } }
 }
@@ -358,6 +447,8 @@ struct StarterState: Identifiable, Equatable {
     var title: String
     var symbol: String
     var prompt: String
+    /// A whole question, sent at once; otherwise a beginning for the user to finish.
+    var send = false
 }
 
 // MARK: - Settings
@@ -366,11 +457,15 @@ struct NotificationSettings: Equatable {
     var replies = true
     var approvals = true
     var sessions = false
+    var scheduledRuns = false
+    var backgroundTasks = false
     var sound = true
     /// Agent sessions can be told apart.
     var hasSessions = true
     /// Turned off for Cerea in System Settings.
     var blocked = false
+    /// The user wants to be told about something.
+    var asked: Bool { replies || approvals || sessions || scheduledRuns || backgroundTasks }
 }
 
 /// A short message over the window.

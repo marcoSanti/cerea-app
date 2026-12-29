@@ -7,21 +7,21 @@ extension Account {
             for case .images(let images) in message.blocks {
                 for image in images where image.thumbnail == nil {
                     // Asked again when it failed (a few times) or was let go from memory.
-                    guard let ref = image.ref, thumbnails[ref.versionID] == nil, thumbnailsFailed[ref.versionID, default: 0] < 3,
-                          thumbnailsAsked.insert(ref.versionID).inserted else { continue }
+                    guard let ref = image.ref, thumbnails[image.id] == nil, thumbnailsFailed[image.id, default: 0] < 3,
+                          thumbnailsAsked.insert(image.id).inserted else { continue }
                     Task { [weak self] in
                         guard let self else { return }
                         let result = await attempt({
-                            try await self.client.thumbnail(ref, size: .medium, contentKey: ref.versionID, cache: nil)
+                            try await self.client.thumbnail(ref, size: .medium, contentKey: image.id, cache: nil)
                         })
-                        thumbnailsAsked.remove(ref.versionID)
+                        thumbnailsAsked.remove(image.id)
                         switch result {
                         case .success(let data):
-                            thumbnails[ref.versionID] = data
+                            thumbnails[image.id] = data
                             // One too large to keep is not fetched over and over.
-                            if thumbnails[ref.versionID] == nil { thumbnailsFailed[ref.versionID] = 3 }
+                            if thumbnails[image.id] == nil { thumbnailsFailed[image.id] = 3 }
                             changed()
-                        case .failure: thumbnailsFailed[ref.versionID, default: 0] += 1
+                        case .failure: thumbnailsFailed[image.id, default: 0] += 1
                         case nil: break
                         }
                     }
@@ -32,11 +32,12 @@ extension Account {
 
     /// Downloads one version to `destination`; false when it could not. One at a time for each
     /// version, so that two never write the same partial file.
-    func download(_ ref: FileVersionRef, to destination: URL, what: LiveNotice.What) async -> Bool {
+    func download(_ ref: FileVersionRef, to destination: URL, what: LiveNotice.What,
+                  mark: DownloadMark? = nil) async -> Bool {
         let previous = downloading[ref.versionID]
         let task = Task { () -> Bool in
             _ = await previous?.value
-            switch await self.attempt({ try await self.client.download(ref, to: destination) }) {
+            switch await self.attempt({ try await self.client.download(ref, to: destination, mark: mark) }) {
             case .success:
                 return true
             case .failure(let error):
@@ -54,15 +55,7 @@ extension Account {
 
 extension ChatEngine {
     /// A name from the server, as one safe file name.
-    public nonisolated static func fileName(_ name: String) -> String {
-        var out = String(name.map { "/\\:".contains($0) || $0.isNewline ? "_" : $0 })
-            .filter { $0.unicodeScalars.allSatisfy { $0.value >= 32 && $0.properties.generalCategory != .format } }
-        while out.hasPrefix(".") { out.removeFirst() }
-        // A name may be 255 bytes; a partial download adds its own ending. The end, with the type, stays.
-        while out.utf8.count > 200 { out.removeFirst() }
-        while out.hasPrefix(".") { out.removeFirst() }
-        return out.isEmpty ? "file" : out
-    }
+    public nonisolated static func fileName(_ name: String) -> String { safeFileName(name) }
 
     /// The file, downloaded into the app's own private folder, marked as from the internet and ready
     /// to be opened. Nil when it could not be marked.
@@ -84,13 +77,68 @@ extension ChatEngine {
     /// Saves the file where the user chose, marked in the same way.
     public func save(_ file: LiveFile, to destination: URL) async -> Bool {
         guard let account, let ref = file.ref else { return false }
-        guard await account.download(ref, to: destination, what: .download) else { return false }
-        return marked(destination, what: .download)
+        let quarantine = env.quarantine
+        return await account.download(ref, to: destination, what: .download, mark: { try await quarantine($0) })
+    }
+
+    /// Reads the open chat again, after something was saved into it.
+    public func reread() {
+        guard let account, let chat = account.openChat else { return }
+        account.refresh(chat)
+    }
+
+    /// A copy of the user's own to drag out or share: writable, marked as from the internet, in the
+    /// app's folder, which is emptied at sign-out and at the next start.
+    public func copy(named name: String, of data: Data) -> URL? {
+        let folder = URL(fileURLWithPath: env.downloads).appendingPathComponent("copies")
+            .appendingPathComponent(UUID().uuidString)
+        let file = folder.appendingPathComponent(Self.fileName(name))
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+            try data.write(to: file)
+            try env.quarantine(file)
+            return file
+        } catch { return nil }
+    }
+
+    /// As `copy(named:of:)`, of a file that was fetched.
+    public func copy(of source: URL, named name: String) -> URL? {
+        let folder = URL(fileURLWithPath: env.downloads).appendingPathComponent("copies")
+            .appendingPathComponent(UUID().uuidString)
+        let file = folder.appendingPathComponent(Self.fileName(name))
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+            try FileManager.default.copyItem(at: source, to: file)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+            try env.quarantine(file)
+            return file
+        } catch { return nil }
+    }
+
+    /// Writes what the app made (an artifact, an export) where the user chose, marked in the same way.
+    public func write(_ data: Data, to destination: URL) -> Bool {
+        // Written and marked beside it first: what is there is replaced only by a marked file.
+        let part = destination.deletingLastPathComponent().appendingPathComponent(".cerea-" + UUID().uuidString + ".part")
+        do {
+            try data.write(to: part)
+            try env.quarantine(part)
+            guard replaceFile(destination, with: part) else { throw CocoaError(.fileWriteUnknown) }
+            return true
+        } catch {
+            try? FileManager.default.removeItem(at: part)
+            show(.download, .other)
+            return false
+        }
     }
 
     private func marked(_ file: URL, what: LiveNotice.What) -> Bool {
         do {
             try env.quarantine(file)
+            // The copy that is opened is the app's: another program must save elsewhere, or what the
+            // user wrote would be replaced by the next Open and removed at sign-out.
+            if what == .open { try FileManager.default.setAttributes([.posixPermissions: 0o400], ofItemAtPath: file.path) }
             return true
         } catch {
             try? FileManager.default.removeItem(at: file)

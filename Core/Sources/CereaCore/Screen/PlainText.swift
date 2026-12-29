@@ -19,6 +19,37 @@ public enum PlainText {
         return String(out)
     }
 
+    /// Arguments written as JSON, with the line breaks and tabs inside their strings shown as such, so
+    /// that a change or a script reads as lines. The lines that follow stand further in than the one
+    /// they belong to, and every quote of the string stays escaped, so that none of them can pass for
+    /// another argument. Text that isn't a JSON object or list, such as a command, is left as it is.
+    public static func arguments(_ text: String) -> String {
+        guard let first = text.first(where: { !$0.isWhitespace }), first == "{" || first == "[",
+              (try? JSONSerialization.jsonObject(with: Data(text.utf8))) != nil else { return text }
+        var out = String.UnicodeScalarView()
+        var indent = 0, leading = true, escaped = false
+        for scalar in text.unicodeScalars {
+            // In valid JSON a backslash is only ever inside a string.
+            if escaped {
+                escaped = false
+                switch scalar {
+                case "n":
+                    out.append("\n")
+                    out.append(contentsOf: String(repeating: " ", count: indent + 4).unicodeScalars)
+                case "t": out.append("\t")
+                default:
+                    out.append("\\")
+                    out.append(scalar)
+                }
+                continue
+            }
+            if scalar == "\\" { escaped = true; continue }
+            if scalar == "\n" { indent = 0; leading = true } else if leading, scalar == " " { indent += 1 } else { leading = false }
+            out.append(scalar)
+        }
+        return String(out)
+    }
+
     private static func hidden(_ scalar: Unicode.Scalar) -> Bool {
         switch scalar.properties.generalCategory {
         case .control, .format, .lineSeparator, .paragraphSeparator, .privateUse, .unassigned: return true

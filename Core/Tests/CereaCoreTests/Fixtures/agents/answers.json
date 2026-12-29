@@ -1,0 +1,158 @@
+{
+ "edit-approval": {
+  "id": "per_2a816885a001qwYHlsP6xIHt65",
+  "computerId": "6b2d14087c7190447a600876",
+  "agentId": "ses_d57e97c9effem7jJJYtmWK507P",
+  "rootAgentId": "ses_d57e97c9effem7jJJYtmWK507P",
+  "workspaceId": "a0de9a81314e108b1daeba43544edf7a",
+  "agentTitle": "Harness check",
+  "kind": "tool",
+  "title": "Change greet.py",
+  "notes": [],
+  "facts": [],
+  "tool": "edit",
+  "argumentsText": "{\n  \"filepath\": \"/work/project/greet.py\",\n  \"files\": [\n    {\n      \"additions\": 1,\n      \"deletions\": 1,\n      \"file\": \"greet.py\",\n      \"patch\": \"Index: greet.py\\n===================================================================\\n--- greet.py\\n+++ greet.py\\n@@ -1,2 +1,2 @@\\n def greet(name):\\n-    return \\\"Hello, \\\" + name\\n+    return \\\"Good day, \\\" + name\\n\",\n      \"status\": \"modified\"\n    }\n  ]\n}",
+  "risks": [
+   {
+    "id": "changes",
+    "label": "Changes files"
+   }
+  ],
+  "fields": [],
+  "actions": [
+   {
+    "label": "Deny",
+    "action": "decline"
+   },
+   {
+    "label": "Always allow edits to this file",
+    "action": "accept",
+    "content": {
+     "scope": "always",
+     "shown": "eYJk72EAuf_xVZOyPRo_-OSWtYmCHcSK2j5ytJz1VnQ"
+    },
+    "help": "Your computer may then stop asking about this in this session and its subagents: greet.py, /work/project/greet.py. When it cannot name an exact command or file, it allows this once only."
+   },
+   {
+    "label": "Allow once",
+    "action": "accept",
+    "content": {
+     "scope": "once",
+     "shown": "eYJk72EAuf_xVZOyPRo_-OSWtYmCHcSK2j5ytJz1VnQ"
+    }
+   }
+  ],
+  "alwaysCovers": [
+   "greet.py",
+   "/work/project/greet.py"
+  ]
+ },
+ "changes-turn": {
+  "source": "git",
+  "scope": "turn",
+  "running": false,
+  "since": "2026-12-24T12:46:18.589Z",
+  "truncated": false,
+  "computerOutdated": false,
+  "files": [
+   {
+    "path": "greet.py",
+    "status": "modified",
+    "oldText": "def greet(name):\n    return \"Hello, \" + name\n",
+    "newText": "def greet(name):\n    return \"Good day, \" + name\n",
+    "binary": false,
+    "large": false,
+    "redacted": false
+   }
+  ]
+ },
+ "changes-session": {
+  "source": "git",
+  "scope": "session",
+  "running": false,
+  "since": "2026-12-24T12:46:17.585Z",
+  "truncated": false,
+  "computerOutdated": false,
+  "files": [
+   {
+    "path": "greet.py",
+    "status": "modified",
+    "oldText": "def greet(name):\n    return \"Hello, \" + name\n",
+    "newText": "def greet(name):\n    return \"Good day, \" + name\n",
+    "binary": false,
+    "large": false,
+    "redacted": false
+   }
+  ]
+ },
+ "changes-uncommitted": {
+  "source": "uncommitted",
+  "scope": "workspace",
+  "running": false,
+  "truncated": false,
+  "computerOutdated": false,
+  "files": [
+   {
+    "path": "greet.py",
+    "status": "modified",
+    "oldText": "def greet(name):\n    return \"Hello, \" + name\n",
+    "newText": "def greet(name):\n    return \"Good day, \" + name\n",
+    "binary": false,
+    "large": false,
+    "redacted": false
+   }
+  ]
+ },
+ "shell-approval": {
+  "id": "per_2a816900a00153eV9B3miQljsx",
+  "computerId": "6b2d14087c7190447a600876",
+  "agentId": "ses_d57e97c9effem7jJJYtmWK507P",
+  "rootAgentId": "ses_d57e97c9effem7jJJYtmWK507P",
+  "workspaceId": "a0de9a81314e108b1daeba43544edf7a",
+  "agentTitle": "Harness check",
+  "kind": "tool",
+  "title": "Write to note.txt, then read greet.py",
+  "notes": [],
+  "facts": [],
+  "tool": "bash",
+  "argumentsText": "echo harness > note.txt && cat greet.py",
+  "risks": [
+   {
+    "id": "runs",
+    "label": "Runs commands"
+   },
+   {
+    "id": "changes",
+    "label": "Changes files"
+   }
+  ],
+  "fields": [],
+  "actions": [
+   {
+    "label": "Deny",
+    "action": "decline"
+   },
+   {
+    "label": "Always allow (this session)",
+    "action": "accept",
+    "content": {
+     "scope": "always",
+     "shown": "328coFn5_hoVonR_uMNkV78Te5FAQZY15EY9thY9Av0"
+    },
+    "help": "Your computer may then stop asking about this in this session and its subagents: echo harness > note.txt, cat greet.py. When it cannot name an exact command or file, it allows this once only."
+   },
+   {
+    "label": "Allow once",
+    "action": "accept",
+    "content": {
+     "scope": "once",
+     "shown": "328coFn5_hoVonR_uMNkV78Te5FAQZY15EY9thY9Av0"
+    }
+   }
+  ],
+  "alwaysCovers": [
+   "echo harness > note.txt",
+   "cat greet.py"
+  ]
+ }
+}

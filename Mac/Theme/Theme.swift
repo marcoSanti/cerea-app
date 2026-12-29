@@ -32,6 +32,7 @@ enum Palette {
     static let sunken = token(0xf2f2f2, 0x0a0a0a, high: (0xf2f2f2, 0x000000))
     static let bubble = token(0xefefef, 0x262626, high: (0xe8e8e8, 0x1f1f1f))
     static let line = token(0xe5e5e5, 0x2e2e2e, high: (0x737373, 0x8a8a8a))
+    static let sidebarContrast = token(0xf0efed, 0x21201e, high: (0xececec, 0x1a1a1a))
     static let lineStrong = token(0xa3a3a3, 0x525252, high: (0x404040, 0xbdbdbd))
     static let hover = token(0x0a0a0a, 0xffffff, alpha: (0.05, 0.06), highAlpha: (0.1, 0.14))
     static let selected = token(0x0a0a0a, 0xffffff, alpha: (0.09, 0.11), highAlpha: (0.18, 0.24))
@@ -63,6 +64,7 @@ extension Color {
     static let bubble = Color(nsColor: Palette.bubble)
     static let line = Color(nsColor: Palette.line)
     static let lineStrong = Color(nsColor: Palette.lineStrong)
+    static let sidebarContrast = Color(nsColor: Palette.sidebarContrast)
     static let hoverFill = Color(nsColor: Palette.hover)
     static let selectedFill = Color(nsColor: Palette.selected)
     static let ink = Color(nsColor: Palette.ink)
@@ -135,6 +137,8 @@ enum Radius {
 enum Metrics {
     static let column: CGFloat = 720
     static let gutter: CGFloat = 24
+    /// What a Resources or Tools page shows is this wide at most: its lists and its forms alike.
+    static let settingsPage: CGFloat = 720
 }
 
 extension View {

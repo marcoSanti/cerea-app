@@ -1,0 +1,55 @@
+id: 50b574f112a841b8:48:msg_2a81691a0001IilZjTqOr1oxTL::02c25b4c
+event: queued
+data: {"queued":[{"messageId":"8af0dcbc-992c-441c-8bcf-4036ecdbf185","text":"Tell me a long story"}],"pad":"xxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:49:msg_2a81691a0001IilZjTqOr1oxTL::02c25b4c
+event: state
+data: {"state":"running","serverNow":1798116382029,"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:51:msg_2a8169524001ug11YPZ427BDOI::02c25b4c
+event: message
+data: {"message":{"id":"msg_2a8169524001ug11YPZ427BDOI","role":"user","createdAt":"2026-12-24T12:46:22.008Z","parts":[{"type":"text","id":"p0","text":"Tell me a long story","complete":true}],"files":[],"children":[],"updates":[],"messageId":"8af0dcbc-992c-441c-8bcf-4036ecdbf185"},"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:52:msg_2a8169524001ug11YPZ427BDOI::02c25b4c
+event: queued
+data: {"queued":[],"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:53:msg_2a816953f001EtsI8W6INOFjAs::02c25b4c
+event: message
+data: {"message":{"id":"msg_2a816953f001EtsI8W6INOFjAs","role":"assistant","createdAt":"2026-12-24T12:46:22.022Z","parts":[],"files":[],"children":[],"updates":[]},"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+event: partStart
+data: {"index":0,"part":{"type":"text","id":"p0"},"messageId":"msg_2a816953f001EtsI8W6INOFjAs","pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:55:msg_2a816953f001EtsI8W6INOFjAs::02c25b4c
+event: partDelta
+data: {"id":"p0","text":"word-0 word-1 word-2 word-3 ","messageId":"msg_2a816953f001EtsI8W6INOFjAs","pad":"xxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:56:msg_2a816953f001EtsI8W6INOFjAs::02c25b4c
+event: partDelta
+data: {"id":"p0","text":"word-4 word-5 word-6 ","messageId":"msg_2a816953f001EtsI8W6INOFjAs","pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:57:msg_2a816953f001EtsI8W6INOFjAs::02c25b4c
+event: partDelta
+data: {"id":"p0","text":"word-7 word-8 ","messageId":"msg_2a816953f001EtsI8W6INOFjAs","pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:58:msg_2a816953f001EtsI8W6INOFjAs::02c25b4c
+event: partDelta
+data: {"id":"p0","text":"word-9 word-10 word-11 ","messageId":"msg_2a816953f001EtsI8W6INOFjAs","pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:59:msg_2a816953f001EtsI8W6INOFjAs::02c25b4c
+event: partDelta
+data: {"id":"p0","text":"word-12 word-13 ","messageId":"msg_2a816953f001EtsI8W6INOFjAs","pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:60:msg_2a816953f001EtsI8W6INOFjAs::02c25b4c
+event: partDelta
+data: {"id":"p0","text":"word-14 word-15 word-16 ","messageId":"msg_2a816953f001EtsI8W6INOFjAs","pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:61:msg_2a816953f001EtsI8W6INOFjAs::02c25b4c
+event: partDelta
+data: {"id":"p0","text":"word-17 word-18 word-19 ","messageId":"msg_2a816953f001EtsI8W6INOFjAs","pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:62:msg_2a816953f001EtsI8W6INOFjAs::02c25b4c
+event: partDelta
+data: {"id":"p0","text":"word-20 word-21 ","messageId":"msg_2a816953f001EtsI8W6INOFjAs","pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+

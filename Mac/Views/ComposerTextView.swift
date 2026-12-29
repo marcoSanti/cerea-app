@@ -13,6 +13,9 @@ struct ComposerTextView: NSViewRepresentable {
     var focus: Int
     var served: Int
     var store: MacStore
+    /// Takes the keyboard by itself when it appears. Only the window's main field does: a second
+    /// one, beside a chat or in a sheet, waits to be asked.
+    var claims = true
     var onFocus: (Int) -> Void
     var onSend: () -> Void
     var onFiles: ([URL]) -> Void
@@ -26,6 +29,7 @@ struct ComposerTextView: NSViewRepresentable {
         scroll.scrollerStyle = .overlay
         let view = TextView(frame: .zero)
         view.store = store
+        view.claims = claims
         view.delegate = context.coordinator
         view.isRichText = false
         view.allowsUndo = true
@@ -45,8 +49,8 @@ struct ComposerTextView: NSViewRepresentable {
         view.isAutomaticDashSubstitutionEnabled = false
         view.isAutomaticTextReplacementEnabled = false
         view.onResize = { [weak coordinator = context.coordinator] in coordinator?.measure() }
+        view.onUnmark = { [weak coordinator = context.coordinator] in coordinator?.typed() }
         context.coordinator.view = view
-        context.coordinator.chat = chat
         scroll.documentView = view
         return scroll
     }
@@ -57,22 +61,50 @@ struct ComposerTextView: NSViewRepresentable {
         guard let view = coordinator.view else { return }
         view.onFiles = onFiles
         view.onPicture = onPicture
+        // Disabled where a panel covers it: a request for the keyboard then waits until it is seen again.
+        let enabled = context.environment.isEnabled
+        let uncovered = enabled && !view.isEditable
+        if view.isEditable != enabled {
+            view.isEditable = enabled
+            view.isSelectable = enabled
+        }
+        if !enabled, let window = view.window, window.firstResponder === view {
+            coordinator.gaveUp = true
+            DispatchQueue.main.async {
+                if !view.isEditable, window.firstResponder === view { window.makeFirstResponder(nil) }
+            }
+        }
         if view.font?.pointSize != fontSize {
             view.font = .systemFont(ofSize: fontSize)
         }
         let other = coordinator.chat != chat
         coordinator.chat = chat
-        if view.string != text {
-            view.string = text
-            view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
-            coordinator.undo.removeAllActions()
-        } else if other {
-            coordinator.undo.removeAllActions()
+        if other || view.string == text {
+            if view.string != text {
+                view.string = text
+                view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+            }
+            if other { coordinator.undo.removeAllActions() }
+            coordinator.shown = text
+        } else if !view.hasMarkedText() {
+            // A word being composed is left alone: the change waits for it to end.
+            coordinator.put(text, into: view)
         }
-        if focus > served {
+        if uncovered, view.window?.firstResponder is TextView {
+            // The user writes elsewhere by now: neither what was asked for meanwhile nor what it had.
+            coordinator.gaveUp = false
+            if focus > served { DispatchQueue.main.async { onFocus(focus) } }
+        } else if uncovered, coordinator.gaveUp, focus <= served {
+            coordinator.gaveUp = false
+            DispatchQueue.main.async {
+                // Only what nobody else has taken.
+                if view.isEditable, let window = view.window, window.firstResponder === window { view.takeKeyboard() }
+            }
+        } else if enabled, focus > served {
+            coordinator.gaveUp = false
             DispatchQueue.main.async {
                 // A field on its way out leaves the request to the next one.
-                guard view.window != nil else { return }
+                guard view.window != nil, view.isEditable else { return }
                 view.takeKeyboard()
                 onFocus(focus)
             }
@@ -86,17 +118,68 @@ struct ComposerTextView: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: ComposerTextView
         weak var view: TextView?
-        var chat = ""
+        /// Nil until the field is filled the first time, which is no edit to undo.
+        var chat: String? = nil
+        /// What the field and the draft last agreed on.
+        var shown = ""
+        /// The field is being changed from the draft, not by the user.
+        private var putting = false
+        /// It had the keyboard when a panel covered it.
+        var gaveUp = false
         /// The field's own, emptied whenever its text is replaced.
         let undo = UndoManager()
         init(_ parent: ComposerTextView) { self.parent = parent }
 
         func undoManager(for view: NSTextView) -> UndoManager? { undo }
 
+        func textViewDidChangeSelection(_ notification: Notification) {
+            guard let view, parent.claims else { return }
+            parent.store.composerCaret = view.selectedRange().location
+        }
+
         func textDidChange(_ notification: Notification) {
+            if !putting { typed() }
+        }
+
+        /// The user's text goes to the draft. Where the draft changed meanwhile (words put back into
+        /// it), both changes are kept, and nothing is written over it while a word is composed.
+        func typed() {
             guard let view else { return }
-            parent.text = view.string
+            let draft = parent.text
+            if draft == shown {
+                shown = view.string
+                parent.text = view.string
+            } else if !view.hasMarkedText() {
+                let both = TextChange.merged(base: shown, typed: view.string, other: draft)
+                // The field has the typing only, until it takes the rest.
+                shown = view.string
+                parent.text = both
+                if both != view.string { put(both, into: view) }
+            }
             measure()
+        }
+
+        /// Changes only the part that differs, so that the selection stays with its text and what
+        /// was typed can still be undone. An emptied field (sent) forgets it.
+        func put(_ text: String, into view: NSTextView) {
+            putting = true
+            defer { putting = false }
+            let old = view.string
+            let change = TextChange(from: old, to: text)
+            let selection = change.moved(view.selectedRange(), in: old)
+            if !text.isEmpty, view.shouldChangeText(in: change.range, replacementString: change.replacement) {
+                view.textStorage?.replaceCharacters(in: change.range, with: change.replacement)
+                if let font = view.font { view.textStorage?.addAttributes([.font: font, .foregroundColor: Palette.ink],
+                                                                           range: NSRange(location: 0, length: (text as NSString).length)) }
+                view.didChangeText()
+                view.setSelectedRange(selection)
+            } else {
+                // Emptied, or a field that takes no typing just now.
+                view.string = text
+                view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+                undo.removeAllActions()
+            }
+            shown = text
         }
 
         func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -122,7 +205,9 @@ struct ComposerTextView: NSViewRepresentable {
         var onFiles: ([URL]) -> Void = { _ in }
         var onPicture: (Data, String) -> Void = { _, _ in }
         var onResize: () -> Void = {}
+        var onUnmark: () -> Void = {}
         weak var store: MacStore?
+        var claims = true
         private var moves: NSKeyValueObservation?
 
         func takeKeyboard() {
@@ -133,6 +218,7 @@ struct ComposerTextView: NSViewRepresentable {
         /// into the window, and when the keyboard moves (the window picks a button at times).
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            guard claims else { return }
             moves = window?.observe(\.firstResponder) { [weak self] _, _ in
                 DispatchQueue.main.async { self?.claim(appearing: false) }
             }
@@ -140,7 +226,7 @@ struct ComposerTextView: NSViewRepresentable {
         }
 
         private func claim(appearing: Bool) {
-            guard let store, let window, window.firstResponder !== self else { return }
+            guard isEditable, let store, let window, window.firstResponder !== self else { return }
             // After a move: never from another message field (the two would take turns), and not
             // while VoiceOver is on, which moves the keyboard without a key or click.
             if !appearing && (window.firstResponder is TextView || NSWorkspace.shared.isVoiceOverEnabled) { return }
@@ -149,7 +235,7 @@ struct ComposerTextView: NSViewRepresentable {
         }
 
         override func viewWillMove(toWindow newWindow: NSWindow?) {
-            if newWindow == nil, let window { store?.keyboard.fieldLeft(focused: window.firstResponder === self) }
+            if claims, newWindow == nil, let window { store?.keyboard.fieldLeft(focused: window.firstResponder === self) }
             super.viewWillMove(toWindow: newWindow)
         }
 
@@ -157,6 +243,12 @@ struct ComposerTextView: NSViewRepresentable {
             let width = frame.width
             super.setFrameSize(newSize)
             if width != newSize.width { DispatchQueue.main.async { [weak self] in self?.onResize() } }
+        }
+
+        /// A composed word that ends without a change of text is told of too.
+        override func unmarkText() {
+            super.unmarkText()
+            DispatchQueue.main.async { [weak self] in self?.onUnmark() }
         }
 
         override var readablePasteboardTypes: [NSPasteboard.PasteboardType] {
@@ -174,7 +266,11 @@ struct ComposerTextView: NSViewRepresentable {
         private func take(_ board: NSPasteboard) -> Bool {
             let found = files(board)
             if !found.isEmpty { onFiles(found); return true }
-            guard board.string(forType: .string) == nil else { return false }
+            if let text = board.string(forType: .string) {
+                // A long paste is a file, as in the web interface, unless the user chose otherwise.
+                if LongPaste.attaches(text) { onPicture(Data(text.utf8), LongPaste.fileName(text)); return true }
+                return false
+            }
             if let png = board.data(forType: .png) ?? board.data(forType: .tiff)
                 .flatMap({ NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }) {
                 onPicture(png, L("Pasted picture.png"))

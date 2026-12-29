@@ -22,6 +22,20 @@ final class SealedPolicyTests: XCTestCase {
         return result
     }
 
+    /// The three sites of the web interface, for script; nothing else of theirs, and nobody else's.
+    func testAnArtifactLoadsLibrariesOnly() {
+        let p = SealedPolicy(kind: .artifact), csp = p.contentSecurityPolicy
+        let hosts = "https://cdn.tailwindcss.com https://unpkg.com https://cdn.jsdelivr.net"
+        XCTAssertTrue(csp.contains("script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' cerea-sealed: \(hosts);"), csp)
+        XCTAssertTrue(csp.contains("style-src 'unsafe-inline' cerea-sealed: https://cdn.tailwindcss.com;"), csp)
+        for closed in ["img-src data: blob: cerea-sealed:;", "media-src data: blob:;", "font-src data:;", "connect-src 'none'", "frame-src 'none'", "form-action 'none'"] {
+            XCTAssertTrue(csp.contains(closed), closed)
+        }
+        XCTAssertTrue(p.contentRuleList.contains(#""resource-type":["script","style-sheet"]"#), p.contentRuleList)
+        XCTAssertFalse(SealedPolicy(kind: .mcpApp).contentRuleList.contains("unpkg"))
+        XCTAssertFalse(SealedPolicy(kind: .mcpApp).contentSecurityPolicy.contains("unpkg"))
+    }
+
     func testAPageThatDeclaresNothingReachesNothing() throws {
         let p = SealedPolicy(kind: .mcpApp)
         let csp = p.contentSecurityPolicy
@@ -86,12 +100,18 @@ final class SealedPolicyTests: XCTestCase {
         XCTAssertEqual(h["X-Content-Type-Options"], "nosniff")
     }
 
-    func testStripPreconnectLinks() {
-        let html = #"<head><link rel="preconnect" href="http://127.0.0.1:99"><link rel='dns-prefetch' href="http://x"><link rel="stylesheet" href="a.css"></head>"#
-        let clean = SealedPolicy.stripPreconnectLinks(html)
-        XCTAssertFalse(clean.contains("preconnect"))
-        XCTAssertFalse(clean.contains("dns-prefetch"))
-        XCTAssertTrue(clean.contains("stylesheet"))
+    /// A page's own `function open()` would not run after a property that cannot be redefined.
+    func testTheGuardLeavesThePagesOwnOpenAlone() {
+        XCTAssertTrue(SealedPolicy.guardScript.contains("w.open=function(){return null;}"))
+        XCTAssertFalse(SealedPolicy.guardScript.contains("define(w,'open'"))
+    }
+
+    func testHostAllowList() {
+        XCTAssertEqual(SealedPolicy(kind: .mcpApp).networkHostAllowList, [])
+        XCTAssertEqual(SealedPolicy(kind: .artifact).networkHostAllowList, ["cdn.tailwindcss.com", "unpkg.com", "cdn.jsdelivr.net"])
+        XCTAssertEqual(SealedPolicy(kind: .mcpApp, connect: ["wss://live.example.org:8443"]).networkHostAllowList, ["live.example.org"])
+        // The list is of exact hosts, so a wildcard cannot be on it.
+        XCTAssertNil(SealedPolicy(kind: .mcpApp, resources: ["https://*.cdn.example.net"]).networkHostAllowList)
     }
 
     func testOnlyAFramesOwnDocumentMayLoadBesidesThePage() {
@@ -117,28 +137,6 @@ final class SealedPolicyTests: XCTestCase {
         let text = SealedDocuments.scriptString("const x = '</script><script>alert(1)</script><!--'")
         XCTAssertFalse(text.contains("</"))
         XCTAssertFalse(text.contains("<!--"))
-    }
-
-    func testBridge() throws {
-        let bridge = MCPAppBridge(allowedTools: ["add"])
-        guard case .reply(let hello) = bridge.handle(#"{"jsonrpc":"2.0","id":1,"method":"ui/initialize","params":{}}"#) else {
-            return XCTFail("no answer to initialize")
-        }
-        XCTAssertTrue(hello.contains("\"protocolVersion\":\"2026-01-26\""))
-        XCTAssertEqual(bridge.handle(#"{"jsonrpc":"2.0","id":"a","method":"tools/call","params":{"name":"add","arguments":{"b":3,"a":2}}}"#),
-                       .callTool(id: .string("a"), name: "add", argumentsJSON: #"{"a":2,"b":3}"#))
-        for refused in [#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"other"}}"#,
-                        #"{"jsonrpc":"2.0","id":3,"method":"ui/open-link","params":{"url":"https://evil.example"}}"#] {
-            guard case .reply(let text) = bridge.handle(refused) else { return XCTFail(refused) }
-            XCTAssertTrue(text.contains("\"error\""), text)
-        }
-        for ignored in ["", "[]", "{", #"{"id":1,"method":"ping"}"#, #"{"jsonrpc":"2.0","method":"tools/call"}"#,
-                        #"{"jsonrpc":"2.0","id":1.5,"method":"ping"}"#, #"{"jsonrpc":"2.0","id":true,"method":"ping"}"#,
-                        #"{"jsonrpc":"2.0","id":false,"method":"ping"}"#, #"{"jsonrpc":"2.0","id":1,"result":{}}"#,
-                        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\",\"params\":\"" + String(repeating: "a", count: 70_000) + "\"}"] {
-            XCTAssertEqual(bridge.handle(ignored), .ignore, String(ignored.prefix(60)))
-        }
-        XCTAssertTrue(MCPAppBridge.toolResult(.number(4), text: "sum: 5").contains("\"text\":\"sum: 5\""))
     }
 
     func testHostilePagesNameOnlyTheListener() {

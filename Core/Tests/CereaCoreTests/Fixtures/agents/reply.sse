@@ -1,0 +1,34 @@
+id: 50b574f112a841b8:2:::02c25b4c
+event: queued
+data: {"queued":[{"messageId":"500faf8a-2a8a-44ca-824d-ac2487ee1e6f","text":"What is in this folder?"}],"pad":"xxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:4:::02c25b4c
+event: state
+data: {"state":"running","serverNow":1798116377677,"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:6:msg_2a8168411001U6ya25z1G7Y0C1::02c25b4c
+event: message
+data: {"message":{"id":"msg_2a8168411001U6ya25z1G7Y0C1","role":"user","createdAt":"2026-12-24T12:46:17.644Z","parts":[{"type":"text","id":"p0","text":"What is in this folder?","complete":true}],"files":[],"children":[],"updates":[],"messageId":"500faf8a-2a8a-44ca-824d-ac2487ee1e6f"},"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:7:msg_2a8168411001U6ya25z1G7Y0C1::02c25b4c
+event: queued
+data: {"queued":[],"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:8:msg_2a8168438001qnkUzaKrTsvjCl::02c25b4c
+event: message
+data: {"message":{"id":"msg_2a8168438001qnkUzaKrTsvjCl","role":"assistant","createdAt":"2026-12-24T12:46:17.665Z","parts":[],"files":[],"children":[],"updates":[]},"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+event: partStart
+data: {"index":0,"part":{"type":"text","id":"p0"},"messageId":"msg_2a8168438001qnkUzaKrTsvjCl","pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:10:msg_2a8168438001qnkUzaKrTsvjCl::02c25b4c
+event: partDelta
+data: {"id":"p0","text":"The folder holds a README and greet.py.","messageId":"msg_2a8168438001qnkUzaKrTsvjCl","pad":"xxxxxxxxxxxxxx"}
+
+event: state
+data: {"state":"done","serverNow":1798116377847,"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:12:msg_2a8168438001qnkUzaKrTsvjCl::02c25b4c
+event: partEnd
+data: {"id":"p0","complete":true,"messageId":"msg_2a8168438001qnkUzaKrTsvjCl","pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+

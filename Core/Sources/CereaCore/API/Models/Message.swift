@@ -18,6 +18,9 @@ public struct MessagePart: Decodable, Hashable, Sendable, Identifiable {
     public var title: String?
     public var language: String?
     public var edits: [TextEdit]?
+    /// The whole text an update results in, where the version it builds on was deleted (a server newer
+    /// than 0.100.0). Also empty.
+    public var whole: String?
     /// The user deleted this version.
     public var deleted: Bool?
 
@@ -26,7 +29,7 @@ public struct MessagePart: Decodable, Hashable, Sendable, Identifiable {
     }
 
     private enum Key: String, CodingKey {
-        case id, type, text, complete, identifier, operation, artifactType, title, language, edits, deleted
+        case id, type, text, complete, identifier, operation, artifactType, title, language, edits, whole, deleted
     }
 
     /// Also reads a part's header on the stream, which has no text yet.
@@ -42,6 +45,7 @@ public struct MessagePart: Decodable, Hashable, Sendable, Identifiable {
         title = try c.decodeIfPresent(String.self, forKey: .title)
         language = try c.decodeIfPresent(String.self, forKey: .language)
         edits = try c.decodeIfPresent([TextEdit].self, forKey: .edits)
+        whole = try c.decodeIfPresent(String.self, forKey: .whole)
         deleted = try c.decodeIfPresent(Bool.self, forKey: .deleted)
     }
 }
@@ -60,6 +64,9 @@ public struct MessageFile: Decodable, Hashable, Sendable {
     @Whole public var pages: Int?
     public var durationSeconds: Double?
     public var extractionError: String?
+    public var extractionReason: String? = nil
+    public var readerModel: String? = nil
+    public var readerFallback: Bool? = nil
 }
 
 public struct TurnStats: Decodable, Hashable, Sendable {
@@ -95,6 +102,8 @@ public struct ArtifactHandEdit: Decodable, Hashable, Sendable, Identifiable {
     public var content: String
     public var beforeAssistant: Bool?
     public var at: String?
+    /// It counts only on a branch that contains this message.
+    public var branchId: String?
 }
 
 public struct Message: Decodable, Hashable, Sendable, Identifiable {
@@ -123,6 +132,14 @@ public struct Message: Decodable, Hashable, Sendable, Identifiable {
     public var isUnfinished: Bool {
         guard let status else { return false }
         return status.known?.isUnfinished ?? (eventNumber != nil)
+    }
+
+    /// Unfinished and parked on a wait or a question: nothing writes it now. The last turn state is
+    /// newer than the status of a reply that is followed.
+    public var isResting: Bool {
+        guard isUnfinished else { return false }
+        let state = updates.last { $0.turnState != nil }?.turnState?.state ?? status?.raw
+        return state == "waiting" || state == "awaiting_input"
     }
 
     public init(id: String, parentId: String? = nil, children: [String] = [], role: MessageRole,

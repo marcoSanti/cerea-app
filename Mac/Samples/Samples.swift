@@ -26,8 +26,9 @@ enum Samples {
             row("agents", "Research: SQLite or Postgres for small teams", 26),
             row("question", "Plan the team offsite", 28),
             row("browser", "Book the meeting room", 30),
-            row("schedule", "Weekly status email", 75),
+            row("schedule", "Weekly status email", 75, unread: true),
             row("long", "Incident review: the slow dashboard", 100),
+            row("artifacts", "Launch material", 24 * 11),
             row("old-1", "Onboarding checklist for new hires", 24 * 12),
             row("old-2", "Names for the usage dashboard", 24 * 20),
             row("old-3", "Regex to validate invoice numbers", 24 * 50),
@@ -39,15 +40,15 @@ enum Samples {
     }
 
     private static func row(_ id: String, _ title: String, _ hours: Double, mark: ChatRowState.Mark = .none,
-                            project: String? = nil) -> ChatRowState {
-        ChatRowState(id: id, title: title, projectID: project, updated: ago(hours), mark: mark)
+                            project: String? = nil, unread: Bool = false) -> ChatRowState {
+        ChatRowState(id: id, title: title, projectID: project, updated: ago(hours), mark: mark, unread: unread)
     }
 
     static let starters = [
         StarterState(id: "doc", title: "Draft a document", symbol: "doc.text", prompt: "Draft a short document about "),
         StarterState(id: "file", title: "Analyse a file", symbol: "doc.text.magnifyingglass", prompt: "Analyse the attached file and "),
         StarterState(id: "plan", title: "Plan something", symbol: "checklist", prompt: "Help me plan "),
-        StarterState(id: "about", title: "Ask about Cerea", symbol: "sparkles", prompt: "What can you do?"),
+        StarterState(id: "about", title: "Ask about Cerea", symbol: "sparkles", prompt: "What can you do in Cerea, and what should I try first?", send: true),
     ]
 
     static var composer: ComposerState {
@@ -56,6 +57,8 @@ enum Samples {
                 ModelState(id: "oss", name: "GPT-OSS 120B", efforts: ["low", "medium", "high"]),
                 ModelState(id: "qwen", name: "Qwen 3 Coder", efforts: ["off", "low", "high", "xhigh"]),
                 ModelState(id: "small", name: "Mistral Small"),
+                ModelState(id: "custom:menu", name: "Menu helper", detail: "Plans the week's lunches", base: "GPT-OSS 120B"),
+                ModelState(id: "my/gpt", name: "GPT (mine)", ownKey: true, images: true),
             ],
             modelID: "oss", effort: "medium",
             connectors: [

@@ -66,7 +66,8 @@ public actor SignInSession {
     public static func shared(server: URL, store: TokenStore) throws -> SignInSession {
         let address = try SignInDiscovery.serverAddress(server.absoluteString)
         // Resolved the same before and after the directory exists.
-        let key = "\(store.identity)\n\(address.absoluteString)"
+        let directory = PrivateDirectory.resolve(store.directory)
+        let key = "\(directory)\n\(address.absoluteString)"
         registry.lock.lock(); defer { registry.lock.unlock() }
         if let session = registry.sessions[key] { return session }
         let session = try SignInSession(server: address, store: store, now: { Date() })
@@ -238,12 +239,17 @@ public actor SignInSession {
     /// Sends a request to this server with the access token. A 401 refreshes and repeats it once;
     /// `reauth_required` is thrown. Other statuses are the caller's.
     public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let (data, response, _) = try await authorisedSend(request)
+        try await send(request, alone: false)
+    }
+
+    /// `alone`: see `SignInHTTP.send`.
+    func send(_ request: URLRequest, alone: Bool) async throws -> (Data, HTTPURLResponse) {
+        let (data, response, _) = try await authorisedSend(request, alone: alone)
         return (data, response)
     }
 
     /// `send`, also saying which sign-in the answer is to.
-    private func authorisedSend(_ request: URLRequest) async throws -> (Data, HTTPURLResponse, signInID: String) {
+    private func authorisedSend(_ request: URLRequest, alone: Bool = false) async throws -> (Data, HTTPURLResponse, signInID: String) {
         try checkOwn(request)
         var used = try await token(replacing: nil)
         var repeated = false
@@ -252,7 +258,7 @@ public actor SignInSession {
             authorised.setValue("Bearer \(used.access)", forHTTPHeaderField: "Authorization")
             let data: Data, response: HTTPURLResponse
             do {
-                (data, response) = try await http.send(authorised)
+                (data, response) = try await http.send(authorised, alone: alone)
             } catch let error as SignInError {
                 throw error
             } catch {

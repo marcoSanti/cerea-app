@@ -75,6 +75,87 @@ final class SendFixTests: LiveFixCase {
         XCTAssertTrue(engine.state.transcript.messages.allSatisfy { !notSent($0) && $0.branchIndex == nil })
     }
 
+    /// Written just after signing in, before the models were read.
+    func testAMessageSentBeforeTheModelsAreKnownWaitsForThem() async throws {
+        let gate = await held("models") { self.engine.submitServer(self.fake.issuer) }
+        defer { gate.signal() }
+        await until { $0.phase == .signedIn && $0.sidebar.phase == .loaded }
+        XCTAssertTrue(engine.state.composer.models.isEmpty)
+        engine.open(nil)
+        XCTAssertTrue(engine.send("first"))
+        await until { !$0.composer.streaming && Self.texts($0) == ["first", "Hello world."] }
+        XCTAssertNil(engine.state.notice)
+        XCTAssertEqual(engine.state.composer.modelID, "m1")
+    }
+
+    /// The first message with a model of the user's own chosen, written while those are being read.
+    private func sendBeforeTheOwnModelsAreRead() async {
+        chats.customModels = [["id": "custom:c9", "name": "Mine", "baseModelId": "m1"]]
+        let gate = await held("custom") { self.engine.submitServer(self.fake.issuer) }
+        defer { gate.signal() }
+        await until { $0.phase == .signedIn && !$0.composer.models.isEmpty }
+        engine.open(nil)
+        engine.selectModel("custom:c9")
+        XCTAssertTrue(engine.send("first"))
+        await until { !$0.composer.streaming && Self.texts($0) == ["first", "Hello world."] }
+    }
+
+    func testAChosenModelOfTheUsersOwnIsReadBeforeTheFirstMessage() async throws {
+        await sendBeforeTheOwnModelsAreRead()
+        XCTAssertEqual(chats.made, ["custom:c9"])
+        XCTAssertEqual(count("GET /custom-models"), 2)
+    }
+
+    func testAModelOfTheUsersOwnThatCannotBeReadIsNotReplaced() async throws {
+        // Both reads of them fail: the one after signing in, and the one before the message.
+        chats.customFailures = 2
+        await sendBeforeTheOwnModelsAreRead()
+        XCTAssertEqual(chats.made, ["custom:c9"])
+    }
+
+    func testALinksModelIsTakenForTheNewChatOnlyWhenItIsOne() async throws {
+        await signIn()
+        engine.open(nil)
+        XCTAssertFalse(engine.selectModel(fromLink: "gone"))
+        XCTAssertEqual(engine.state.composer.modelID, "m1")
+        XCTAssertTrue(engine.selectModel(fromLink: "m1"))
+        XCTAssertNil(preferences.string(ChatEngine.Key.model))
+        // An open chat's model is never changed by a link.
+        engine.open("a")
+        XCTAssertFalse(engine.selectModel(fromLink: "m1"))
+        XCTAssertEqual(count("PATCH /conversations/a"), 0)
+        XCTAssertEqual(count("POST /conversations"), 0)
+    }
+
+    func testALinksModelIsForTheChatItStartsAndNeverSaved() async throws {
+        chats.customModels = [["id": "custom:c9", "name": "Mine", "baseModelId": "m1"]]
+        await signIn()
+        engine.open(nil)
+        engine.selectModel("m1")
+        await until { $0.composer.models.count > 1 }
+        XCTAssertTrue(engine.selectModel(fromLink: "custom:c9"))
+        XCTAssertEqual(engine.state.composer.modelID, "custom:c9")
+        XCTAssertTrue(engine.send("first"))
+        await until { !$0.composer.streaming && Self.texts($0) == ["first", "Hello world."] }
+        XCTAssertEqual(chats.made, ["custom:c9"])
+        XCTAssertEqual(preferences.string(ChatEngine.Key.model), "m1")
+        // The next new chat starts with the user's own choice.
+        engine.open(nil)
+        XCTAssertEqual(engine.state.composer.modelID, "m1")
+    }
+
+    func testALinksModelThatTurnsOutNotToBeOneIsSaid() async throws {
+        let gate = await held("models") { self.engine.submitServer(self.fake.issuer) }
+        defer { gate.signal() }
+        await until { $0.phase == .signedIn }
+        engine.open(nil)
+        XCTAssertTrue(engine.selectModel(fromLink: "gone"))
+        gate.signal()
+        await until { $0.notice?.what == .linkedModel }
+        XCTAssertEqual(engine.state.composer.modelID, "m1")
+        XCTAssertNil(preferences.string(ChatEngine.Key.model))
+    }
+
     /// B1: and the same for the first message of a new chat.
     func testAFailedFirstMessageDoesNotBlockTheNewChat() async throws {
         await signIn()
@@ -256,6 +337,57 @@ final class SendFixTests: LiveFixCase {
         XCTAssertEqual(chats.posts.count, 0)
     }
 
+    func testChoicesForTheNextNewChatStayWithIt() async throws {
+        await signIn()
+        engine.open(nil)
+        let gate = await held("create") { self.engine.send("first") }
+        engine.open(nil)
+        engine.setWebSearch(true)
+        engine.selectEffort("high")
+        gate.signal()
+        await eventually { self.chats.posts.count == 1 }
+        XCTAssertEqual(count("PATCH /conversations/new1"), 0, "chosen for the next chat")
+        XCTAssertEqual(engine.account?.draftWebSearch, true)
+        XCTAssertEqual(engine.account?.draftEffort, "high")
+    }
+
+    func testASecondNewChatKeepsTheKnowledgeItWasMadeWith() async throws {
+        await signIn()
+        engine.open(nil)
+        engine.setKnowledge([.init(id: "kb1", name: "Handbook")])
+        let first = await held("create") { self.engine.send("first") }
+        engine.open(nil)
+        let second = await held("create") { self.engine.send("second") }
+        first.signal()
+        await eventually { self.chats.posts.count == 1 }
+        second.signal()
+        await eventually { self.chats.posts.count == 2 }
+        await roundTrip()
+        XCTAssertEqual(count("PATCH /conversations/new1"), 0)
+        XCTAssertEqual(count("PATCH /conversations/new2"), 0, "nothing was chosen after it was sent")
+    }
+
+    func testWordsSpokenWhileANewChatIsMadeAreMarkedAsDictated() async throws {
+        await signIn()
+        fake.set { [chats] server in
+            server.routes = { request in
+                request.path.hasSuffix("/transcriptions") ? .json(#"{"text":"spoken"}"#) : chats.handle(request)
+            }
+        }
+        engine.open(nil)
+        let gate = await held("create") { self.engine.send("first") }
+        let was = engine.state.openID!
+        gate.signal()
+        await replied()
+        let file = URL(fileURLWithPath: dir + "/spoken.m4a")
+        try Data("sound".utf8).write(to: file)
+        let words = await engine.transcribe(file, type: "audio/mp4", chat: was)
+        XCTAssertEqual(words, "spoken")
+        engine.send("spoken")
+        await eventually { self.chats.posts.count == 2 }
+        XCTAssertEqual(body(chats.posts[1])["dictated"] as? Bool, true)
+    }
+
     func testANameGivenBeforeTheChatExistsIsKept() async throws {
         var made: [[String]] = []
         configure = { $0.chatMade = { made.append([$0, $1]) } }
@@ -282,7 +414,7 @@ final class SendFixTests: LiveFixCase {
         engine.send("I moved on")
         await replied()
         // The reads that follow a reply are over: one ending later would drop the late page again.
-        await eventually { self.engine.account?.chats["a"]?.refreshing == false }
+        await eventually { self.engine.account?.chats["a"]?.reading == nil }
         gate.signal()
         await eventually { self.engine.account?.chats["a"]?.tree["a-other"] != nil }
         await roundTrip()
@@ -484,6 +616,30 @@ final class SignInFixTests: LiveFixCase {
 
 @MainActor
 final class ChatFixTests: LiveFixCase {
+    func testASettingSavedWhileTheSettingsAreReadStays() async throws {
+        await signIn()
+        await eventually { self.engine.account?.settings != nil }
+        let gate = DispatchSemaphore(value: 0)
+        let reads = Counter()
+        fake.set { [chats] server in
+            server.routes = { request in
+                guard request.method == "GET", request.path.hasSuffix("/settings") else { return chats.handle(request) }
+                guard reads.next() > 1 else {
+                    gate.wait()
+                    return .json("{}")
+                }
+                return .json(#"{"toolApprovalPolicy":"always-allow"}"#)
+            }
+        }
+        engine.rereadChoices()
+        await eventually { reads.value == 1 }
+        engine.adopt(try JSONDecoder().decode(Settings.self, from: Data(#"{"toolApprovalPolicy":"always-allow"}"#.utf8)))
+        gate.signal()
+        await eventually { reads.value == 2 }
+        await roundTrip()
+        XCTAssertEqual(engine.account?.settings?.toolApprovalPolicy?.known, .alwaysAllow)
+    }
+
     private func withPicture() {
         chats.add("p", title: "Pictures", turns: [])
         chats.put(.init(id: "p-u", parent: nil, role: "user", text: "look", status: nil,
@@ -528,13 +684,21 @@ final class ChatFixTests: LiveFixCase {
         let saved = URL(fileURLWithPath: dir + "/saved.png")
         var done = await engine.save(file, to: saved)
         XCTAssertTrue(done)
-        XCTAssertEqual(marked, ["p.png", "p.png", "saved.png"])
+        // What is saved where the user chose is marked before it takes its name.
+        XCTAssertEqual(marked, ["p.png", "p.png", "saved.png.part"])
+        let before = try Data(contentsOf: saved)
         refuse = true
         let opened = await engine.fetch(file)
         XCTAssertNil(opened)
         done = await engine.save(file, to: saved)
         XCTAssertFalse(done)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: saved.path))
+        XCTAssertEqual(try Data(contentsOf: saved), before, "the file that was there stays")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: saved.path + ".part"))
+        XCTAssertFalse(engine.write(Data("new".utf8), to: saved))
+        XCTAssertEqual(try Data(contentsOf: saved), before)
+        refuse = false
+        XCTAssertTrue(engine.write(Data("new".utf8), to: saved))
+        XCTAssertEqual(try String(contentsOf: saved, encoding: .utf8), "new")
     }
 
     func testWakeAfterANetworkChangeReconnectsOnce() async throws {
@@ -634,6 +798,12 @@ final class FixRuleTests: XCTestCase {
         XCTAssertTrue(name.hasSuffix("è.pdf"))
     }
 
+    func testAPageNeedsEveryLayer() {
+        XCTAssertTrue(SealedPolicy.canSeal(webRTCSwitch: true, hostList: true))
+        XCTAssertFalse(SealedPolicy.canSeal(webRTCSwitch: false, hostList: true))
+        XCTAssertFalse(SealedPolicy.canSeal(webRTCSwitch: true, hostList: false))
+    }
+
     func testTheSystemsCheckComesFirstAndOnlyThePinnedCertificatePasses() throws {
         XCTAssertEqual(ServerTrust.decide(systemAccepts: true, shown: "b", pinned: "a"), .system)
         XCTAssertEqual(ServerTrust.decide(systemAccepts: false, shown: "a", pinned: nil), .unknown)
@@ -671,6 +841,54 @@ final class FixRuleTests: XCTestCase {
         builder.messages(tree: MessageTree([message]), path: [message]).first?.blocks ?? []
     }
 
+    private func run(_ subtype: String, after: Int = 0, id: String, _ payload: [String: JSONValue]) -> ReplyUpdate {
+        ReplyUpdate(type: "codeExecution", subtype: subtype, id: id, afterPart: after, payload: .object(payload))
+    }
+
+    private func madeFile(_ name: String, version: String? = nil, uploaded: Bool? = nil) -> JSONValue {
+        var out: [String: JSONValue] = ["name": .string(name), "size": .number(10)]
+        if let version { out["fileId"] = .string("f-" + name); out["versionId"] = .string(version) }
+        if let uploaded { out["uploaded"] = .bool(uploaded) }
+        return .object(out)
+    }
+
+    /// What `doc_create` and the other tools make comes with `codeExecution`, not with `file`.
+    func testAFileAToolMadeHasOneCardWhereItWasMadeLast() {
+        let parts = ["one", "two"].enumerated().map { MessagePart(id: "p\($0.offset)", type: .text, text: $0.element) }
+        var message = reply([
+            run("outputs", after: 1, id: "a", ["runKey": .string("a"), "files": .array([madeFile("x.docx", version: "v")])]),
+            run("outputs", after: 2, id: "b", ["runKey": .string("b"), "files": .array([
+                madeFile("x.docx", version: "v"), madeFile("chart.png", version: "c"), madeFile("lost.csv", uploaded: false)])]),
+        ], parts: parts)
+        message.files = [MessageFile(fileId: "f-x.docx", versionId: "v", name: "x.docx", mime: "a/b", size: 10, available: true,
+                                     withheld: nil, pages: nil, durationSeconds: nil, extractionError: nil)]
+        let shown = blocks(TranscriptBuilder(), message)
+        guard shown.count == 4, case .images(let pictures) = shown[2], case .files(let files) = shown[3] else {
+            return XCTFail("\(shown)")
+        }
+        XCTAssertEqual(Array(shown.prefix(2)), [LiveBlock.markdown("one"), LiveBlock.markdown("two")])
+        XCTAssertEqual(pictures.map { $0.name }, ["chart.png"])
+        XCTAssertEqual(files.map { $0.name }, ["x.docx", "lost.csv"])
+        XCTAssertEqual(files[0].ref?.versionID, "v")
+        XCTAssertEqual(files[0].id, "v/2", "the same version with other content is shown anew")
+        XCTAssertNil(files[1].ref, "never kept by the server")
+    }
+
+    /// The run's row stands for its call, with the files after it.
+    func testAPythonRunHasOneRow() {
+        let call = ReplyUpdate(type: "tool", subtype: "call", id: "t", afterPart: 0, payload: .object([
+            "uuid": .string("t"), "call": .object(["name": .string("execute_code"), "parameters": .object(["code": .string("1")])])]))
+        let shown = blocks(TranscriptBuilder(), reply([
+            call,
+            run("request", id: "e", ["executionId": .string("e"), "toolUuid": .string("t"), "code": .string("1")]),
+            run("resolved", id: "e", ["executionId": .string("e"), "files": .array([madeFile("a.csv", version: "v")]),
+                                      "outcome": .object(["ok": .bool(true), "stdout": .string("hi"), "stderr": .string("")])]),
+        ]))
+        guard shown.count == 2, case .tool(let tool) = shown[0], case .files(let files) = shown[1] else { return XCTFail("\(shown)") }
+        XCTAssertEqual([tool.name, tool.arguments, tool.result], ["python", "1", "hi"])
+        XCTAssertEqual(files.map(\.name), ["a.csv"])
+    }
+
     func testCompactionSaysHowItStands() {
         func update(_ status: String) -> ReplyUpdate {
             ReplyUpdate(type: "compaction", id: "c", afterPart: 0, payload: .object(["status": .string(status)]))
@@ -688,7 +906,7 @@ final class FixRuleTests: XCTestCase {
         var builder = TranscriptBuilder()
         builder.drafts = ["r": [draft]]
         XCTAssertEqual(blocks(builder, reply(status: .running)),
-                       [.artifact(LiveArtifact(id: "r/draft-d", title: "Page", kind: "html", content: "<h1>", complete: false))])
+                       [.artifact(LiveArtifact(id: "r/draft-d", identifier: "", version: -1, title: "Page", kind: "html", content: "<h1>", complete: false))])
         XCTAssertEqual(blocks(builder, reply()), [])
     }
 

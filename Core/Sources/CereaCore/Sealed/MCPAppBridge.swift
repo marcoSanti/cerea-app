@@ -1,89 +1,126 @@
 import Foundation
 
-/// The one channel out of a sealed MCP app: a narrow, typed reading of what its page posts.
-/// Anything that is not one of these few messages is refused.
+/// The host's side of the MCP Apps messages between an app's page and Cerea: a narrow, typed reading
+/// of what the page posts, and the messages it is sent. Only the few requests the web interface
+/// answers are read; every other one is refused. Rules of what each may do are `McpAppSession`'s.
 /// https://github.com/modelcontextprotocol/ext-apps (specification 2026-01-26)
-public struct MCPAppBridge: Sendable {
-    public static let maxMessageBytes = 64 * 1024
+public enum MCPAppBridge {
+    public static let maxMessageBytes = 1024 * 1024
+    public static let protocolVersion = "2026-01-26"
+    static let knownVersions = ["2026-01-26", "2025-11-21"]
+    public static let maxMessageCharacters = 4000
 
-    public enum RequestID: Equatable, Sendable {
-        case number(Int), string(String)
-        var json: Any {
-            switch self {
-            case .number(let n): return n
-            case .string(let s): return s
-            }
-        }
-    }
-
-    public enum Action: Equatable, Sendable {
-        /// Send this JSON back to the page.
-        case reply(String)
-        /// Run the tool, then send `toolResult` or `failure`.
-        case callTool(id: RequestID, name: String, argumentsJSON: String)
+    public enum Request: Equatable, Sendable {
+        case initialize(id: JSONValue, version: String)
+        /// The page says it is ready for the tool's input and result.
+        case initialized
+        case ping(id: JSONValue)
+        case callTool(id: JSONValue, name: String, arguments: [String: JSONValue])
+        /// A message the page suggests. `text` is nil when it is not one the app takes.
+        case message(id: JSONValue, text: String?)
+        case openLink(id: JSONValue, url: String)
+        case displayMode(id: JSONValue, mode: String)
+        case sizeChanged(height: Double)
+        case log(level: String, text: String)
+        /// A request the app does not have.
+        case refused(id: JSONValue, code: Int, message: String)
         case ignore
     }
 
-    public var allowedTools: Set<String>
-    public init(allowedTools: Set<String>) { self.allowedTools = allowedTools }
-
-    public func handle(_ message: String) -> Action {
-        guard message.utf8.count <= Self.maxMessageBytes,
-              let object = (try? JSONSerialization.jsonObject(with: Data(message.utf8))) as? [String: Any],
-              object["jsonrpc"] as? String == "2.0", let method = object["method"] as? String else { return .ignore }
-        let id: RequestID?
-        if let s = object["id"] as? String, s.utf8.count <= 128 { id = .string(s) }
-        else if let n = object["id"] as? NSNumber, !Self.isBoolean(n, raw: object["id"]), n.doubleValue == Double(n.intValue) {
-            id = .number(n.intValue)
+    public static func read(_ message: JSONValue) -> Request {
+        guard let object = message.object, object["jsonrpc"]?.string == "2.0",
+              let method = object["method"]?.string else { return .ignore }
+        let params = object["params"]?.object ?? [:]
+        let id: JSONValue?
+        switch object["id"] {
+        case .string(let s) where s.utf8.count <= 128: id = .string(s)
+        case .int(let n): id = .int(n)
+        default: id = nil
         }
-        else { id = nil }
-        // Notifications (no id) need no answer, and do nothing here.
-        guard let id else { return .ignore }
+        // A notification needs no answer.
+        guard let id else {
+            guard object["id"] == nil else { return .ignore }
+            switch method {
+            case "ui/notifications/initialized": return .initialized
+            case "ui/notifications/size-changed":
+                switch params["height"] {
+                case .int(let n): return .sizeChanged(height: Double(n))
+                case .number(let n) where n.isFinite: return .sizeChanged(height: n)
+                default: return .ignore
+                }
+            case "notifications/message":
+                let data = params["data"]
+                return .log(level: params["level"]?.string ?? "", text: data?.string ?? data.map(compact) ?? "")
+            default: return .ignore
+            }
+        }
         switch method {
         case "ui/initialize":
-            return .reply(Self.result(id, [
-                "protocolVersion": "2026-01-26",
-                "hostInfo": ["name": "Cerea", "version": "1"],
-                "hostCapabilities": ["serverTools": [String: Any]()],
-                "hostContext": ["displayMode": "inline"],
-            ]))
-        case "ping":
-            return .reply(Self.result(id, [:]))
+            let asked = params["protocolVersion"]?.string ?? ""
+            return .initialize(id: id, version: knownVersions.contains(asked) ? asked : protocolVersion)
+        case "ping": return .ping(id: id)
         case "tools/call":
-            guard let params = object["params"] as? [String: Any], let name = params["name"] as? String,
-                  allowedTools.contains(name) else { return .reply(Self.failure(id, code: -32602, message: "Unknown tool")) }
-            let arguments = params["arguments"] as? [String: Any] ?? [:]
-            guard let data = try? JSONSerialization.data(withJSONObject: arguments, options: [.sortedKeys]) else {
-                return .reply(Self.failure(id, code: -32602, message: "Invalid arguments"))
+            guard let name = params["name"]?.string, !name.isEmpty, name.utf8.count <= 200 else {
+                return .refused(id: id, code: -32602, message: "Unknown tool")
             }
-            return .callTool(id: id, name: name, argumentsJSON: String(decoding: data, as: UTF8.self))
-        default:
-            return .reply(Self.failure(id, code: -32601, message: "Method not found"))
+            if let given = params["arguments"], given.object == nil, given != .null {
+                return .refused(id: id, code: -32602, message: "Invalid arguments")
+            }
+            return .callTool(id: id, name: name, arguments: params["arguments"]?.object ?? [:])
+        case "ui/message": return .message(id: id, text: suggestion(params))
+        case "ui/open-link": return .openLink(id: id, url: params["url"]?.string ?? "")
+        case "ui/request-display-mode": return .displayMode(id: id, mode: params["mode"]?.string ?? "")
+        default: return .refused(id: id, code: -32601, message: "Method not found")
         }
     }
 
-    public static func toolResult(_ id: RequestID, text: String) -> String {
-        result(id, ["content": [["type": "text", "text": text]]])
+    /// Role `user` with text blocks only; anything else is refused whole.
+    private static func suggestion(_ params: [String: JSONValue]) -> String? {
+        guard params["role"]?.string == "user", let content = params["content"] else { return nil }
+        let blocks = content.array ?? [content]
+        var texts: [String] = []
+        for block in blocks {
+            guard block["type"]?.string == "text", let text = block["text"]?.string else { return nil }
+            texts.append(text)
+        }
+        guard !texts.isEmpty else { return nil }
+        let text = VisibleText.capped(texts.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines),
+                                      scalars: maxMessageCharacters)
+        return text.isEmpty ? nil : text
     }
 
-    public static func failure(_ id: RequestID, code: Int, message: String) -> String {
-        encode(["jsonrpc": "2.0", "id": id.json, "error": ["code": code, "message": message] as [String: Any]])
+    public static func initializeResult(_ id: JSONValue, version: String, context: [String: JSONValue]) -> String {
+        result(id, .object([
+            "protocolVersion": .string(version),
+            "hostInfo": .object(["name": .string("Cerea"), "version": .string("1.0.0")]),
+            "hostCapabilities": .object([
+                "openLinks": .object([:]), "serverTools": .object([:]),
+                "message": .object(["text": .object([:])]), "logging": .object([:]),
+            ]),
+            "hostContext": .object(context),
+        ]))
     }
 
-    private static func result(_ id: RequestID, _ value: [String: Any]) -> String {
-        encode(["jsonrpc": "2.0", "id": id.json, "result": value])
+    public static func result(_ id: JSONValue, _ value: JSONValue) -> String {
+        compact(.object(["jsonrpc": .string("2.0"), "id": id, "result": value]))
     }
 
-    private static func isBoolean(_ number: NSNumber, raw: Any?) -> Bool {
-        #if canImport(CoreFoundation)
-        return CFGetTypeID(number) == CFBooleanGetTypeID()
-        #else
-        return raw is Bool
-        #endif
+    public static func failure(_ id: JSONValue, code: Int, message: String) -> String {
+        compact(.object(["jsonrpc": .string("2.0"), "id": id,
+                         "error": .object(["code": .int(code), "message": .string(message)])]))
     }
 
-    private static func encode(_ object: [String: Any]) -> String {
-        let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data()
-        return String(decoding: data, as: UTF8.self)
+    public static func notification(_ method: String, _ params: [String: JSONValue]) -> String {
+        compact(.object(["jsonrpc": .string("2.0"), "method": .string(method), "params": .object(params)]))
+    }
+
+    public static func request(_ id: Int, _ method: String, _ params: [String: JSONValue]) -> String {
+        compact(.object(["jsonrpc": .string("2.0"), "id": .int(id), "method": .string(method), "params": .object(params)]))
+    }
+
+    static func compact(_ value: JSONValue) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return (try? String(decoding: encoder.encode(value), as: UTF8.self)) ?? ""
     }
 }

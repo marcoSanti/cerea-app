@@ -54,6 +54,8 @@ public struct Conversation: Decodable, Hashable, Sendable, Identifiable {
     public var model: String
     public var projectId: String?
     public var projectName: String?
+    /// The instructions the chat was started with; nil when it has none.
+    public var systemPrompt: String?
     @Lossy public var knowledgeBases: [KnowledgeBase]
     /// Nil: the user's setting applies (also for the next two).
     public var webSearch: Bool?

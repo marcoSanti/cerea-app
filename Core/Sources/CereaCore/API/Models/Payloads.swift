@@ -25,9 +25,13 @@ public struct ToolUpdate: Decodable, Hashable, Sendable {
         public var outputs: [JSONValue]?
         public var display: Bool?
         public var message: String?
+        /// A page of the connector's to show.
+        @Soft public var app: McpApp?
     }
     public var uuid: String
     public var call: ToolCall?
+    /// Cerea's own tool, not one a connector offers.
+    public var builtin: Bool?
     public var readOnlyNoAsk: Bool?
     public var parentUuid: String?
     public var result: Result?
@@ -94,6 +98,10 @@ public struct ElicitationUpdate: Decodable, Hashable, Sendable {
     public var note: String?
     public var content: [String: JSONValue]?
     public var truncated: Bool?
+
+    func hasExpired(at now: Date = Date()) -> Bool {
+        expiresAt.map { $0 / 1000 <= now.timeIntervalSince1970 } ?? false
+    }
 }
 
 public struct PlanUpdate: Decodable, Hashable, Sendable {

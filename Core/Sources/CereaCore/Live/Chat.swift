@@ -14,7 +14,16 @@ final class Chat {
     var tree = MessageTree()
     /// What is built of it for the screen.
     let built = TranscriptCache()
+    /// Texts read for artifact versions that build on a deleted one, and those on their way.
+    var wholes: [ArtifactWholeKey: String] = [:]
+    var wholeReads: [ArtifactWholeKey: Task<String?, Never>] = [:]
     var conversation: Conversation?
+    /// The model the lists were read again for since the chat was opened, and the one that was not
+    /// held by a read that went through.
+    var modelAsked: String?
+    var modelSought: String?
+    /// Reads of the lists for it that failed.
+    var modelFailures = 0
     /// Older messages not read yet.
     var cursor: String?
     var loaded = false
@@ -25,10 +34,51 @@ final class Chat {
     var leaf: String?
     /// A reply the feed says is being written, to be shown when it is read.
     var wanted: String?
-    var refreshing = false
+    /// The read of the conversation under way.
+    var reading: Task<Read, Never>?
     var again = false
-    var loadingEarlier = false
+    /// The page of older messages on its way.
+    var earlierRead: Task<Bool, Never>?
+    var loadingEarlier: Bool { earlierRead != nil }
+    /// Pages of older messages read for an artifact's whole text.
+    var wholePagesRead = 0
     var earlierFailed = false
+    /// Older messages read for the rail only, and where the next page of them starts.
+    var beyond = MessageTree()
+    var beyondCursor: String?
+    var railPagesRead = 0
+    /// Reads those pages in the background while the chat is open.
+    var railTask: Task<Void, Never>?
+    /// What is left of them once the chat is left: the marks, not the messages. Oldest first.
+    var railKept: [RailKept] = []
+    /// A mark clicked whose message is not read yet: listed as soon as it is.
+    var railWanted: String?
+    /// A page did not come: tried again when the chat is opened again.
+    var railFailed = false
+    /// Raised when the chat is read anew: a page on its way for the rail is dropped.
+    var railEpoch = 0
+    var ticks: [String: RailTick] = [:]
+
+    func forgetRail() {
+        dropRailPages()
+        railKept = []
+        railFailed = false
+    }
+
+    /// Lets go of what was read for the rail; the reading stops.
+    func dropRailPages() {
+        stopReadingRail()
+        beyond = MessageTree()
+        beyondCursor = nil
+        railPagesRead = 0
+        railWanted = nil
+        railEpoch += 1
+    }
+
+    func stopReadingRail() {
+        railTask?.cancel()
+        railTask = nil
+    }
 
     /// Sends not accepted yet, by reply id.
     var pending: [String: PendingSend] = [:]
@@ -36,6 +86,33 @@ final class Chat {
     /// What each followed reply is writing now, not logged yet.
     var drafts: [String: [ReplyDraft]] = [:]
     var attachments: [PendingFile] = []
+    /// Messages the server holds for a later turn, oldest first.
+    var waiting: [WaitingMessage] = []
+    /// Messages on their way into that queue.
+    var adding: [AddingMessage] = []
+    var addingTask: Task<Void, Never>?
+    var addingRun = 0
+    /// Messages being taken back, by id.
+    var withdrawing: [String: Withdrawal] = [:]
+    /// Ends when what has been asked to be taken back has been.
+    var takingChain: Task<Void, Never>?
+    /// The ids of the queued messages in the order written.
+    var written: [String] = []
+    /// Files being read from the server for the box.
+    var fetching = 0
+    /// The files of the messages added from here, to put back into the box.
+    var waitingFiles: [String: [PendingFile]] = [:]
+    /// Replies that Stop was pressed for here.
+    var stopping: Set<String> = []
+    /// What was put back into the box since it was last sent from, in the order written.
+    var returned: [(id: String, text: String)] = []
+    /// "Stop and send": what goes once the reply has stopped.
+    var stopSending: AddingMessage?
+    /// Stop was pressed here: what the server holds back comes to this box at once.
+    var stoppedHere = false
+    var heldSince: (id: String, at: TimeInterval)?
+    var takingHeld = false
+    var waitingPoll: Task<Void, Never>?
     /// Raised by every change made here: a page asked for before it is out of date.
     var epoch = 0
     /// Raised when the user moves to another branch or sends.
@@ -52,6 +129,18 @@ final class Chat {
     /// When it was last on screen, for letting old ones go.
     var used = 0
 
+    /// Where a queued message stands among them.
+    func place(_ id: String) -> Int { written.firstIndex(of: id) ?? written.count }
+
+    /// The server's list, oldest first: what is not known here yet goes where it stands in it.
+    func note(_ ids: [String]) {
+        var at = 0
+        for id in ids {
+            if let known = written.firstIndex(of: id) { at = known + 1 }
+            else { written.insert(id, at: at); at += 1 }
+        }
+    }
+
     init(id: String, isNew: Bool = false) {
         self.id = id
         self.isNew = isNew
@@ -65,7 +154,11 @@ final class Chat {
 
     func cancel() {
         stopFollowing()
+        stopReadingRail()
         for send in pending.values { send.task?.cancel() }
+        addingTask?.cancel()
+        waitingPoll?.cancel()
+        for file in waitingFiles.values.joined() { file.task?.cancel() }
         for attachment in attachments { attachment.task?.cancel() }
     }
 
@@ -75,10 +168,16 @@ final class Chat {
     }
 
     /// Nothing of the user's would be lost with it.
-    var forgettable: Bool { !isNew && pending.isEmpty && attachments.isEmpty && followers.isEmpty && changing == nil }
+    var forgettable: Bool { !isNew && adding.isEmpty && withdrawing.isEmpty && stopSending == nil && !takingHeld && fetching == 0 && pending.isEmpty && attachments.isEmpty && followers.isEmpty && changing == nil }
 
     /// The branch shown, oldest first.
     var path: [Message] { (leaf ?? tree.defaultLeaf()).map { tree.path(to: $0).messages } ?? [] }
+
+    /// Stop was pressed here and the reply has not ended yet.
+    var stopPending: Bool {
+        pending.values.contains { $0.problem == nil && $0.stopRequested }
+            || path.contains { $0.role.known == .assistant && $0.isUnfinished && stopping.contains($0.id) }
+    }
 
     /// The reply of the branch being written, or about to be.
     var unfinished: Message? { path.last { $0.role.known == .assistant && $0.isUnfinished } }
@@ -91,6 +190,9 @@ struct PendingSend {
     var task: Task<Void, Never>?
     var files: [MessageFile] = []
     var order = 0
+    /// What "Try Again" with another model or effort changed, to put back if it is not taken.
+    var modelBefore: String?
+    var effortBefore: String??
     /// The answer never came: the server may have it.
     var uncertain = false
     /// The server holds these ids for something else.
@@ -111,7 +213,10 @@ extension Account {
             if let chat = id.flatMap({ chats[$0] }), chat.failed { chat.failed = false; refresh(chat) }
             return
         }
-        if let previous = openID.flatMap({ chats[$0] }) { previous.stopFollowing() }
+        if let previous = openID.flatMap({ chats[$0] }) {
+            previous.stopFollowing()
+            leaveRail(previous)
+        }
         openID = id
         if let id {
             let chat = chats[id] ?? Chat(id: id)
@@ -121,6 +226,8 @@ extension Account {
             forgetOldChats()
             chat.failed = false
             chat.stale = false
+            (chat.modelAsked, chat.modelSought, chat.modelFailures) = (nil, nil, 0)
+            if chat.railFailed { chat.railFailed = false }
             if !chat.isNew {
                 follow(chat)
                 refresh(chat)
@@ -133,51 +240,103 @@ extension Account {
     static let kept = 20
 
     private func forgetOldChats() {
-        guard chats.count > Self.kept else { return }
+        var kept = Self.kept
+        #if DEBUG
+        if OpeningHooks.keepsNoChats { kept = 0 }
+        #endif
+        guard chats.count > kept else { return }
         let old = chats.values.filter { $0.id != openID && $0.forgettable }.sorted { $0.used < $1.used }
-        for chat in old.prefix(chats.count - Self.kept) { chats[chat.id] = nil }
+        for chat in old.prefix(chats.count - kept) { chats[chat.id] = nil }
     }
+
+    /// The newest messages a chat is opened with: it shows before all of them have come.
+    static let firstPage = 16
+    /// The first page is drawn before the next one is asked for.
+    static let nextDelay: TimeInterval = 0.3
 
     /// Reads the chat again: the cached copy stays on screen meanwhile.
     func refresh(_ chat: Chat) {
         guard !closed, !chat.isNew else { return }
         // Reading marks it read: not while the user is elsewhere. A chat not shown yet is read.
         if chat.loaded, !engine.appActive { chat.stale = true; return }
-        if chat.refreshing { chat.again = true; return }
-        chat.refreshing = true
-        Task { [weak self] in
-            guard let self else { return }
+        if chat.reading != nil { chat.again = true; return }
+        chat.reading = Task { [weak self] in
+            guard let self else { return .failed }
+            var last: Read
             repeat {
                 chat.again = false
-                if await read(chat) == .stale { chat.again = true }
+                last = await read(chat)
+                if last == .stale { chat.again = true }
             } while chat.again && !closed
-            chat.refreshing = false
+            chat.reading = nil
+            return last
         }
+    }
+
+    /// The page before the first one, soon after it: it holds the earlier versions of the artifacts
+    /// shown, and what the user scrolls up to. The transcript does not lay it out until then.
+    private func readNext(_ chat: Chat) {
+        let cursor = chat.cursor
+        Task { [weak self, pacing] in
+            try? await pacing.sleep(Self.nextDelay)
+            guard let self, !closed, !engine.suspended, openID == chat.id, chats[chat.id] === chat,
+                  chat.cursor == cursor else { return }
+            _ = earlierPage(of: chat)
+        }
+    }
+
+    /// A read of the open chat that starts from now, in turn with its other reads. False when it did
+    /// not come.
+    private func readAgain(_ chat: Chat) async -> Bool {
+        guard openID == chat.id, engine.appActive else { return false }
+        refresh(chat)
+        let read = await chat.reading?.value
+        return read == .done
     }
 
     /// One read of the conversation and its newest messages.
     @discardableResult
     func read(_ chat: Chat) async -> Read {
         let id = chat.id, epoch = chat.epoch
+        let queues = queuesOnServer
+        // Only with nothing held: a short page over older ones could leave a gap.
+        let first = !chat.loaded && chat.tree.count == 0
+        let asked = [chat.wanted].compactMap { $0 }
+            + approvals.filter { $0.conversationId == id }.compactMap(\.messageId)
         let result = await attempt {
             let conversation = try await self.client.conversation(id)
-            let page = try await self.client.messages(conversation: id, limit: 100)
-            return (conversation, page)
+            // Before the messages: one that is gone from this list has its message in the page.
+            let waiting = queues ? try? await self.client.waitingMessages(conversation: id) : nil
+            var page = try await self.client.messages(conversation: id, limit: first ? Self.firstPage : 100)
+            // What the chat opens on has to be in it.
+            if first, page.nextCursor != nil {
+                let needed = asked + [conversation.reply?.messageId].compactMap { $0 }
+                if !Set(needed).isSubset(of: page.items.map(\.id)) {
+                    page = try await self.client.messages(conversation: id, limit: 100)
+                }
+            }
+            return (conversation, page, waiting)
         }
         switch result {
-        case .success(let (conversation, page)):
+        case .success(let (conversation, page, waiting)):
             // Something was sent or finished since: this page would undo it.
             guard chat.epoch == epoch else { return .stale }
             if chat.changing == nil { chat.conversation = conversation }
             apply(page, to: chat)
+            if let waiting { takeWaiting(waiting, in: chat) }
+            markedRead(chat.id)
             chat.failed = false
             chat.stale = false
             if openID == chat.id { follow(chat) }
             changed()
+            if first, chat.cursor != nil { readNext(chat) }
             return .done
         case .failure(let error):
             let problem = engine.problem(error)
-            if problem == .gone {
+            // A proxy's 404 while the server starts is not its word that the chat is gone.
+            if problem == .gone, (error as? APIError)?.named != false {
+                abandonWaiting(chat)
+                gone.insert(chat.id)
                 chats.removeValue(forKey: chat.id)?.cancel()
                 rows.removeAll { $0.id == chat.id }
                 if openID == chat.id { openID = nil; engine.show(.chatDeleted, .gone) }
@@ -189,6 +348,52 @@ extension Account {
             changed()
             return .failed
         case nil: return .failed
+        }
+    }
+
+    /// The whole text of the open chat's newest version of an artifact that builds on a deleted one
+    /// (`ChatItems.wholeKey`). Nil when it cannot be read.
+    func wholeArtifact(_ identifier: String) async -> String? {
+        guard let chat = openChat else { return nil }
+        if transcript(chat).items.wholeKey(identifier) != nil { await readAllEarlier(chat) }
+        guard openID == chat.id else { return nil }
+        let items = transcript(chat).items
+        guard !items.unread, let key = items.wholeKey(identifier) else {
+            // Read meanwhile.
+            let latest = items.artifact(identifier)?.latest
+            return latest.flatMap { $0.partial || $0.deleted || !$0.complete ? nil : $0.content }
+        }
+        let task = chat.wholeReads[key] ?? Task { await self.readWhole(key, in: chat) }
+        chat.wholeReads[key] = task
+        let text = await task.value
+        chat.wholeReads[key] = nil
+        return text
+    }
+
+    private func readWhole(_ key: ArtifactWholeKey, in chat: Chat) async -> String? {
+        let answer = await attempt { try await self.client.artifactContent(conversation: chat.id, identifier: key.identifier) }
+        guard case .success(let data)? = answer else {
+            if case .failure(let error)? = answer { _ = engine.problem(error) }
+            return nil
+        }
+        // A version written elsewhere since would answer for this one: the chat is read again first.
+        guard await readAgain(chat), !closed else { return nil }
+        let items = transcript(chat).items
+        guard !items.unread, items.wholeKey(key.identifier) == key else { return nil }
+        let text = String(decoding: data, as: UTF8.self)
+        chat.wholes[key] = text
+        changed()
+        return text
+    }
+
+    /// The pages of older messages read for a whole text, at most, in a chat.
+    static let wholePages = 30
+
+    /// Reads the older messages that are left: what other branches hold is known only then.
+    private func readAllEarlier(_ chat: Chat) async {
+        while !closed, openID == chat.id, chat.cursor != nil, chat.wholePagesRead < Self.wholePages {
+            guard let page = earlierPage(of: chat), await page.value else { return }
+            chat.wholePagesRead += 1
         }
     }
 
@@ -227,6 +432,7 @@ extension Account {
             }
             chat.tree = tree
             chat.cursor = nil
+            chat.forgetRail()
         } else {
             chat.tree.insert(messages)
             if !chat.loaded { chat.cursor = page.nextCursor }
@@ -300,24 +506,35 @@ extension Account {
     }
 
     func loadEarlier() {
-        guard let chat = openID.flatMap({ chats[$0] }), let cursor = chat.cursor, !chat.loadingEarlier else { return }
-        chat.loadingEarlier = true
+        if let chat = openChat { _ = earlierPage(of: chat) }
+    }
+
+    /// The next page of older messages, shared by all who wait for it: false when it did not come.
+    func earlierPage(of chat: Chat) -> Task<Bool, Never>? {
+        if let reading = chat.earlierRead { return reading }
+        guard let cursor = chat.cursor else { return nil }
         chat.earlierFailed = false
-        changed()
-        Task { [weak self] in
-            guard let self else { return }
-            switch await attempt({ try await self.client.messages(conversation: chat.id, cursor: cursor, limit: 100) }) {
+        let page = Task { [weak self] in
+            guard let self else { return false }
+            let answer = await attempt { try await self.client.messages(conversation: chat.id, cursor: cursor, limit: 100) }
+            guard let answer else { return false }
+            chat.earlierRead = nil
+            defer { changed() }
+            switch answer {
             case .success(let page):
                 chat.tree.insert(keepingNewer(page.items, in: chat))
-                chat.cursor = page.nextCursor
+                // Unless the chat was read anew meanwhile.
+                if chat.cursor == cursor { chat.cursor = page.nextCursor }
+                return true
             case .failure(let error):
-                if (error as? APIError)?.code.known == .invalid_cursor { chat.loaded = false; chat.cursor = nil; refresh(chat) }
+                if (error as? APIError)?.code.known == .invalid_cursor { chat.loaded = false; chat.cursor = nil; chat.forgetRail(); refresh(chat) }
                 else { _ = engine.problem(error); chat.earlierFailed = true }
-            case nil: return
+                return false
             }
-            chat.loadingEarlier = false
-            changed()
         }
+        chat.earlierRead = page
+        changed()
+        return page
     }
 
     func showBranch(_ message: String, _ offset: Int) {

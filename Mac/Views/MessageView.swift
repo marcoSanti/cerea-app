@@ -1,3 +1,4 @@
+import CereaCore
 import SwiftUI
 
 struct MessageView: View {
@@ -5,15 +6,28 @@ struct MessageView: View {
     let isLast: Bool
     @Bindable var store: MacStore
     @State private var over = false
+    /// A long message of the user's is shown whole.
+    @State private var unfolded = false
     /// A footer button has the keyboard.
     @FocusState private var focus: String?
     @FocusState private var editorFocused: Bool
+    /// Set in an agent session: its messages are a list, and only one that was not sent is tried again.
+    @Environment(\.agentContext) private var agent
 
     private var text: String { message.text }
+    /// The occurrence found is in this message's words: they are shown whole.
+    private var holdsFound: Bool { store.find.state.hit?.place == message.id + "/text" }
+    private var long: Bool { text.utf8.count > 1200 || text.filter(\.isNewline).count > 12 }
     private var actions: MacActions { store.actions }
-    private var editing: Bool { store.editing == message.id }
+    private var editing: Bool { agent == nil && store.editing == message.id }
+    /// What keeps a user's bubble off the near edge.
+    private var indent: CGFloat { agent?.place == .beside ? 32 : 96 }
+    @Environment(\.showArtifact) private var show
 
     var body: some View {
+        #if DEBUG
+        let _ = OpeningClock.shared.count(.messageBody)
+        #endif
         Group {
             if message.role == .user { user } else { assistant }
         }
@@ -45,24 +59,35 @@ struct MessageView: View {
                 switch item.block {
                 case .images(let images): ImagesView(images: images, actions: actions).frame(maxWidth: 420, alignment: .trailing)
                 case .files(let files): FilesView(files: files, alignment: .trailing, actions: actions)
+                case .edited(let artifact): EditedCard(artifact: artifact) { show(artifact) }
                 default: EmptyView()
                 }
             }
             if editing {
                 editor
             } else if !text.isEmpty {
-                Text(verbatim: text).textFont(14).lineSpacing(4)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 6) {
+                    FindableText(text: AttributedString(text)).textFont(14).lineSpacing(4)
+                        .environment(\.findPlace, message.id + "/text")
+                        .selectableWhenPointed()
+                        .lineLimit(long && !unfolded && !holdsFound ? 12 : nil)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if long {
+                        Button(unfolded ? L("Show Less") : L("Show More")) { unfolded.toggle() }
+                            .buttonStyle(.link).textFont(12)
+                    }
+                }
+                    .selectablePart()
                     .directedBubble(text)
                     .padding(.horizontal, 14).padding(.vertical, 9)
                     .background(Color.bubble, in: RoundedRectangle(cornerRadius: Radius.bubble, style: .continuous))
-                    .padding(.leading, 96)
+                    .padding(.leading, indent)
             }
             // "Not sent", under the words it is about.
             ForEach(blocks, id: \.key) { item in
                 if case .failure(let failure) = item.block {
-                    FailureView(failure: failure, blocked: message.retryBlocked) { actions.retry(message.id) }
+                    FailureView(failure: failure, blocked: message.retryBlocked) { retry() }
+                        .selectablePart()
                 }
             }
         }
@@ -102,29 +127,31 @@ struct MessageView: View {
 
     private var reply: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ForEach(blocks, id: \.key) { item in
-                BlockView(block: item.block, messageID: message.id, streaming: message.streaming,
-                          retryBlocked: message.retryBlocked, store: store)
-                    .foldPlace(message.id + "/" + item.key)
-            }
-            if message.streaming, waitingForText {
-                HStack(spacing: 6) {
-                    LiveDot(color: .inkFaint)
-                    Text(L("Writing…")).textFont(12).foregroundStyle(Color.inkFaint)
+            ForEach(FoldedBlocks.of(blocks, streaming: message.streaming)) { item in
+                switch item.kind {
+                case .summary(let tools):
+                    RunSummary(tools: tools, place: message.id + "/" + item.id)
+                case .block(let block, let fold):
+                    FoldedBlock(place: fold.map { message.id + "/" + $0 }) {
+                        BlockView(block: block, messageID: message.id, streaming: message.streaming,
+                                  retryBlocked: message.retryBlocked, store: store)
+                            .foldPlace(message.id + "/" + item.id)
+                            .environment(\.findPlace, message.id + "/" + item.id)
+                    }
                 }
             }
+            if message.streaming, WorkingRidge.trails(message.blocks.map(\.ridgePart)) {
+                WorkingRidgeView(frozen: store.sampleRidge, still: store.sampleStill)
+            }
+            if message.streaming, !held { SilenceNotice(blocks: message.blocks) }
         }
     }
 
-    /// Nothing on screen says that more is coming.
-    private var waitingForText: Bool {
-        switch message.blocks.last {
-        case .markdown, .reasoning: false
-        case .tool(let tool): tool.state == .done || tool.state == .failed
-        case .subAgent(let agent): agent.state == .done || agent.state == .failed
-        case .approval(let ask): ask.status != .open && ask.status != .sending
-        case .question(let ask): ask.status != .open && ask.status != .sending
-        default: true
+    /// The reply waits for the user or for a time: silence is expected.
+    private var held: Bool {
+        message.blocks.contains { block in
+            if case .waiting = block { return true }
+            return block.openAsk != nil
         }
     }
 
@@ -134,11 +161,24 @@ struct MessageView: View {
 
     private func footer(alignment: HorizontalAlignment) -> some View {
         HStack(spacing: 2) {
-            if alignment == .trailing { time }
+            if alignment == .trailing {
+                if message.dictated {
+                    Image(systemName: "mic").textFont(10).foregroundStyle(Color.inkFaint)
+                        .help(L("Dictated")).accessibilityLabel(L("Dictated"))
+                }
+                if let origin = message.origin {
+                    Label(origin == "schedule" ? L("Scheduled") : origin == "wake" ? L("Sent after a wait") : L("Sent automatically"),
+                          systemImage: "clock.arrow.circlepath")
+                        .textFont(10).foregroundStyle(Color.inkFaint)
+                }
+                time
+            }
             if let branch = message.branch { branchControl(branch) }
             Group {
                 if !text.isEmpty { CopyButton(text: text, label: L("Copy message")).focused($focus, equals: "copy") }
-                if message.role == .user {
+                if agent != nil {
+                    EmptyView()
+                } else if message.role == .user {
                     IconButton(symbol: "pencil", label: L("Edit message"), size: 11) { store.startEdit(message) }
                         .focused($focus, equals: "edit")
                         .disabled(!store.canRevise)
@@ -146,14 +186,43 @@ struct MessageView: View {
                     IconButton(symbol: "arrow.clockwise", label: L("Try again"), size: 11) { actions.retry(message.id) }
                         .focused($focus, equals: "retry")
                         .disabled(!store.canRevise)
+                    if let other = store.chatActions.retryModel, store.composer.models.count > 1 {
+                        Menu { modelChoices(other) } label: {
+                            Image(systemName: "chevron.down").textFont(8, .semibold).foregroundStyle(Color.inkFaint)
+                        }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                        .help(L("Try again with another model"))
+                        .accessibilityLabel(L("Try again with another model"))
+                        .disabled(!store.canRevise)
+                    }
+                }
+                if message.role == .assistant, agent == nil, message.stats != nil {
+                    TurnDetailsButton(message: message, store: store)
                 }
             }
             // Kept in place when hidden, so nothing moves under the pointer.
             .opacity(visible ? 1 : 0)
             if alignment == .leading { time }
+            if let route = message.route, visible {
+                Text(verbatim: routeLine(route)).textFont(11).foregroundStyle(Color.inkFaint)
+                    .lineLimit(1).truncationMode(.middle).padding(.horizontal, 4)
+            }
         }
         .frame(minHeight: 24)
         .padding(.leading, alignment == .leading ? -6 : 0)
+    }
+
+    private func routeLine(_ route: Route) -> String {
+        let model = route.model.split(separator: "/").last.map(String.init) ?? route.model
+        let chosen = route.route.isEmpty ? model : L("\(route.route) with \(model)")
+        guard let provider = route.provider, !provider.isEmpty else { return chosen }
+        return L("\(chosen) via \(provider)")
+    }
+
+    private func modelChoices(_ pick: @escaping @MainActor (String, String) -> Void) -> some View {
+        ForEach(store.composer.models) { model in
+            Button(model.name) { pick(message.id, model.id) }
+        }
     }
 
     private var time: some View {
@@ -180,12 +249,47 @@ struct MessageView: View {
         .accessibilityElement(children: .contain)
     }
 
+    private func retry() {
+        if let agent { store.agentsDo { $0.retry(message.id, of: agent.ref) } } else { actions.retry(message.id) }
+    }
+
     @ViewBuilder private var menu: some View {
-        if !text.isEmpty { Button(L("Copy Message")) { copyToPasteboard(text) } }
-        if message.role == .user {
+        if !text.isEmpty {
+            Button(L("Copy Message")) { copyToPasteboard(text) }
+            if message.role == .assistant { Button(L("Copy as Rich Text")) { copyAsRichText(text) } }
+        }
+        if let agent {
+            if message.role == .user { SessionMessageMenu(store: store, place: agent.place, message: message) }
+        } else if message.role == .user {
             Button(L("Edit Message")) { store.startEdit(message) }.disabled(!store.canRevise)
         } else {
             Button(L("Try Again")) { actions.retry(message.id) }.disabled(!store.canRevise)
+            if let other = store.chatActions.retryModel, !store.composer.models.isEmpty {
+                Menu(L("Try Again With")) { modelChoices(other) }.disabled(!store.canRevise)
+            }
+        }
+    }
+}
+
+private extension BlockState {
+    var ridgePart: WorkingRidge.Part {
+        func run(_ state: RunState) -> LiveRun {
+            switch state {
+            case .running: .running
+            case .waiting: .waiting
+            case .done: .done
+            case .failed: .failed
+            }
+        }
+        return switch self {
+        case .reasoning(let thought): .reasoning(running: thought.running)
+        case .tool(let tool): .tool(run(tool.state))
+        case .subAgent(let agent): .work(run(agent.state))
+        case .task(let task): .work(run(task.state))
+        case .approval(let ask): .ask(open: !ask.status.isAnswered)
+        case .question(let ask): .ask(open: !ask.status.isAnswered)
+        case .compaction, .waiting, .note: .aside
+        default: .other
         }
     }
 }

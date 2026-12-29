@@ -7,6 +7,7 @@ import FoundationNetworking
 /// so a token never goes to another host.
 final class SignInHTTP: Sendable {
     private let session: URLSession
+    private let trust: ServerTrust?
     /// For what sign-in asks itself; a caller's own request keeps its own.
     let timeout: TimeInterval
     /// Sees each request as it is sent, for the tests.
@@ -38,16 +39,25 @@ final class SignInHTTP: Sendable {
         c.httpCookieAcceptPolicy = .never
         c.urlCache = nil
         c.urlCredentialStorage = nil
+        self.trust = trust
         session = URLSession(configuration: c, delegate: Delegate(trust: trust), delegateQueue: nil)
     }
 
     deinit { session.finishTasksAndInvalidate() }
 
     /// Throws only when no answer arrived. The caller checks the status, 3xx included.
-    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+    ///
+    /// `alone`: on a connection of its own, for a request that must not be made twice. The system
+    /// repeats some requests (a DELETE among them) by itself when a connection kept open turns out
+    /// to be closed, and the caller sees only the second answer.
+    func send(_ request: URLRequest, alone: Bool = false) async throws -> (Data, HTTPURLResponse) {
         var request = request
         request.httpShouldHandleCookies = false
         sending?(request)
+        let session = alone
+            ? URLSession(configuration: self.session.configuration, delegate: Delegate(trust: trust), delegateQueue: nil)
+            : self.session
+        defer { if alone { session.finishTasksAndInvalidate() } }
         #if canImport(FoundationNetworking)
         let (data, response) = try await LinuxRequest().run(request, on: session)
         #else

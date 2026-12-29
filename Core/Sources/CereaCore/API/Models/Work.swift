@@ -117,6 +117,7 @@ public struct TranscriptEntry: Decodable, Hashable, Sendable {
     public var dropped: Bool?
     public var id: String?
     public var tool: String?
+    public var builtin: Bool?
     public var label: String?
     public var args: String?
     public var outcome: String?

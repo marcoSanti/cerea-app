@@ -1,0 +1,61 @@
+id: 50b574f112a841b8:30:msg_2a81689b5001kqgiLnTArRA9JY::02c25b4c
+event: queued
+data: {"queued":[{"messageId":"614ab2de-5afe-49dc-844a-a37649952dcc","text":"Write a note"}],"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:31:msg_2a81689b5001kqgiLnTArRA9JY::02c25b4c
+event: state
+data: {"state":"running","serverNow":1798116380623,"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:33:msg_2a8168f97001nSc1E1wRcmU4KT::02c25b4c
+event: message
+data: {"message":{"id":"msg_2a8168f97001nSc1E1wRcmU4KT","role":"user","createdAt":"2026-12-24T12:46:20.586Z","parts":[{"type":"text","id":"p0","text":"Write a note","complete":true}],"files":[],"children":[],"updates":[],"messageId":"614ab2de-5afe-49dc-844a-a37649952dcc"},"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:34:msg_2a8168f97001nSc1E1wRcmU4KT::02c25b4c
+event: queued
+data: {"queued":[],"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:35:msg_2a8168fb3001UsdvHBqpxhIBd4::02c25b4c
+event: message
+data: {"message":{"id":"msg_2a8168fb3001UsdvHBqpxhIBd4","role":"assistant","createdAt":"2026-12-24T12:46:20.602Z","parts":[],"files":[],"children":[],"updates":[]},"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:36:msg_2a8168fb3001UsdvHBqpxhIBd4::02c25b4c
+event: tool
+data: {"type":"tool","subtype":"call","id":"call_shell","afterPart":0,"tool":{"uuid":"call_shell","call":{"name":"bash","parameters":{}}},"messageId":"msg_2a8168fb3001UsdvHBqpxhIBd4","pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:37:msg_2a8168fb3001UsdvHBqpxhIBd4::02c25b4c
+event: tool
+data: {"type":"tool","subtype":"call","id":"call_shell","afterPart":0,"tool":{"uuid":"call_shell","call":{"name":"bash","parameters":{"command":"echo harness > note.txt && cat greet.py"}}},"messageId":"msg_2a8168fb3001UsdvHBqpxhIBd4","pad":"xxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:38:msg_2a8168fb3001UsdvHBqpxhIBd4::02c25b4c
+event: approval
+data: {"type":"approval","id":"per_2a816900a00153eV9B3miQljsx","afterPart":0,"approval":{"id":"per_2a816900a00153eV9B3miQljsx","state":"checking","agentId":"ses_d57e97c9effem7jJJYtmWK507P"},"messageId":"msg_2a8168fb3001UsdvHBqpxhIBd4","pad":"xxxxxxxxxxxxxxxxxx"}
+
+event: approval
+data: {"type":"approval","id":"per_2a816900a00153eV9B3miQljsx","afterPart":0,"approval":{"id":"per_2a816900a00153eV9B3miQljsx","state":"open","agentId":"ses_d57e97c9effem7jJJYtmWK507P"},"messageId":"msg_2a8168fb3001UsdvHBqpxhIBd4","pad":"xxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:39:msg_2a8168fb3001UsdvHBqpxhIBd4::02c25b4c
+event: approval
+data: {"type":"approval","id":"per_2a816900a00153eV9B3miQljsx","afterPart":0,"approval":{"id":"per_2a816900a00153eV9B3miQljsx","state":"closed","agentId":"ses_d57e97c9effem7jJJYtmWK507P","action":"accept"},"messageId":"msg_2a8168fb3001UsdvHBqpxhIBd4","pad":"xx"}
+
+id: 50b574f112a841b8:41:msg_2a8168fb3001UsdvHBqpxhIBd4::02c25b4c
+event: tool
+data: {"type":"tool","subtype":"result","id":"call_shell","afterPart":0,"tool":{"uuid":"call_shell","result":{"status":"success","call":{"name":"bash","parameters":{"command":"echo harness > note.txt && cat greet.py"}},"outputs":[{"text":"def greet(name):\n    return \"Good day, \" + name\n"}],"display":true}},"messageId":"msg_2a8168fb3001UsdvHBqpxhIBd4","pad":"xxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:43:msg_2a81691a0001IilZjTqOr1oxTL::02c25b4c
+event: message
+data: {"message":{"id":"msg_2a81691a0001IilZjTqOr1oxTL","role":"assistant","createdAt":"2026-12-24T12:46:21.096Z","parts":[],"files":[],"children":[],"updates":[]},"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+event: partStart
+data: {"index":0,"part":{"type":"text","id":"p0"},"messageId":"msg_2a81691a0001IilZjTqOr1oxTL","pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:45:msg_2a81691a0001IilZjTqOr1oxTL::02c25b4c
+event: partDelta
+data: {"id":"p0","text":"The command ran.","messageId":"msg_2a81691a0001IilZjTqOr1oxTL","pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+event: state
+data: {"state":"done","serverNow":1798116381225,"pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+
+id: 50b574f112a841b8:47:msg_2a81691a0001IilZjTqOr1oxTL::02c25b4c
+event: partEnd
+data: {"id":"p0","complete":true,"messageId":"msg_2a81691a0001IilZjTqOr1oxTL","pad":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+

@@ -1,0 +1,33 @@
+# The server the walks run the app against, built in ./server with their scripts in it. The app's
+# checkout is in ./app.
+name: Build the test server
+runs:
+  using: composite
+  steps:
+    # The server is the Cerea that galopin is built from.
+    - name: Cerea commit
+      id: cerea
+      shell: bash
+      run: echo "ref=$(cat app/scripts/cerea-pin)" >> "$GITHUB_OUTPUT"
+    - uses: actions/checkout@v5
+      with:
+        persist-credentials: false
+        repository: paoloviviani/Cerea
+        ref: ${{ steps.cerea.outputs.ref }}
+        path: server
+    - name: Node version
+      id: node
+      shell: bash
+      run: echo "version=$(jq -r .version server/desktop/node-pins.json)" >> "$GITHUB_OUTPUT"
+    - uses: actions/setup-node@v4
+      with:
+        node-version: ${{ steps.node.outputs.version }}
+    - name: Build the server
+      shell: bash
+      working-directory: server
+      run: |
+        git rev-parse HEAD
+        npm ci > "$RUNNER_TEMP/npm.log" 2>&1 || { tail -40 "$RUNNER_TEMP/npm.log"; exit 1; }
+        npm run build > "$RUNNER_TEMP/web.log" 2>&1 || { tail -40 "$RUNNER_TEMP/web.log"; exit 1; }
+        npx playwright install chromium
+        cp ../app/scripts/real-server/*.mjs .

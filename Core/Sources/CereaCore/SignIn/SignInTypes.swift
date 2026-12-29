@@ -122,17 +122,44 @@ public struct Me: Decodable, Equatable, Sendable {
         public var codeRunTimeoutSeconds: Int?
     }
 
+    /// Full addresses of pages only the web interface has. Nil where this user can't open the page, and
+    /// both on a server that says nothing of them.
+    public struct WebPages: Decodable, Equatable, Sendable {
+        public var administration: URL?
+        public var console: URL?
+
+        public init(administration: URL? = nil, console: URL? = nil) {
+            self.administration = administration
+            self.console = console
+        }
+
+        private enum Key: String, CodingKey { case administration, console }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: Key.self)
+            func address(_ key: Key) -> URL? {
+                guard let text = try? c.decode(String.self, forKey: key), let url = URL(string: text),
+                      let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+                      url.host?.isEmpty == false else { return nil }
+                return url
+            }
+            administration = address(.administration)
+            console = address(.console)
+        }
+    }
+
     public var user: SignInAccount?
     public var version: String?
     public var client: Client?
     public var limits: Limits?
     public var features: [String: Bool]
     public var caveat: String?
+    public var webPages: WebPages
 
     /// Missing means off.
     public func isOn(_ feature: String) -> Bool { features[feature] ?? false }
 
-    private enum Key: String, CodingKey { case user, version, client, limits, features, caveat }
+    private enum Key: String, CodingKey { case user, version, client, limits, features, caveat, webPages }
 
     private struct Flag: Decodable {
         var value: Bool?
@@ -146,6 +173,7 @@ public struct Me: Decodable, Equatable, Sendable {
         client = try c.decodeIfPresent(Client.self, forKey: .client)
         limits = try c.decodeIfPresent(Limits.self, forKey: .limits)
         caveat = try? c.decodeIfPresent(String.self, forKey: .caveat)
+        webPages = (try? c.decodeIfPresent(WebPages.self, forKey: .webPages)) ?? WebPages()
         features = (try c.decodeIfPresent([String: Flag].self, forKey: .features) ?? [:]).compactMapValues(\.value)
     }
 }

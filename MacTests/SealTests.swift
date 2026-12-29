@@ -39,6 +39,37 @@ final class SealTests: XCTestCase {
         try await check("loopback", host: "127.0.0.1", essential: ["fetch", "image", "websocket"])
     }
 
+    /// A wildcard cannot be put in WebKit's host list: no view rather than one without the list.
+    func testAPolicyWithNoHostListIsRefused() async throws {
+        let policy = SealedPolicy(kind: .mcpApp, resources: ["https://*.cdn.example.net"])
+        XCTAssertNil(policy.networkHostAllowList)
+        do {
+            _ = try await SealedWebView.make(html: "", policy: policy)
+            XCTFail("a view was made")
+        } catch is SealedWebView.SetupFailure {}
+    }
+
+    /// A page's errors reach the app as text; the page itself cannot reach the handler.
+    func testAPagesErrorsAreTold() async throws {
+        let page = """
+        <body><script>
+        window.__handler = typeof (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.pageProblem);
+        setTimeout(function () { throw new Error("thrown on purpose"); }, 0);
+        setTimeout(function () { Promise.reject(new Error("rejected on purpose")); }, 0);
+        </script>
+        """
+        let view = try await SealedWebView.make(html: page, policy: SealedPolicy(kind: .artifact))
+        window.contentView?.addSubview(view.webView)
+        view.load()
+        for _ in 0..<200 where view.problems.count < 2 { try await pause(0.1) }
+        let seen = try await view.webView.evaluateJavaScript("window.__handler") as? String
+        let said = view.problems.entries.map(\.message).joined(separator: "\n")
+        view.close()
+        XCTAssertEqual(seen, "undefined")
+        XCTAssertTrue(said.contains("thrown on purpose"), said)
+        XCTAssertTrue(said.contains("rejected on purpose"), said)
+    }
+
     private func check(_ name: String, host: String, essential: [String]) async throws {
         let cases = HostileCase.all
         let control = try await run(cases, host: host, sealed: false)
@@ -70,6 +101,51 @@ final class SealTests: XCTestCase {
             for (id, task) in tasks { results[id] = try await task.value }
         }
         return results
+    }
+
+    /// A page gets the libraries that the web interface allows too, and still no request of its own.
+    func testAPageGetsItsLibraries() async throws {
+        let library = "https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"
+        guard let (_, answer) = try? await URLSession.shared.data(from: URL(string: library)!),
+              (answer as? HTTPURLResponse)?.statusCode == 200 else { throw XCTSkip("no way to the library from here") }
+        let page = """
+        <!doctype html><script src="\(library)"></script><script>
+        window.__asked = 'open';
+        fetch('\(library)').then(function(){ window.__asked = 'answered'; }, function(){ window.__asked = 'refused'; });
+        </script>
+        """
+        let view = try await SealedWebView.make(html: page, policy: SealedPolicy(kind: .artifact))
+        window.contentView?.addSubview(view.webView)
+        view.load()
+        for _ in 0..<200 where view.progress == .loading { try await pause(0.1) }
+        try await pause(1.5)
+        let seen = try await view.webView.evaluateJavaScript("(window.React ? React.version : 'none') + ' ' + window.__asked") as? String
+        view.close()
+        XCTAssertEqual(seen, "18.3.1 refused")
+    }
+
+    /// A link is reported only for a click of the user: not for one a script makes, and the page
+    /// cannot call the app itself.
+    func testAScriptCannotAskForALink() async throws {
+        let page = """
+        <!doctype html><a id="a" href="https://example.com/">a</a><script>
+        var a = document.getElementById('a');
+        a.click();
+        a.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true}));
+        window.__handler = typeof (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.pageLink);
+        </script>
+        """
+        let view = try await SealedWebView.make(html: page, policy: SealedPolicy(kind: .artifact))
+        var asked: [URL] = []
+        view.linkClicked = { asked.append($0) }
+        window.contentView?.addSubview(view.webView)
+        view.load()
+        for _ in 0..<200 where view.progress == .loading { try await pause(0.1) }
+        try await pause(0.5)
+        let seen = try await view.webView.evaluateJavaScript("window.__handler") as? String
+        view.close()
+        XCTAssertEqual(seen, "undefined")
+        XCTAssertEqual(asked, [])
     }
 
     private static func wait(_ id: String) -> Double {

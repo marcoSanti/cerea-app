@@ -58,10 +58,9 @@ When signing out, the app cancels an open `LoopbackReturn` or web sign-in window
 
 ## Choices
 
-- **System Keychain on Apple platforms**, with a `0600` file fallback (`tokens.json` in a `0700`
-  directory, excluded from backups) on Linux and in isolated `--data` test runs. Any legacy
-  `tokens.json` is migrated into Keychain and removed on first read. One entry that cannot be read
-  is left as it is.
+- **A file, not the keychain**, which asks again after each unsigned update: `tokens.json`, 0600, in a
+  0700 directory, never through a symbolic link, excluded from backups on Apple systems. One entry
+  that cannot be read is left in the file as it is.
 - **No redirects and no cookies.** Addresses from discovery must stay on the server's origin.
 - **Accounts.** A renewal of the sign-in held is the same account when the same `sign_in_id` comes
   back (the server renews only the user's own). After any other sign-in over a kept one, `user.id` is

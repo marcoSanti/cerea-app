@@ -1,0 +1,375 @@
+/*
+ * Crepe's structure in Cerea's colours. The tokens are the
+ * app's own custom properties, which change under `.dark`, so light and dark need no second sheet.
+ */
+@import "@milkdown/crepe/theme/common/style.css";
+
+.cerea-md .milkdown {
+	--crepe-color-background: var(--colour-surface);
+	--crepe-color-on-background: var(--colour-text);
+	--crepe-color-surface: var(--colour-surface-sunken);
+	--crepe-color-surface-low: var(--colour-border-quiet);
+	--crepe-color-on-surface: var(--colour-text);
+	--crepe-color-on-surface-variant: var(--colour-text-muted);
+	--crepe-color-outline: var(--colour-border-strong);
+	--crepe-color-primary: var(--colour-accent);
+	--crepe-color-secondary: var(--colour-accent-subtle);
+	--crepe-color-on-secondary: var(--colour-text);
+	--crepe-color-inverse: var(--colour-text);
+	--crepe-color-on-inverse: var(--colour-surface);
+	--crepe-color-inline-code: var(--colour-danger);
+	--crepe-color-error: var(--colour-danger);
+	--crepe-color-hover: var(--colour-surface-sunken);
+	--crepe-color-selected: var(--colour-accent-subtle);
+	--crepe-color-inline-area: var(--colour-border);
+	--crepe-base-font-size: 14px;
+	--crepe-font-title: var(--font-sans);
+	--crepe-font-default: var(--font-sans);
+	--crepe-font-code: var(--font-mono);
+	--crepe-shadow-1: 0 1px 3px rgb(0 0 0 / 0.18);
+	--crepe-shadow-2: 0 4px 12px rgb(0 0 0 / 0.22);
+	background: transparent;
+}
+
+/* The pane is narrow: less side padding than Crepe's page, more room for tables and long lines. */
+.cerea-md .milkdown .ProseMirror {
+	padding: 20px 24px 96px;
+}
+
+@media (max-width: 767px) {
+	.cerea-md .milkdown .ProseMirror {
+		padding: 14px 14px 96px;
+	}
+}
+
+/*
+ * The fixed toolbar is one compact row at every width (28px buttons on a mouse, 32px for a finger);
+ * what does not fit goes behind the "more" button (`makeToolbarFit` in markdownEditor.ts).
+ */
+.cerea-md .milkdown .milkdown-top-bar {
+	flex-wrap: nowrap;
+	min-height: 0;
+	padding: 2px 6px;
+	gap: 2px;
+}
+
+.cerea-md .milkdown .milkdown-top-bar .top-bar-inner {
+	flex: 1 1 auto;
+	flex-wrap: nowrap;
+	width: auto;
+	min-width: 0;
+}
+
+.cerea-md .milkdown .milkdown-top-bar .top-bar-item {
+	width: 28px;
+	height: 28px;
+	margin: 1px;
+	padding: 2px;
+}
+
+.cerea-md .milkdown .milkdown-top-bar .top-bar-item svg {
+	width: 20px;
+	height: 20px;
+}
+
+.cerea-md .milkdown .milkdown-top-bar .top-bar-divider {
+	height: 18px;
+	margin: 0 4px;
+}
+
+.cerea-md .milkdown .milkdown-top-bar .top-bar-heading-selector {
+	padding: 0;
+}
+
+.cerea-md .milkdown .milkdown-top-bar .top-bar-heading-button {
+	height: 28px;
+	padding: 2px 2px 2px 8px;
+}
+
+.cerea-md .milkdown .milkdown-top-bar .top-bar-heading-button .top-bar-heading-label {
+	font-size: 13px;
+	line-height: 18px;
+	min-width: 72px;
+}
+
+.cerea-md .milkdown .milkdown-top-bar .top-bar-heading-button .top-bar-chevron {
+	width: 20px;
+	height: 20px;
+}
+
+.cerea-md .milkdown .milkdown-top-bar .top-bar-heading-option {
+	padding: 5px 10px;
+	font-size: 13px;
+	line-height: 18px;
+}
+
+.cerea-md .milkdown .milkdown-top-bar [data-overflow] {
+	display: none;
+}
+
+.cerea-md .milkdown .milkdown-top-bar .cerea-top-bar-more {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	border-radius: 4px;
+	cursor: pointer;
+	color: var(--crepe-color-outline);
+}
+
+.cerea-md .milkdown .milkdown-top-bar .cerea-top-bar-more[hidden] {
+	display: none;
+}
+
+.cerea-md .milkdown .milkdown-top-bar .cerea-top-bar-more svg {
+	fill: currentColor;
+}
+
+.cerea-md .milkdown .milkdown-top-bar .cerea-top-bar-more:hover,
+.cerea-md .milkdown .milkdown-top-bar .cerea-top-bar-more[aria-expanded="true"] {
+	background: var(--crepe-color-hover);
+}
+
+.cerea-md .milkdown .milkdown-top-bar .cerea-top-bar-more-menu {
+	position: absolute;
+	top: 100%;
+	right: 6px;
+	z-index: 20;
+	display: flex;
+	flex-direction: column;
+	min-width: 160px;
+	padding: 4px;
+	background: var(--crepe-color-surface);
+	box-shadow: var(--crepe-shadow-2);
+	border-radius: 8px;
+}
+
+.cerea-md .milkdown .milkdown-top-bar .cerea-top-bar-more-item {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 5px 8px;
+	border-radius: 4px;
+	text-align: left;
+	cursor: pointer;
+	font-size: 13px;
+	line-height: 18px;
+	color: var(--crepe-color-on-surface);
+	white-space: nowrap;
+}
+
+.cerea-md .milkdown .milkdown-top-bar .cerea-top-bar-more-item svg {
+	width: 18px;
+	height: 18px;
+	flex: none;
+	color: var(--crepe-color-outline);
+	fill: var(--crepe-color-outline);
+}
+
+.cerea-md .milkdown .milkdown-top-bar .cerea-top-bar-more-item:hover {
+	background: var(--crepe-color-hover);
+}
+
+/* A finger needs a larger target than a mouse. */
+@media (pointer: coarse) {
+	.cerea-md .milkdown .milkdown-top-bar .top-bar-item,
+	.cerea-md .milkdown .milkdown-top-bar .cerea-top-bar-more,
+	.cerea-md .milkdown .milkdown-top-bar .top-bar-heading-button {
+		width: 32px;
+		height: 32px;
+	}
+
+	.cerea-md .milkdown .milkdown-top-bar .top-bar-heading-button {
+		width: auto;
+	}
+
+	.cerea-md .milkdown .milkdown-top-bar .cerea-top-bar-more-item {
+		padding: 8px;
+	}
+}
+
+/*
+ * The document reads the same in the editor as in the pane's reading view (`prose prose-sm` plus the
+ * chat-density rules in styles/main.css): the same sizes and spacing, so Edit does not make it jump.
+ */
+.cerea-md .milkdown .ProseMirror {
+	font-size: 0.875rem;
+	line-height: 1.5;
+	overflow-wrap: break-word;
+}
+
+.cerea-md .milkdown .ProseMirror :is(h1, h2, h3, h4, h5, h6) {
+	font-weight: 600;
+	line-height: 1.3;
+	margin: 1em 0 0.35em;
+	color: var(--colour-text);
+}
+
+.cerea-md .milkdown .ProseMirror h1 {
+	font-size: 1.6em;
+}
+
+.cerea-md .milkdown .ProseMirror h2 {
+	font-size: 1.07em;
+}
+
+.cerea-md .milkdown .ProseMirror h3 {
+	font-size: 0.96em;
+	margin-top: 0.8em;
+}
+
+.cerea-md .milkdown .ProseMirror h4 {
+	font-size: 0.8em;
+}
+
+.cerea-md .milkdown .ProseMirror h5 {
+	font-size: 0.75em;
+}
+
+.cerea-md .milkdown .ProseMirror h6 {
+	font-size: 0.7em;
+}
+
+.cerea-md .milkdown .ProseMirror > :first-child,
+.cerea-md .milkdown .ProseMirror > :is(.ProseMirror-widget, .prosemirror-virtual-cursor) + * {
+	margin-top: 0;
+}
+
+.cerea-md .milkdown .ProseMirror p {
+	margin: 0.6em 0;
+}
+
+.cerea-md .milkdown .ProseMirror :is(ul, ol) {
+	margin: 0.5em 0;
+}
+
+.cerea-md .milkdown .ProseMirror .milkdown-list-item-block + .milkdown-list-item-block,
+.cerea-md .milkdown .ProseMirror li {
+	margin: 0.15em 0;
+}
+
+.cerea-md .milkdown .milkdown-list-item-block li {
+	gap: 6px;
+}
+
+.cerea-md .milkdown .milkdown-list-item-block li .label-wrapper,
+.cerea-md .milkdown .milkdown-list-item-block li .label-wrapper .label {
+	height: 1.5em;
+}
+
+.cerea-md .milkdown .milkdown-list-item-block li .label-wrapper,
+.cerea-md .milkdown .milkdown-list-item-block li .label-wrapper .label {
+	width: 20px;
+}
+
+.cerea-md .milkdown .milkdown-list-item-block li .label-wrapper .label {
+	padding: 0;
+}
+
+.cerea-md .milkdown .milkdown-list-item-block p {
+	margin: 0;
+}
+
+.cerea-md .milkdown .ProseMirror blockquote {
+	margin: 0.8em 0;
+}
+
+/*
+ * A single newline is a line break (the chat's Markdown does the same, and so do the Word and PDF
+ * files). The editor keeps such a newline as a "soft" break node, which Crepe draws as a space; it is
+ * drawn as the line break it is, and the Markdown it writes is unchanged.
+ */
+.cerea-md .milkdown .ProseMirror span[data-type="hardbreak"][data-is-inline="true"] {
+	font-size: 0;
+}
+
+.cerea-md .milkdown .ProseMirror span[data-type="hardbreak"][data-is-inline="true"]::after {
+	content: "\A";
+	white-space: pre;
+}
+
+/*
+ * Tables fit the pane: the columns share its width and the words wrap in the cell. The table is
+ * drawn like the reading view's: a line under each row, no box around each cell.
+ */
+.cerea-md .milkdown .ProseMirror .milkdown-table-block {
+	margin: 0.8em 0;
+	max-width: 100%;
+}
+
+.cerea-md .milkdown .ProseMirror table {
+	width: 100%;
+	table-layout: fixed;
+	border-collapse: collapse;
+}
+
+.cerea-md .milkdown .milkdown-table-block th,
+.cerea-md .milkdown .milkdown-table-block td {
+	border: 0;
+	border-bottom: 1px solid var(--colour-border-quiet);
+	padding: 0.35em 0.57em;
+	overflow-wrap: anywhere;
+	word-break: normal;
+	vertical-align: top;
+}
+
+.cerea-md .milkdown .milkdown-table-block table {
+	font-size: 0.857em;
+}
+
+.cerea-md .milkdown .milkdown-table-block :is(th, td):first-child {
+	padding-inline-start: 0;
+}
+
+.cerea-md .milkdown .milkdown-table-block :is(th, td):last-child {
+	padding-inline-end: 0;
+}
+
+.cerea-md .milkdown .milkdown-table-block th {
+	font-weight: 600;
+	border-bottom-color: var(--colour-border-strong);
+}
+
+.cerea-md .milkdown .milkdown-table-block :is(th, td) :is(p, div) {
+	margin: 0;
+}
+
+/* The toolbar answers a keyboard: a clear ring on the button that has focus. */
+.cerea-md .milkdown .milkdown-top-bar button:focus-visible {
+	outline: 2px solid var(--colour-accent);
+	outline-offset: -2px;
+	border-radius: 6px;
+}
+
+/* A formula that is still empty (Σ just pressed) shows as a small dashed box, not as a gap. */
+.cerea-md
+	.milkdown
+	.ProseMirror
+	span[data-type="math_inline"]:is([data-value=""], [data-value=" "]) {
+	display: inline-block;
+	min-width: 1.6em;
+	height: 1.1em;
+	vertical-align: text-bottom;
+	border-bottom: 2px dashed var(--colour-border-strong);
+}
+
+/* A line being typed never sits against the edge of the pane or behind an on-screen keyboard. */
+.cerea-md-scroll {
+	scroll-padding-bottom: 96px;
+	overflow-x: hidden;
+}
+
+/* A mermaid block's drawn diagram under its source, and the line that says it did not parse. */
+.cerea-md .milkdown .preview svg {
+	display: block;
+	max-width: 100%;
+	height: auto;
+	margin: 0 auto;
+}
+.cerea-md .milkdown .preview .diagram-error {
+	margin: 0;
+	font-size: 12px;
+	color: var(--colour-danger);
+}

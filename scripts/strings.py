@@ -26,7 +26,7 @@ def literals(source):
                     depth += {"(": 1, ")": -1}.get(source[j], 0)
                     j += 1
                 expression = source[i + 2:j - 1]
-                number = re.search(r"(\.count$|index$|index \+ 1$|^on$|seconds$|^\$0$)", expression)
+                number = re.search(r"(\.count$|index$|index \+ 1$|^on$|seconds$|^\$0$|failedPairs$|version\.number$|^count$|^versions$|\.dropped$|shownLimit$|state\.pages?$|state\.matches$|^(at|state\.match) \+ 1$)", expression)
                 out.append("%lld" if number else "%@")
                 i = j
             elif source[i] == "\\":

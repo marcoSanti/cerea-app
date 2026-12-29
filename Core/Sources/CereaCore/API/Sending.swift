@@ -23,6 +23,8 @@ public struct OutgoingMessage: Equatable, Sendable {
     public var uploadIDs: [String]
     /// Files the chat already has, as an edit keeps them.
     public var files: [FileID] = []
+    /// Some of the text was spoken.
+    public var dictated = false
 
     public struct FileID: Equatable, Sendable {
         public var fileID: String
