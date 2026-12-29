@@ -1,6 +1,6 @@
 # The Mac app
 
-Native (SwiftUI/AppKit), for chat. Web views are sealed ones only: for HTML
+Native (SwiftUI/AppKit). Web views are sealed ones only: for HTML
 artifacts and for the formatted document editor. It uses the public API v3
 (Cerea 0.97.0 or newer), needs macOS 14 or newer and no Apple developer account. The iPhone and iPad app is a
 separate target.
@@ -89,7 +89,7 @@ separate target.
   requests stay closed.
 - A page from the assistant is not opened when this macOS lacks a layer of the sealed view. It shows
   progress until it has loaded, and says so if it can't.
-- No App Sandbox: a later version starts galopin, whose agents and connectors work on the user's files,
+- No App Sandbox: the app starts galopin, whose agents and connectors work on the user's files,
   and a program started from a sandboxed app is sandboxed too. The Hardened Runtime is on.
 - Maths is drawn natively (`Screen/MathNodes.swift`): the LaTeX that answers commonly hold. A formula with
   anything else shows as its source.
