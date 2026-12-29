@@ -51,8 +51,9 @@ git -C "$src" -c advice.detachedHead=false checkout --quiet FETCH_HEAD
 version=$(jq -r .version "$src/package.json")
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "no X.Y.Z version in Cerea's package.json"
 # This app's choices for Vibe follow the galopin of 0.102.0 (docs/this-computer.md): an older one
-# refuses --no-vibe-search and lists a Mistral plan's models only with the free models too.
-need=0.102.0
+# refuses --no-vibe-search and lists a Mistral plan's models only with the free models too. One before
+# 0.105.0 does not know the code that confirms this Mac, and would hand it on to what it starts.
+need=0.105.0
 if [ "$(printf '%s\n' "$need" "$version" | sort -V | head -n 1)" != "$need" ]; then
   [ "${CEREA_PIN_OLD:-}" = 1 ] ||
     die "scripts/cerea-pin holds Cerea $version, and the app needs $need or newer: move the pin (CEREA_PIN_OLD=1 builds anyway)"
