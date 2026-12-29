@@ -11,7 +11,7 @@ on:
         description: Mac runner label
         default: macos-26-intel
       only:
-        description: "compile: build the Mac app and list the errors, nothing else; opening: time the opening of chats; engines: install the real goose and Vibe"
+        description: "compile: build the Mac app and list the errors, nothing else; opening: time the opening of chats; engines: install the real goose and Vibe; signing: only whether the key signs"
         default: ""
 
 permissions:
@@ -27,7 +27,7 @@ concurrency:
 
 jobs:
   core:
-    if: ${{ inputs.only != 'opening' && inputs.only != 'engines' }}
+    if: ${{ inputs.only != 'opening' && inputs.only != 'engines' && inputs.only != 'signing' }}
     runs-on: ubuntu-latest
     container: swift:6.2
     timeout-minutes: 15
@@ -67,7 +67,7 @@ jobs:
           fi
 
   mac:
-    if: ${{ inputs.only != 'compile' && inputs.only != 'opening' && inputs.only != 'engines' }}
+    if: ${{ inputs.only != 'compile' && inputs.only != 'opening' && inputs.only != 'engines' && inputs.only != 'signing' }}
     # GitHub often has no Apple silicon runner to give; the Intel ones build the same code.
     runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 120
@@ -170,7 +170,7 @@ jobs:
   # The built app against a real Cerea with its stand-ins (database in memory, mock model and
   # sign-in provider), on the same Mac. It walks through the app and pictures its own window.
   e2e:
-    if: ${{ inputs.only != 'compile' && inputs.only != 'opening' && inputs.only != 'engines' }}
+    if: ${{ inputs.only != 'compile' && inputs.only != 'opening' && inputs.only != 'engines' && inputs.only != 'signing' }}
     runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 60
     steps:
@@ -369,6 +369,31 @@ jobs:
         with:
           name: engines
           path: e2e/
+
+  # Whether the secret holds a key that signs, in two minutes. Builds nothing.
+  signing:
+    if: ${{ inputs.only == 'signing' }}
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Signing certificate
+        env:
+          CEREA_SIGNING: ${{ secrets.CEREA_SIGNING }}
+        run: |
+          [ -n "$CEREA_SIGNING" ] || { echo "The secret CEREA_SIGNING is missing or empty"; exit 1; }
+          scripts/signing-keychain.sh add "$RUNNER_TEMP/signing" >> "$GITHUB_ENV"
+      - name: Sign something and read the signature
+        run: |
+          cp /usr/bin/true "$RUNNER_TEMP/probe"
+          codesign --force --timestamp=none --sign "$CEREA_SIGN_IDENTITY" --keychain "$CEREA_SIGN_KEYCHAIN" "$RUNNER_TEMP/probe"
+          codesign --display --verbose=2 "$RUNNER_TEMP/probe" 2>&1 | grep -E '^(Authority|Signature)' || true
+          codesign --display --requirements - "$RUNNER_TEMP/probe" 2>/dev/null | grep 'designated.*certificate'
+      - name: Remove the certificate
+        if: always()
+        run: scripts/signing-keychain.sh remove "$RUNNER_TEMP/signing"
 
   # The app to try on a real Mac: one zip per processor. Signed with our own certificate where the
   # secret is there, ad hoc elsewhere (docs/packaging.md). There is no developer account.
