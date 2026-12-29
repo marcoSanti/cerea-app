@@ -71,4 +71,5 @@ For any release:
    `build.json`: version, commit, galopin and whether the certificate is in the signature.
 3. Run `scripts/publish.sh RUN_ID --check`, then without `--check`, where `gh` is signed in as someone who may
    release. It builds nothing: it checks the run and releases the files it built, as `vVERSION` on its
-   commit, with the notes and checksums. The workflow itself can't release: it only reads the repository.
+   commit, with the notes and checksums. It refuses a build
+   without our certificate, unless given `--adhoc`. The workflow itself can't release: it only reads the repository.

@@ -174,6 +174,23 @@ extension ComputerEngineTests {
         guard case .agents(let why) = e.state.problem else { return XCTFail("\(e.state.problem as Any)") }
         XCTAssertTrue(why.contains("still waits"), why)
         XCTAssertEqual(e.state.coding.confirmation, .waiting)
+        // Confirmed in the browser, as it says: the message goes.
+        row(pending: false, used: true)
+        e.computerFeed()
+        await until("confirmed") { e.state.coding.confirmation == .confirmed }
+        XCTAssertNil(e.state.problem)
+    }
+
+    func testConfirmingInTheBrowserInsteadOfSigningInAgainClearsTheQuestion() async throws {
+        try codingWorld()
+        server.set { $0.pairCode = "once-6"; $0.reauth = true }
+        let e = try await switchedOn()
+        XCTAssertEqual(e.state.problem, .signInAgain)
+        row(pending: false, used: true)
+        e.computerFeed()
+        await until("confirmed") { e.state.coding.confirmation == .confirmed }
+        XCTAssertNil(e.state.problem)
+        XCTAssertNil(e.reauthentication)
     }
 
     func testASignInMadeBeforeTheServerSaidItWaitsStillConfirms() async throws {

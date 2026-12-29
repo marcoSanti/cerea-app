@@ -93,6 +93,7 @@ extension ComputerEngine {
         // Said once for one attempt.
         browserChecked = false
         problem = nil
+        forgetConfirming()
         coding.switching = options.map { .installing(engine: $0.engine, line: "") } ?? .finishing
         let asked = cancels
         enqueue { [weak self] in
@@ -245,6 +246,15 @@ extension ComputerEngine {
                 coding.confirmsHere = false
             }
         }
+    }
+
+    private static let stillWaits = ComputerState.Problem.agents(
+        "Your server still waits for a confirmation. Try again, or confirm this Mac in the browser.")
+
+    private func forgetConfirming() {
+        codeGiven = nil
+        wantsConfirmation = false
+        confirmsWhenAsked = false
     }
 
     func confirmIfAsked() {
@@ -490,13 +500,18 @@ extension ComputerEngine {
             // Long enough for the new connection to have shown its code.
             if let since = codeGiven, row?.online == true, env.pacing.uptime() - since > 15 {
                 codeGiven = nil
-                problem = .agents("Your server still waits for a confirmation. Try again, or confirm this Mac in the browser.")
+                problem = Self.stillWaits
             }
             confirmIfAsked()
         } else if row?.agents?.used == true {
             coding.confirmation = .confirmed
-            codeGiven = nil
-            confirmsWhenAsked = false
+            // However it was confirmed, nothing is left to say or to ask for.
+            if problem == Self.stillWaits { problem = nil }
+            if wantsConfirmation, problem == .signInAgain, wanted.isEmpty, self.record?.foldersWaiting != true {
+                problem = nil
+                reauthentication = nil
+            }
+            forgetConfirming()
         } else {
             coding.confirmation = row?.agents?.switchable == true ? .switchedOff : .unknown
         }
