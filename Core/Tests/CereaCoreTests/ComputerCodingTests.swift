@@ -33,6 +33,7 @@ extension ComputerEngineTests {
 
     private func switchedOn(_ env: ComputerEnvironment? = nil) async throws -> ComputerEngine {
         let e = await connected(env ?? codingEnvironment())
+        await until("the first start is written") { starts.count >= 1 }
         row(pending: true, used: true)
         e.enableAgents(options)
         await until("switched on") { e.state.codingAgents && e.state.coding.confirmation == .waiting && !e.state.busy
@@ -74,16 +75,19 @@ extension ComputerEngineTests {
     }
 
     /// How each galopin was started: its arguments and the code it was given.
+    /// A start is written by the program itself, which can be after the app counts it as running.
     private var starts: [String] { read(dir + "/codes").split(separator: "\n").map(String.init) }
 
     func testSwitchingOnHereConfirmsWithACodeOnlyTheFirstStartGets() async throws {
         try codingWorld()
         server.set { $0.pairCode = "once-1" }
         let e = await connected(codingEnvironment())
+        await until("the first start is written") { starts.count >= 1 }
         XCTAssertEqual(server.codesAsked, 0, "connectors only: no code")
         row(pending: false, used: true)
         e.enableAgents(options)
         await until("on") { e.state.coding.confirmation == .confirmed && e.state.coding.switching == nil && !e.state.busy && e.state.phase == online }
+        await until("both starts are written") { starts.count >= 2 }
         XCTAssertEqual(starts, ["run --creds \(credentialsFile)|", "run --creds \(credentialsFile)|once-1"])
         XCTAssertFalse(e.state.log.joined().contains("once-1"))
         XCTAssertFalse(read(support + "/this-computer.json").contains("once-1"))
@@ -107,6 +111,7 @@ extension ComputerEngineTests {
         server.set { $0.pairCode = "once-2"; $0.pairStatus = 500 }
         let e = try await switchedOn()
         XCTAssertTrue(e.state.coding.confirmsHere)
+        await until("the starts are written") { starts.count >= 2 }
         let enrolled = enrolls.count, started = starts.count, asked = server.codesAsked
         // The server does not answer: said, and the connection stays up.
         e.confirmThisMac()
@@ -117,6 +122,7 @@ extension ComputerEngineTests {
         e.confirmThisMac()
         await until("confirmed") { e.state.coding.confirmation == .confirmed && e.state.phase == online && !e.state.busy }
         XCTAssertNil(e.state.problem)
+        await until("the start is written") { starts.count > started }
         XCTAssertEqual(starts.count, started + 1)
         XCTAssertEqual(starts.last?.hasSuffix("|once-2"), true)
         XCTAssertEqual(enrolls.count, enrolled)
@@ -131,6 +137,7 @@ extension ComputerEngineTests {
         let e = try await switchedOn()
         XCTAssertFalse(e.state.coding.confirmsHere)
         XCTAssertNil(e.state.problem)
+        await until("the starts are written") { starts.count >= 2 }
         let page = try XCTUnwrap(e.state.coding.confirmationURL), started = starts.count
         e.confirmThisMac()
         await until("opened") { opened.last == page && !e.state.busy }
@@ -143,10 +150,12 @@ extension ComputerEngineTests {
         let e = try await switchedOn()
         XCTAssertEqual(e.state.problem, .signInAgain)
         XCTAssertNotNil(e.reauthentication)
+        await until("the starts are written") { starts.count >= 2 }
         XCTAssertEqual(starts.last?.hasSuffix("|"), true)
         server.set { $0.reauth = false; $0.agents["c1"] = (false, true, false) }
         e.signedInAgain()
         await until("confirmed") { e.state.coding.confirmation == .confirmed && e.state.phase == online && !e.state.busy }
+        await until("the start with the code is written") { starts.count >= 3 }
         XCTAssertEqual(starts.last?.hasSuffix("|once-3"), true)
         XCTAssertNil(e.reauthentication)
     }
@@ -155,6 +164,7 @@ extension ComputerEngineTests {
         try codingWorld()
         server.set { $0.pairCode = "once-4" }
         let e = try await switchedOn()
+        await until("the starts are written") { starts.count >= 2 }
         let started = starts.count
         e.confirmThisMac()
         await until("started again") { self.starts.count == started + 1 && e.state.phase == online && !e.state.busy }
@@ -172,6 +182,7 @@ extension ComputerEngineTests {
         let e = try await switchedOn()
         e.coding.confirmation = .unknown
         server.set { $0.reauth = false }
+        await until("the starts are written") { starts.count >= 2 }
         let started = starts.count
         e.signedInAgain()
         await until("started with the code") { self.starts.count == started + 1 && !e.state.busy }

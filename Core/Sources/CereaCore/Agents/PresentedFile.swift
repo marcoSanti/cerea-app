@@ -48,6 +48,9 @@ public struct PresentedFile: Hashable, Sendable, Identifiable {
                                            "php", "sh", "bash", "zsh", "ps1", "sql", "json", "yaml", "yml", "toml", "ini",
                                            "xml", "css", "scss", "txt", "log"]
     static let textLimit = 2 << 20
+    /// A computer names these in `view`; the server reads that and passes them on as the `kind`.
+    private static let views: Set<String> = ["mermaid", "react", "code", "slides"]
+    private static let kinds: Set<String> = views.union(["html", "svg", "markdown", "csv", "image", "pdf", "file"])
 
     static func kind(ofPath path: String) -> String {
         let end = ending(path)
@@ -69,14 +72,14 @@ public struct PresentedFile: Hashable, Sendable, Identifiable {
         guard case .object(let p) = record, let path = p["path"]?.string, !path.isEmpty, path.utf8.count <= 1024,
               !path.hasPrefix("/"), !path.contains("\0"), !path.contains("\\"),
               !path.split(separator: "/", omittingEmptySubsequences: false).contains(where: { $0 == ".." || $0.isEmpty }),
-              let wire = p["kind"]?.string, ["html", "svg", "markdown", "csv", "image", "pdf", "file"].contains(wire),
+              let wire = p["kind"]?.string, kinds.contains(wire),
               let size = Self.count(p["size"]),
               let revision = p["revision"]?.string, !revision.isEmpty, revision.utf8.count <= 200 else { return nil }
         func text(_ key: String, _ most: Int) -> String? {
             let value = p[key]?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return value.isEmpty ? nil : String(value.prefix(most))
         }
-        let view = p["view"]?.string.flatMap { ["mermaid", "react", "code", "slides"].contains($0) ? $0 : nil }
+        let view = p["view"]?.string.flatMap { views.contains($0) ? $0 : nil }
         let kind = view ?? (wire == "file" && size <= textLimit ? Self.kind(ofPath: path) : wire)
         return PresentedFile(callID: callID, path: path, kind: kind, title: text("title", 120), note: text("note", 500),
                              size: size, revision: revision)

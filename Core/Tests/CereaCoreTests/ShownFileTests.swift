@@ -91,6 +91,26 @@ final class PresentedFileTests: XCTestCase {
         XCTAssertNil(PresentedFile.of(record("../a.md"), callID: "c"))
         XCTAssertNil(PresentedFile.of(record("/etc/a.md"), callID: "c"))
     }
+
+    /// A server passes the computer's `view` on as the `kind`; a computer's own record has both.
+    func testEveryKindIsAFileInEitherShape() {
+        func kind(_ kind: String, view: String? = nil, path: String = "out/a.bin", size: Int = 3) -> String? {
+            var record: [String: JSONValue] = ["kind": .string(kind), "path": .string(path), "size": .int(size),
+                                               "revision": .string("r"), "mime": .string("text/plain; charset=utf-8")]
+            if let view { record["view"] = .string(view) }
+            return PresentedFile.of(.object(record), callID: "c")?.kind
+        }
+        for each in ["html", "svg", "markdown", "csv", "image", "pdf", "file", "mermaid", "react", "code", "slides"] {
+            XCTAssertEqual(kind(each), each)
+        }
+        for each in ["mermaid", "react", "code", "slides"] {
+            XCTAssertEqual(kind("file", view: each), each)
+        }
+        XCTAssertEqual(kind("code", path: "notes.txt"), "code")
+        XCTAssertEqual(kind("file", path: "notes.txt"), "code")
+        XCTAssertEqual(kind("html", view: "holograms"), "html")
+        XCTAssertNil(kind("holograms"))
+    }
 }
 
 @MainActor
